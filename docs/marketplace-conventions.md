@@ -1,0 +1,70 @@
+# Marketplace conventions
+
+Gitea Marketplace installs integrations that were written for the public Home Assistant Marketplace (HACS) without any change to them. This page records the conventions that Marketplace uses, as found in its source (`hacs/integration`, November 2026, built for Home Assistant 2026.10 and later) and its publishing documentation, and how Gitea Marketplace follows each one.
+
+Marketplace is a custom integration of its own. Home Assistant Core has no integration-provider API for it, so Gitea Marketplace does not talk to Marketplace at all: it reads the same files from Gitea and installs the same way, side by side with it.
+
+## Repository structure
+
+An integration repository has its code in `custom_components/<domain>/`:
+
+```
+repository/
+├── custom_components/
+│   └── <domain>/
+│       ├── __init__.py
+│       ├── manifest.json
+│       └── ...
+├── hacs.json
+└── README.md
+```
+
+| Convention | Marketplace | Gitea Marketplace |
+|------------|-------------|-------------------|
+| Integration directory | The first directory under `custom_components/`. Only one integration per repository. | Every directory under `custom_components/` with a valid `manifest.json` is its own integration, so repositories with several integrations work too. A repository with one integration behaves exactly as in Marketplace. |
+| `content_in_root` in `hacs.json` | The integration files are in the repository root instead. | Same. |
+| `manifest.json` | Required. Keys `domain`, `name`, `version`, `documentation`, `issue_tracker`, `codeowners` are required for publishing; `domain`, `name` and `version` are what is actually read. | `domain` must match the directory name, `name` and `version` must be text. The other keys are shown when present, never required. |
+| Domain | Taken from `manifest.json`. | Same, and it must be a valid Home Assistant domain (lowercase letters, digits and single underscores). |
+
+## hacs.json
+
+`hacs.json` is optional and lives in the repository root. Gitea Marketplace reads these keys and ignores any others:
+
+| Key | Meaning | Gitea Marketplace |
+|-----|---------|-------------------|
+| `name` | Display name | Used as the repository name in the panel. Each integration's own name comes from its `manifest.json`. |
+| `content_in_root` | Integration files are in the root | Supported. |
+| `zip_release` + `filename` | Releases carry a zip asset with the integration files | Supported. The asset is downloaded from the release instead of the source archive. |
+| `hide_default_branch` | Don't offer the default branch | Supported. The default branch is not offered for installation. |
+| `homeassistant` | Minimum Home Assistant version | Supported. Installation is refused on older versions. |
+| `persistent_directory` | A directory inside the integration kept across updates | Supported. It is copied from the old installation into the new one. |
+| `country`, `hacs`, `render_readme` | Marketplace store settings | Ignored; they don't affect installation. |
+
+## Versions and releases
+
+| Convention | Marketplace | Gitea Marketplace |
+|------------|-------------|-------------------|
+| Available version | The newest release that is not a draft and not a pre-release. Tags without a release are not enough. | Same, using Gitea releases. When several releases exist, the highest version wins (semantic comparison). |
+| Pre-releases | Offered when "show beta" is on for the repository. | Offered when "Include pre-releases" is on. Off by default. |
+| No releases | The default branch is installed and tracked by commit. | Same. These are shown as development versions, `<branch>@<commit>`. |
+| Specific versions | The last few releases and the default branch can be picked. | Any release, any tag and the default branch can be picked. |
+| Tag names | Any tag name; the tag is the version. | Any tag name. A leading `v` is dropped from the version (`v1.2.0` and `1.2.0` are both version `1.2.0`); the tag itself is kept as the installed ref. |
+| Version comparison | `AwesomeVersion`, the library Home Assistant uses. | Same. |
+
+## Installation
+
+| Step | Marketplace | Gitea Marketplace |
+|------|-------------|-------------------|
+| Download | The repository zip for the ref (tags first, then branches), or the release asset with `zip_release`. | The Gitea archive for the ref (`/repos/{owner}/{repo}/archive/{ref}.zip`), or the release asset with `zip_release`. |
+| Target | `<config>/custom_components/<domain>/` | Same, using Home Assistant's configuration directory. |
+| Existing files | Overwritten; a backup is kept while downloading and restored if it fails. | Extracted to a staging directory first and checked; the old directory is moved to a backup and the new one moved in, and the backup is put back if anything fails. A directory that Gitea Marketplace didn't install is never replaced without confirmation. |
+| After install | A "restart required" repair issue. Integrations with a config flow have the custom component cache reloaded. | A "restart required" repair issue. Nothing is reloaded and no downloaded code is run before the restart. |
+| Removal | Deletes the directory. | Deletes the directory of integrations it installed, after confirmation, and says which config entries are left behind. |
+| Install record | Kept in Marketplace's own storage. | Kept in Home Assistant storage (`.storage/gitea_marketplace.installed`), so it never depends on `manifest.json` alone. |
+
+## Where Gitea Marketplace differs on purpose
+
+- **Several integrations per repository.** Marketplace manages only the first one. Gitea Marketplace manages each, since a private Gitea may hold several in one repository.
+- **Repositories come from Gitea.** Marketplace has a public store list plus custom repositories. Gitea Marketplace lists every repository the Gitea account can read and shows those that contain an integration, plus repositories added by hand.
+- **No reloading before a restart.** Marketplace reloads the custom component cache for config-flow integrations. Gitea Marketplace always asks for a restart, so downloaded code is never touched before Home Assistant loads it itself.
+- **No automatic downgrades.** An update is offered only when the available version is newer than the installed one.
