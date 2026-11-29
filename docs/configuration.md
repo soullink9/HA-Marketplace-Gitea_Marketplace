@@ -43,7 +43,7 @@ Add the integration once per Gitea server (or per account). Each has its own URL
 
 ### Add a repository
 
-Adds a repository by owner and name, for example one discovery doesn't list (a public repository of another account on the same server). Access is checked before it is saved.
+Adds a repository by owner and name, for example one discovery doesn't list (a public repository of another account on the same server). Gitea is asked first whether the account can read it, so this needs the server to be reachable.
 
 The optional branch or tag decides what is offered:
 

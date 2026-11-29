@@ -17,6 +17,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -298,8 +299,13 @@ class GiteaMarketplaceOptionsFlow(OptionsFlow):
             owner = user_input[CONF_OWNER].strip()
             name = user_input[CONF_NAME].strip()
             ref = (user_input.get(CONF_REF) or "").strip() or None
-            client = self.config_entry.runtime_data.client
-            error = await async_validate_repository(client, owner, name, ref)
+            if self.config_entry.state is ConfigEntryState.LOADED:
+                client = self.config_entry.runtime_data.client
+                error = await async_validate_repository(client, owner, name, ref)
+            else:
+                # Not connected (Gitea unreachable or the token rejected),
+                # so access can't be checked.
+                error = "cannot_connect"
             if error is not None:
                 errors["base"] = error
             else:
