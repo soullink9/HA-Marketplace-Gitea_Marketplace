@@ -4,6 +4,8 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-29
+
 ### Added
 
 - The `gitea_marketplace` integration: connect a Gitea server with a personal access token (URL, username, token, update interval, SSL verification), with reauthentication when the token is rejected and an options flow for the update interval, discovery, pre-releases and repositories added by hand. A repository is only added once Gitea confirms the account can read it, so none can be added while the server is unreachable.
@@ -18,3 +20,6 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 - Documentation: installation, configuration, usage, development, and Privacy and Security (no telemetry, credentials, how repository code is treated).
 - Gitea workflow without `uses:` actions that tests every push and pull request and releases new versions with the `gitea_marketplace.zip` attachment; a GitHub workflow runs the same tests through the shared `scripts/`. Releasing is described in `CONTRIBUTING.md`.
 - Documentation of the Marketplace (HACS) repository, metadata, version and installation conventions that Gitea Marketplace follows (`docs/marketplace-conventions.md`).
+
+[Unreleased]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/releases/tag/v0.1.0
