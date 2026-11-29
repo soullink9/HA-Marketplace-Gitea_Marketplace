@@ -4,6 +4,10 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ## [Unreleased]
 
+### Added
+
+- Brand icon (`brand/icon.png` and `icon@2x.png`), shown by Home Assistant for Gitea Marketplace; its source is `docs/assets/icon.svg`.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

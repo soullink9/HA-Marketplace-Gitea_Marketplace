@@ -27,12 +27,13 @@ custom_components/gitea_marketplace/
     views/                 Repositories, Installed, Updates, Settings
     components/            integration card, details, release list, confirm dialog
   strings.json       translations source; translations/en.json is a copy
+  brand/             icon.png (256 px) and icon@2x.png (512 px), shown by Home Assistant
 tests/               pytest tests with Home Assistant's test framework
 tests/frontend/      panel tests for Node's built-in test runner
 scripts/             shared CI steps (shell, and Python with the standard library only)
 .gitea/workflows/    tests and releases on Gitea
 .github/workflows/   tests on the GitHub copy
-docs/                documentation
+docs/                documentation; docs/assets/icon.svg is the icon's source
 ```
 
 The Gitea API is reached only through `api.py`; discovery, the installer and the entities never make HTTP requests themselves. Tests replace the client with an in-memory Gitea (`tests/fake_gitea.py`); `tests/test_api.py` tests the client itself against mocked HTTP responses.
@@ -67,6 +68,10 @@ All text that comes from a repository (names, descriptions, release notes) is es
 ## CI and releases
 
 See [Contributing](../CONTRIBUTING.md#continuous-integration).
+
+## The icon
+
+`docs/assets/icon.svg` is the source of the brand icon. After changing it, render it as transparent PNGs of 256 and 512 pixels into `custom_components/gitea_marketplace/brand/icon.png` and `icon@2x.png`, for example with `rsvg-convert -w 256 -h 256` and `-w 512 -h 512`. Home Assistant shows these for the integration (Settings > Devices & services, the update entities). `tests/test_brand.py` checks that both exist with the right size.
 
 ## Translations
 

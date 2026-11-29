@@ -25,6 +25,7 @@ repository/
 | `content_in_root` in `hacs.json` | The integration files are in the repository root instead. | Same. |
 | `manifest.json` | Required. Keys `domain`, `name`, `version`, `documentation`, `issue_tracker`, `codeowners` are required for publishing; `domain`, `name` and `version` are what is actually read. | `domain` must match the directory name, `name` and `version` must be text. The other keys are shown when present, never required. |
 | Domain | Taken from `manifest.json`. | Same, and it must be a valid Home Assistant domain (lowercase letters, digits and single underscores). |
+| Brand images | Required for publishing: `brand/icon.png` (and optionally `icon@2x.png`, `logo.png`, `dark_` variants) in the integration directory, which Home Assistant shows for the integration. | Installed with the rest of the integration directory, so Home Assistant shows them the same way. |
 
 ## hacs.json
 

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Gitea Marketplace icon: a shopping bag (the marketplace) holding a
+       branch (a git repository). Source of brand/icon.png (256 px) and
+       icon@2x.png (512 px); see docs/development.md. -->
+  <path d="M84 84 V68 a44 44 0 0 1 88 0 V84" fill="none" stroke="#1f6f78" stroke-width="16" stroke-linecap="round"/>
+  <path d="M44 84 H212 L200 220 a16 16 0 0 1 -16 14 H72 a16 16 0 0 1 -16 -14 Z" fill="#2a9d8f"/>
+  <path d="M44 84 H212 L210 106 H46 Z" fill="#1f6f78"/>
+  <g stroke="#ffffff" stroke-width="12" stroke-linecap="round" fill="none">
+    <path d="M104 140 V200"/>
+    <path d="M104 176 C104 156 152 164 152 140"/>
+  </g>
+  <g fill="#2a9d8f" stroke="#ffffff" stroke-width="10">
+    <circle cx="104" cy="136" r="13"/>
+    <circle cx="104" cy="204" r="13"/>
+    <circle cx="152" cy="136" r="13"/>
+  </g>
+</svg>
