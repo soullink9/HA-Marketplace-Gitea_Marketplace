@@ -4,6 +4,8 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-29
+
 ### Fixed
 
 - Integrations installed by the Home Assistant Marketplace are now recognised on Home Assistant 2026.11. Since 2026.11 the Home Assistant Marketplace is part of Home Assistant and keeps its list in `.storage/marketplace.repositories`; 0.5.0 only read the file of the community integration it replaced, which Home Assistant takes over and removes on its first start. That older file is now only read until then.
