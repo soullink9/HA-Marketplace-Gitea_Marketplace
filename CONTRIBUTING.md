@@ -22,7 +22,7 @@ See [Development](docs/development.md) for the layout and how to run the tests.
 2. installs Node.js and the Python test requirements (`scripts/install-test-tools.sh`),
 3. runs the Python and panel tests (`scripts/test.sh`),
 4. checks the version (`scripts/version.py`) and builds `dist/gitea_marketplace.zip` (`scripts/package.py`),
-5. on `main` only: releases a new version (`scripts/release.py`, see below).
+5. on `main` only: releases a new version (`scripts/release.py` with `FORGE=gitea`, see below).
 
 The runner needs a label for `ubuntu-latest` that runs jobs in containers (act_runner's default). Optional settings under the repository's **Settings → Actions**:
 
@@ -31,7 +31,7 @@ The runner needs a label for `ubuntu-latest` that runs jobs in containers (act_r
 | Secret | `RELEASE_TOKEN` | A Gitea access token with `write:repository`, if the job's own token may not create releases on your Gitea. |
 | Variable | `GITEA_INTERNAL_URL` | How the runner reaches Gitea, e.g. `http://gitea:3000`, if not through its public URL. |
 
-`.github/workflows/test.yml` runs the same tests on the GitHub copy. It doesn't release.
+`.github/workflows/build.yml` does the same on the GitHub copy, through the same scripts: when the mirror pushes `main`, it tests, builds the zip and releases a new version on GitHub with the job's own `GITHUB_TOKEN` (the workflow asks for `contents: write`). Nothing needs setting up on GitHub, as long as Actions are enabled for the repository.
 
 ## Releasing
 
@@ -47,6 +47,6 @@ The version is written in one place: `"version"` in `custom_components/gitea_mar
    git push origin main vX.Y.Z
    ```
 
-The workflow on `main` then finds that release `vX.Y.Z` doesn't exist yet, creates it on the tag with the CHANGELOG section as its description, and attaches `gitea_marketplace.zip`. A release that exists is never changed again. Without the tag, the workflow creates it on the pushed commit.
+The workflow on `main` then finds that release `vX.Y.Z` doesn't exist yet, creates it on the tag with the CHANGELOG section as its description, and attaches `gitea_marketplace.zip`. When the push mirror brings `main` to GitHub, the GitHub workflow does the same there, so the release appears on both. A release that exists is never changed again. Without the tag, the workflows create it on the pushed commit.
 
 Gitea Marketplace (and the Marketplace) install the attachment because `hacs.json` sets `zip_release`.

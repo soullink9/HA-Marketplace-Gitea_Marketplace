@@ -1,0 +1,58 @@
+# Tests and releases on the public GitHub copy, which Gitea push-mirrors.
+# The same steps as on Gitea (.gitea/workflows/build.yml), through the same
+# scripts/, so a version pushed to main is released on both.
+#
+#   pull request                    -> tests only
+#   push to main (from the mirror)  -> tests, then the release zip is built
+#   new version in manifest.json    -> also release v<version> with the zip
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  DO_NOT_TRACK: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_NO_INPUT: "1"
+  PUBLIC_URL: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.14-trixie
+    permissions:
+      # Creating releases needs write access to the repository contents.
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install test tools
+        run: scripts/install-test-tools.sh
+
+      - name: Run the tests
+        run: scripts/test.sh
+
+      - name: Check the version
+        run: python3 scripts/version.py
+
+      - name: Build the release zip
+        run: python3 scripts/package.py
+
+      - name: Release a new version
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          FORGE: github
+          API_URL: ${{ github.api_url }}
+          REPOSITORY: ${{ github.repository }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: python3 scripts/release.py

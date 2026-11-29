@@ -10,6 +10,7 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ### Changed
 
+- Releases are now also published on GitHub: the GitHub workflow tests, builds `gitea_marketplace.zip` and creates release `v<version>` when the mirror pushes `main`, using the same `scripts/release.py` as Gitea (now with `FORGE=gitea` or `FORGE=github`). Before, it only ran the tests, so pushes to GitHub made no release.
 - Home Assistant 2026.11 or later is required (`homeassistant` in `hacs.json`); older versions are no longer supported.
 
 ## [0.1.0] - 2026-11-29

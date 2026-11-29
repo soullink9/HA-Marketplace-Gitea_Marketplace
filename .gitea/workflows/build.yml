@@ -76,8 +76,9 @@ jobs:
       - name: Release a new version
         if: gitea.event_name != 'pull_request' && gitea.ref == 'refs/heads/main'
         env:
-          GITEA_API: ${{ vars.GITEA_INTERNAL_URL || gitea.server_url }}/api/v1
-          GITEA_REPO: ${{ gitea.repository }}
-          GITEA_TOKEN: ${{ secrets.RELEASE_TOKEN || gitea.token }}
-          GITEA_SHA: ${{ gitea.sha }}
+          FORGE: gitea
+          API_URL: ${{ vars.GITEA_INTERNAL_URL || gitea.server_url }}/api/v1
+          REPOSITORY: ${{ gitea.repository }}
+          TOKEN: ${{ secrets.RELEASE_TOKEN || gitea.token }}
+          SHA: ${{ gitea.sha }}
         run: python3 scripts/release.py

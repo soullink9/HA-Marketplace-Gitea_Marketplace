@@ -32,7 +32,7 @@ tests/               pytest tests with Home Assistant's test framework
 tests/frontend/      panel tests for Node's built-in test runner
 scripts/             shared CI steps (shell, and Python with the standard library only)
 .gitea/workflows/    tests and releases on Gitea
-.github/workflows/   tests on the GitHub copy
+.github/workflows/   tests and releases on the GitHub copy
 docs/                documentation; docs/assets/icon.svg is the icon's source
 ```
 

@@ -1,19 +1,21 @@
-"""Create the Gitea release for the current version, if it doesn't exist yet.
+"""Create the release for the current version, if it doesn't exist yet.
 
-Reads the version from manifest.json (see version.py). When release
-v<version> doesn't exist on Gitea, it is created for the current commit
+Used by both workflows: on Gitea (FORGE=gitea) and on the GitHub copy
+(FORGE=github). Reads the version from manifest.json (see version.py).
+When release v<version> doesn't exist, it is created for the current commit
 (reusing tag v<version> if it was pushed already), with the CHANGELOG
 section as its description, and dist/gitea_marketplace.zip is attached.
 When it exists, nothing happens, so a release never changes afterwards.
 
 Environment:
-  GITEA_API     Gitea API base, e.g. https://gitea.example.com/api/v1
-  GITEA_REPO    owner/repository
-  GITEA_TOKEN   token that may create releases (write:repository)
-  GITEA_SHA     the commit to release
+  FORGE         "gitea" or "github"
+  API_URL       API base: https://gitea.example.com/api/v1 or https://api.github.com
+  REPOSITORY    owner/repository
+  TOKEN         token that may create releases
+  SHA           the commit to release
   PUBLIC_URL    optional: public (GitHub) repository URL for links in notes
 
-Standard library only; used by the Gitea workflow.
+Standard library only.
 """
 
 from __future__ import annotations
@@ -34,11 +36,18 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSET = ROOT / "dist" / "gitea_marketplace.zip"
 
 
-def request(method: str, url: str, token: str, body: bytes | None = None, content_type: str | None = None):
-    headers = {"Authorization": f"token {token}", "Accept": "application/json"}
+def request(
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    body: bytes | None = None,
+    content_type: str | None = None,
+):
+    """Send a request; return (HTTP status, decoded JSON or None)."""
+    all_headers = dict(headers)
     if content_type:
-        headers["Content-Type"] = content_type
-    req = urllib.request.Request(url, data=body, method=method, headers=headers)
+        all_headers["Content-Type"] = content_type
+    req = urllib.request.Request(url, data=body, method=method, headers=all_headers)
     try:
         with urllib.request.urlopen(req, timeout=60) as response:
             data = response.read()
@@ -48,6 +57,7 @@ def request(method: str, url: str, token: str, body: bytes | None = None, conten
 
 
 def multipart(field: str, filename: str, content: bytes) -> tuple[bytes, str]:
+    """Encode one file as multipart/form-data (how Gitea takes attachments)."""
     boundary = uuid.uuid4().hex
     head = (
         f"--{boundary}\r\n"
@@ -58,12 +68,42 @@ def multipart(field: str, filename: str, content: bytes) -> tuple[bytes, str]:
     return head + content + tail, f"multipart/form-data; boundary={boundary}"
 
 
+def auth_headers(forge: str, token: str) -> dict[str, str]:
+    if forge == "github":
+        return {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+    return {"Authorization": f"token {token}", "Accept": "application/json"}
+
+
+def upload_asset(forge: str, api: str, repo: str, release: dict, headers: dict[str, str]) -> int:
+    """Attach the zip to the release; return the HTTP status."""
+    content = ASSET.read_bytes()
+    name = urllib.parse.quote(ASSET.name)
+    if forge == "github":
+        # GitHub takes the raw file on its upload host, given in the release
+        # as a URL template ending in {?name,label}.
+        upload_url = release["upload_url"].split("{", 1)[0]
+        status, _ = request("POST", f"{upload_url}?name={name}", headers, content, "application/zip")
+        return status
+    body, content_type = multipart("attachment", ASSET.name, content)
+    url = f"{api}/repos/{repo}/releases/{release['id']}/assets?name={name}"
+    status, _ = request("POST", url, headers, body, content_type)
+    return status
+
+
 def main() -> int:
-    api = os.environ["GITEA_API"].rstrip("/")
-    repo = os.environ["GITEA_REPO"]
-    token = os.environ["GITEA_TOKEN"]
-    sha = os.environ["GITEA_SHA"]
+    forge = os.environ["FORGE"]
+    if forge not in ("gitea", "github"):
+        print(f"FORGE must be gitea or github, not {forge!r}", file=sys.stderr)
+        return 1
+    api = os.environ["API_URL"].rstrip("/")
+    repo = os.environ["REPOSITORY"]
+    sha = os.environ["SHA"]
     public_url = os.environ.get("PUBLIC_URL", "").rstrip("/")
+    headers = auth_headers(forge, os.environ["TOKEN"])
 
     version = version_script.read_version()
     notes = version_script.changelog_section(version)
@@ -73,12 +113,12 @@ def main() -> int:
     tag = f"v{version}"
     base = f"{api}/repos/{repo}"
 
-    status, _ = request("GET", f"{base}/releases/tags/{urllib.parse.quote(tag)}", token)
+    status, _ = request("GET", f"{base}/releases/tags/{urllib.parse.quote(tag)}", headers)
     if status == 200:
         print(f"{tag} is already released; nothing to do.")
         return 0
     if status != 404:
-        print(f"Gitea answered HTTP {status} when looking up {tag}", file=sys.stderr)
+        print(f"{forge} answered HTTP {status} when looking up {tag}", file=sys.stderr)
         return 1
 
     if public_url:
@@ -86,19 +126,17 @@ def main() -> int:
     payload = json.dumps(
         {"tag_name": tag, "target_commitish": sha, "name": tag, "body": notes}
     ).encode()
-    status, release = request("POST", f"{base}/releases", token, payload, "application/json")
+    status, release = request("POST", f"{base}/releases", headers, payload, "application/json")
     if status != 201 or not release:
         print(f"Creating release {tag} failed with HTTP {status}", file=sys.stderr)
         return 1
 
-    body, content_type = multipart("attachment", ASSET.name, ASSET.read_bytes())
-    url = f"{base}/releases/{release['id']}/assets?name={urllib.parse.quote(ASSET.name)}"
-    status, _ = request("POST", url, token, body, content_type)
+    status = upload_asset(forge, api, repo, release, headers)
     if status != 201:
         print(f"Attaching {ASSET.name} failed with HTTP {status}", file=sys.stderr)
         return 1
 
-    print(f"Released {tag} with {ASSET.name}")
+    print(f"Released {tag} on {forge} with {ASSET.name}")
     return 0
 
 
