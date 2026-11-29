@@ -4,6 +4,8 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Added
 
 - Brand icon (`brand/icon.png` and `icon@2x.png`), shown by Home Assistant for Gitea Marketplace; its source is `docs/assets/icon.svg`.
@@ -30,5 +32,6 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 - Gitea workflow without `uses:` actions that tests every push and pull request and releases new versions with the `gitea_marketplace.zip` attachment; a GitHub workflow runs the same tests through the shared `scripts/`. Releasing is described in `CONTRIBUTING.md`.
 - Documentation of the Marketplace (HACS) repository, metadata, version and installation conventions that Gitea Marketplace follows (`docs/marketplace-conventions.md`).
 
-[Unreleased]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/releases/tag/v0.1.0
