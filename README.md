@@ -7,7 +7,7 @@ Integrations that already work with the Marketplace work here unchanged: the sam
 ## Features
 
 - Private and public repositories, signed in with a Gitea personal access token.
-- Automatic discovery of the repositories the account can read, and repositories added by hand.
+- Automatic discovery of the repositories the account can read and of every public repository on the server (an option), and repositories added by hand.
 - Several integrations in one repository, each managed on its own.
 - Latest stable release by default; pre-releases, specific tags and branches on request.
 - Install, update and remove, with checks, a backup and rollback.

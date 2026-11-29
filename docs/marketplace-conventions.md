@@ -66,6 +66,6 @@ repository/
 ## Where Gitea Marketplace differs on purpose
 
 - **Several integrations per repository.** Marketplace manages only the first one. Gitea Marketplace manages each, since a private Gitea may hold several in one repository.
-- **Repositories come from Gitea.** Marketplace has a public store list plus custom repositories. Gitea Marketplace lists every repository the Gitea account can read and shows those that contain an integration, plus repositories added by hand.
+- **Repositories come from Gitea.** Marketplace has a public store list plus custom repositories. Gitea Marketplace lists every repository the Gitea account can read, and the public repositories of every other account on the server unless **Include public repositories** is off, and shows those that contain an integration, plus repositories added by hand.
 - **No reloading before a restart.** Marketplace reloads the custom component cache for config-flow integrations. Gitea Marketplace always asks for a restart, so downloaded code is never touched before Home Assistant loads it itself.
 - **No automatic downgrades.** An update is offered only when the available version is newer than the installed one.

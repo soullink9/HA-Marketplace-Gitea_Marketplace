@@ -17,6 +17,7 @@ from .config_flow import add_manual_repository, async_validate_repository
 from .const import (
     CONF_DISCOVERY,
     CONF_INCLUDE_PRERELEASES,
+    CONF_INCLUDE_PUBLIC_REPOSITORIES,
     CONF_NAME,
     CONF_OWNER,
     CONF_REF,
@@ -26,6 +27,7 @@ from .const import (
     CONF_USERNAME,
     DEFAULT_DISCOVERY,
     DEFAULT_INCLUDE_PRERELEASES,
+    DEFAULT_INCLUDE_PUBLIC_REPOSITORIES,
     DEFAULT_UPDATE_INTERVAL_HOURS,
     DOMAIN,
     MAX_UPDATE_INTERVAL_HOURS,
@@ -271,6 +273,9 @@ def _instance_settings(hass: HomeAssistant) -> list[dict[str, Any]]:
                 "username": entry.data[CONF_USERNAME],
                 "update_interval": entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS),
                 "discovery": entry.options.get(CONF_DISCOVERY, DEFAULT_DISCOVERY),
+                "include_public_repositories": entry.options.get(
+                    CONF_INCLUDE_PUBLIC_REPOSITORIES, DEFAULT_INCLUDE_PUBLIC_REPOSITORIES
+                ),
                 "include_prereleases": entry.options.get(
                     CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES
                 ),
@@ -305,6 +310,7 @@ def _coordinator(hass: HomeAssistant, connection, msg: dict[str, Any]):
             int, vol.Range(min=MIN_UPDATE_INTERVAL_HOURS, max=MAX_UPDATE_INTERVAL_HOURS)
         ),
         vol.Optional(CONF_DISCOVERY): bool,
+        vol.Optional(CONF_INCLUDE_PUBLIC_REPOSITORIES): bool,
         vol.Optional(CONF_INCLUDE_PRERELEASES): bool,
     }
 )
@@ -316,7 +322,12 @@ async def ws_settings_update(hass: HomeAssistant, connection, msg: dict[str, Any
         return
     entry = coordinator.config_entry
     options = dict(entry.options)
-    for key in (CONF_UPDATE_INTERVAL, CONF_DISCOVERY, CONF_INCLUDE_PRERELEASES):
+    for key in (
+        CONF_UPDATE_INTERVAL,
+        CONF_DISCOVERY,
+        CONF_INCLUDE_PUBLIC_REPOSITORIES,
+        CONF_INCLUDE_PRERELEASES,
+    ):
         if key in msg:
             options[key] = msg[key]
     hass.config_entries.async_update_entry(entry, options=options)

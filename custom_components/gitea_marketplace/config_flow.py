@@ -39,6 +39,7 @@ from .api import (
 from .const import (
     CONF_DISCOVERY,
     CONF_INCLUDE_PRERELEASES,
+    CONF_INCLUDE_PUBLIC_REPOSITORIES,
     CONF_NAME,
     CONF_OWNER,
     CONF_REF,
@@ -50,6 +51,7 @@ from .const import (
     CONF_VERIFY_SSL,
     DEFAULT_DISCOVERY,
     DEFAULT_INCLUDE_PRERELEASES,
+    DEFAULT_INCLUDE_PUBLIC_REPOSITORIES,
     DEFAULT_UPDATE_INTERVAL_HOURS,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
@@ -167,6 +169,7 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
                     options={
                         CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL]),
                         CONF_DISCOVERY: DEFAULT_DISCOVERY,
+                        CONF_INCLUDE_PUBLIC_REPOSITORIES: DEFAULT_INCLUDE_PUBLIC_REPOSITORIES,
                         CONF_INCLUDE_PRERELEASES: DEFAULT_INCLUDE_PRERELEASES,
                         CONF_REPOSITORIES: [],
                     },
@@ -262,6 +265,7 @@ class GiteaMarketplaceOptionsFlow(OptionsFlow):
         options = dict(self.config_entry.options)
         options.setdefault(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS)
         options.setdefault(CONF_DISCOVERY, DEFAULT_DISCOVERY)
+        options.setdefault(CONF_INCLUDE_PUBLIC_REPOSITORIES, DEFAULT_INCLUDE_PUBLIC_REPOSITORIES)
         options.setdefault(CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES)
         options.setdefault(CONF_REPOSITORIES, [])
         return options
@@ -273,6 +277,7 @@ class GiteaMarketplaceOptionsFlow(OptionsFlow):
         if user_input is not None:
             options[CONF_UPDATE_INTERVAL] = int(user_input[CONF_UPDATE_INTERVAL])
             options[CONF_DISCOVERY] = user_input[CONF_DISCOVERY]
+            options[CONF_INCLUDE_PUBLIC_REPOSITORIES] = user_input[CONF_INCLUDE_PUBLIC_REPOSITORIES]
             options[CONF_INCLUDE_PRERELEASES] = user_input[CONF_INCLUDE_PRERELEASES]
             return self.async_create_entry(data=options)
 
@@ -284,6 +289,10 @@ class GiteaMarketplaceOptionsFlow(OptionsFlow):
                         CONF_UPDATE_INTERVAL, default=options[CONF_UPDATE_INTERVAL]
                     ): _interval_selector(),
                     vol.Required(CONF_DISCOVERY, default=options[CONF_DISCOVERY]): bool,
+                    vol.Required(
+                        CONF_INCLUDE_PUBLIC_REPOSITORIES,
+                        default=options[CONF_INCLUDE_PUBLIC_REPOSITORIES],
+                    ): bool,
                     vol.Required(
                         CONF_INCLUDE_PRERELEASES, default=options[CONF_INCLUDE_PRERELEASES]
                     ): bool,

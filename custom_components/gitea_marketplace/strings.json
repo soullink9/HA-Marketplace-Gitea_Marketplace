@@ -52,11 +52,13 @@
         "data": {
           "update_interval": "Update interval",
           "discovery": "Discover repositories",
+          "include_public_repositories": "Include public repositories",
           "include_prereleases": "Include pre-releases"
         },
         "data_description": {
           "update_interval": "How often repositories and releases are checked, in hours.",
           "discovery": "List every repository the account can read that contains an integration. Off: only repositories added by hand and installed ones.",
+          "include_public_repositories": "With discovery on, also list the public repositories of every account on this Gitea server that contain an integration.",
           "include_prereleases": "Offer pre-releases when they are newer than the latest stable release."
         }
       },

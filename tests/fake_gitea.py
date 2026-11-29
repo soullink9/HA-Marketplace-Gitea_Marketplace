@@ -73,6 +73,9 @@ class FakeRepo:
     releases: list[dict[str, Any]] = field(default_factory=list)
     assets: dict[tuple[str, str], bytes] = field(default_factory=dict)
     archived: bool = False
+    private: bool = True
+    # Whether the account owns or collaborates on it (listed by /user/repos).
+    member: bool = True
     description: str = "A test repository"
     updated_at: str = "2026-11-01T00:00:00Z"
     # Replaces the archive of a ref, to test broken downloads.
@@ -93,7 +96,7 @@ class FakeRepo:
             "default_branch": self.default_branch,
             "archived": self.archived,
             "empty": False,
-            "private": True,
+            "private": self.private,
             "updated_at": self.updated_at,
             "permissions": {"admin": False, "push": False, "pull": True},
         }
@@ -164,7 +167,12 @@ class FakeGitea:
     async def list_repositories(self) -> list[dict[str, Any]]:
         self._check()
         self.calls.append(("list_repositories", ()))
-        return [repo.as_json() for repo in self.repos.values()]
+        return [repo.as_json() for repo in self.repos.values() if repo.member]
+
+    async def list_public_repositories(self) -> list[dict[str, Any]]:
+        self._check()
+        self.calls.append(("list_public_repositories", ()))
+        return [repo.as_json() for repo in self.repos.values() if not repo.private]
 
     async def get_repository(self, owner: str, name: str) -> dict[str, Any]:
         return self._repo(owner, name).as_json()

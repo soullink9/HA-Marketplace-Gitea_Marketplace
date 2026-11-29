@@ -9,7 +9,11 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
-from custom_components.gitea_marketplace.const import CONF_REPOSITORIES, DOMAIN
+from custom_components.gitea_marketplace.const import (
+    CONF_INCLUDE_PUBLIC_REPOSITORIES,
+    CONF_REPOSITORIES,
+    DOMAIN,
+)
 from custom_components.gitea_marketplace.models import integration_id
 
 from .conftest import setup_entry
@@ -109,6 +113,7 @@ async def test_settings_never_contain_the_token(ws) -> None:
     [instance] = response["result"]["instances"]
     assert instance["instance"] == INSTANCE
     assert instance["update_interval"] == 24
+    assert instance["include_public_repositories"] is True
     assert TOKEN not in str(response)
 
 
@@ -119,6 +124,9 @@ async def test_change_settings(ws, hass: HomeAssistant) -> None:
     entry = hass.config_entries.async_get_entry(entry_id)
     assert entry.options["update_interval"] == 6
     assert entry.options["include_prereleases"] is True
+
+    response = await ws("settings/update", entry_id=entry_id, include_public_repositories=False)
+    assert entry.options[CONF_INCLUDE_PUBLIC_REPOSITORIES] is False
 
     response = await ws("settings/update", entry_id=entry_id, update_interval=0)
     assert not response["success"]
@@ -146,6 +154,22 @@ async def test_refresh(ws, gitea: FakeGitea) -> None:
     repo.set_branch("main", integration_files("second"), "f" * 40)
     response = await ws("refresh")
     assert {row["domain"] for row in response["result"]["integrations"]} == {"example", "second"}
+
+
+async def test_public_repositories_of_other_accounts(ws, hass: HomeAssistant, gitea: FakeGitea) -> None:
+    public = gitea.add(FakeRepo("stranger", "shared", private=False, member=False))
+    public.set_branch("main", integration_files("shared"), "c" * 40)
+    hidden = gitea.add(FakeRepo("stranger", "secret", member=False))
+    hidden.set_branch("main", integration_files("secret"), "d" * 40)
+
+    response = await ws("refresh")
+    assert {row["domain"] for row in response["result"]["integrations"]} == {"example", "shared"}
+
+    # Ticked off: only the account's own repositories.
+    entry_id = (await ws("settings"))["result"]["instances"][0]["entry_id"]
+    await ws("settings/update", entry_id=entry_id, include_public_repositories=False)
+    response = await ws("integrations")
+    assert {row["domain"] for row in response["result"]["integrations"]} == {"example"}
 
 
 async def test_installed_integration_without_repository_still_listed(ws, gitea: FakeGitea) -> None:

@@ -39,11 +39,12 @@ Add the integration once per Gitea server (or per account). Each has its own URL
 |--------|---------|-------------|
 | Update interval | 24 hours | How often repositories and releases are checked. |
 | Discover repositories | On | List every repository the account owns, collaborates on or reaches through an organisation team, when it contains an integration. Off: only repositories added by hand, and those of installed integrations. |
+| Include public repositories | On | With discovery on, also list the public repositories of every account on this Gitea server, when they contain an integration. Tick it off to see only the account's own repositories. On a large server this means more requests per sync; repositories without an integration are only read again when they change. |
 | Include pre-releases | Off | Offer pre-releases when they are newer than the latest stable release. |
 
 ### Add a repository
 
-Adds a repository by owner and name, for example one discovery doesn't list (a public repository of another account on the same server). Gitea is asked first whether the account can read it, so this needs the server to be reachable.
+Adds a repository by owner and name, for example a private repository discovery doesn't list, or a public one of another account while **Include public repositories** is off. Gitea is asked first whether the account can read it, so this needs the server to be reachable.
 
 The optional branch or tag decides what is offered:
 

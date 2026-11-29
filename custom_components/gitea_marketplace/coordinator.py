@@ -3,6 +3,8 @@
 Each config entry (one Gitea server and account) has its own coordinator.
 On every sync it reads:
   - the account's repositories, when discovery is on,
+  - every public repository on the server, when discovery and "Include
+    public repositories" are on,
   - the manually added repositories,
   - the repositories of integrations installed from this server, so their
     updates are followed even with discovery off,
@@ -24,6 +26,7 @@ from .api import GiteaAuthError, GiteaClient, GiteaError
 from .const import (
     CONF_DISCOVERY,
     CONF_INCLUDE_PRERELEASES,
+    CONF_INCLUDE_PUBLIC_REPOSITORIES,
     CONF_NAME,
     CONF_OWNER,
     CONF_REF,
@@ -31,6 +34,7 @@ from .const import (
     CONF_UPDATE_INTERVAL,
     DEFAULT_DISCOVERY,
     DEFAULT_INCLUDE_PRERELEASES,
+    DEFAULT_INCLUDE_PUBLIC_REPOSITORIES,
     DEFAULT_UPDATE_INTERVAL_HOURS,
     DOMAIN,
     update_interval,
@@ -84,12 +88,18 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
         return self.config_entry.options.get(CONF_DISCOVERY, DEFAULT_DISCOVERY)
 
     @property
+    def include_public_repositories(self) -> bool:
+        return self.config_entry.options.get(
+            CONF_INCLUDE_PUBLIC_REPOSITORIES, DEFAULT_INCLUDE_PUBLIC_REPOSITORIES
+        )
+
+    @property
     def manual_repositories(self) -> list[dict[str, Any]]:
         return list(self.config_entry.options.get(CONF_REPOSITORIES, []))
 
     async def _async_update_data(self) -> dict[str, Repository]:
         try:
-            listed = await self.client.list_repositories() if self.discovery else []
+            listed = await self._async_list_repositories()
         except GiteaAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except GiteaError as err:
@@ -164,6 +174,19 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
             if repo_id in previous and repo_id not in repositories:
                 repositories[repo_id] = previous[repo_id]
         return repositories
+
+    async def _async_list_repositories(self) -> list[dict[str, Any]]:
+        """The repositories discovery offers; empty with discovery off.
+
+        The account's own repositories and the public ones overlap; both
+        lists are kept as they are, and the repository id merges them.
+        """
+        if not self.discovery:
+            return []
+        listed = await self.client.list_repositories()
+        if self.include_public_repositories:
+            listed += await self.client.list_public_repositories()
+        return listed
 
     def find_repository(self, repo_id: str) -> Repository | None:
         return (self.data or {}).get(repo_id)

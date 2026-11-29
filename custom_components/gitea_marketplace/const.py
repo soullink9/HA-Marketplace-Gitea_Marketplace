@@ -25,6 +25,7 @@ CONF_VERIFY_SSL: Final = "verify_ssl"
 CONF_UPDATE_INTERVAL: Final = "update_interval"
 CONF_DISCOVERY: Final = "discovery"
 CONF_INCLUDE_PRERELEASES: Final = "include_prereleases"
+CONF_INCLUDE_PUBLIC_REPOSITORIES: Final = "include_public_repositories"
 CONF_REPOSITORIES: Final = "repositories"
 
 # Keys of one manually added repository in CONF_REPOSITORIES.
@@ -38,6 +39,9 @@ MIN_UPDATE_INTERVAL_HOURS: Final = 1
 MAX_UPDATE_INTERVAL_HOURS: Final = 168
 DEFAULT_DISCOVERY: Final = True
 DEFAULT_INCLUDE_PRERELEASES: Final = False
+# Public repositories of every account on the server are part of discovery
+# unless this is ticked off.
+DEFAULT_INCLUDE_PUBLIC_REPOSITORIES: Final = True
 DEFAULT_VERIFY_SSL: Final = True
 
 # Storage of the install records (see storage.py).

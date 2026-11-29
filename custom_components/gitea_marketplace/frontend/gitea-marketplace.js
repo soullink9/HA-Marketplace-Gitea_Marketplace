@@ -300,6 +300,7 @@ class GiteaMarketplacePanel extends HTMLElement {
           const settings = await api.updateSettings(this._hass, entry, {
             update_interval: Number.parseInt(data.get("update_interval"), 10),
             discovery: data.get("discovery") === "on",
+            include_public_repositories: data.get("include_public_repositories") === "on",
             include_prereleases: data.get("include_prereleases") === "on",
           });
           this.state.instances = settings.instances;

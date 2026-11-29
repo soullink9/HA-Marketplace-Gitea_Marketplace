@@ -236,7 +236,9 @@ class GiteaClient:
             except ValueError as err:
                 raise GiteaResponseError(f"Gitea sent invalid JSON for {path}") from err
 
-            items = body
+            # Most list endpoints send a plain list; /repos/search wraps it
+            # in {"ok": ..., "data": [...]}.
+            items = body.get("data") if isinstance(body, dict) else body
             if not isinstance(items, list):
                 raise GiteaResponseError(f"Gitea sent an unexpected list for {path}")
 
@@ -262,10 +264,18 @@ class GiteaClient:
 
         /user/repos covers repositories the account owns, collaborates on,
         or reaches through an organisation team. Public repositories of
-        strangers on the same server are not listed; they can be added by
-        hand.
+        other accounts are not in it; list_public_repositories() has those.
         """
         return [item async for item in self._get_paged("/user/repos")]
+
+    async def list_public_repositories(self) -> list[dict[str, Any]]:
+        """Return every public repository on the server, of any account.
+
+        /repos/search with is_private=false lists only public repositories,
+        whoever owns them. Its pages wrap the list as {"ok": ..., "data": [...]}.
+        """
+        params = {"is_private": "false"}
+        return [item async for item in self._get_paged("/repos/search", params)]
 
     async def get_repository(self, owner: str, name: str) -> dict[str, Any]:
         """Return a repository's metadata, including its permissions."""

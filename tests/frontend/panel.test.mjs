@@ -289,6 +289,7 @@ test("settings show each instance, its options and manual repositories", () => {
           username: "homeassistant",
           update_interval: 24,
           discovery: true,
+          include_public_repositories: true,
           include_prereleases: false,
           repositories: [{ owner: "team", name: "thing", ref: "develop" }],
           last_update_success: true,
@@ -298,6 +299,7 @@ test("settings show each instance, its options and manual repositories", () => {
   );
   assert.ok(html.includes('data-action="save-settings"'));
   assert.ok(html.includes('name="discovery" checked'));
+  assert.ok(html.includes('name="include_public_repositories" checked'));
   assert.ok(!html.includes('name="include_prereleases" checked'));
   assert.ok(html.includes("team/thing"));
   assert.ok(html.includes('data-action="remove-repository"'));

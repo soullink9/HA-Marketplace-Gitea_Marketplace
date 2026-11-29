@@ -4,6 +4,10 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ## [Unreleased]
 
+### Added
+
+- Discovery now also lists the public repositories of every account on the Gitea server that contain an integration, not only the account's own. The new option **Include public repositories** (on by default, in the options flow and the panel's Settings) turns this off.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

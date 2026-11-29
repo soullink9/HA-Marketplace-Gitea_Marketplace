@@ -1,4 +1,4 @@
-// Settings: per Gitea instance, discovery, update interval, pre-releases,
+// Settings: per Gitea instance, discovery (public repositories too), update interval, pre-releases,
 // and repositories added by hand.
 
 import { actionButton, escapeHtml } from "../lib/html.js";
@@ -39,6 +39,8 @@ export function instanceSettings(instance) {
         </label>
         <label class="check"><input type="checkbox" name="discovery"${checked(instance.discovery)}>
           Discover repositories</label>
+        <label class="check"><input type="checkbox" name="include_public_repositories"${checked(instance.include_public_repositories)}>
+          Include public repositories</label>
         <label class="check"><input type="checkbox" name="include_prereleases"${checked(instance.include_prereleases)}>
           Include pre-releases</label>
         <button type="submit" class="primary">Save</button>

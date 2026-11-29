@@ -14,6 +14,7 @@ from custom_components.gitea_marketplace.api import GiteaConnectionError
 from custom_components.gitea_marketplace.const import (
     CONF_DISCOVERY,
     CONF_INCLUDE_PRERELEASES,
+    CONF_INCLUDE_PUBLIC_REPOSITORIES,
     CONF_NAME,
     CONF_OWNER,
     CONF_REF,
@@ -134,13 +135,19 @@ async def test_options_settings(hass: HomeAssistant, gitea: FakeGitea, config_di
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_UPDATE_INTERVAL: 6, CONF_DISCOVERY: False, CONF_INCLUDE_PRERELEASES: True},
+        {
+            CONF_UPDATE_INTERVAL: 6,
+            CONF_DISCOVERY: False,
+            CONF_INCLUDE_PUBLIC_REPOSITORIES: False,
+            CONF_INCLUDE_PRERELEASES: True,
+        },
     )
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_UPDATE_INTERVAL] == 6
     assert entry.options[CONF_DISCOVERY] is False
+    assert entry.options[CONF_INCLUDE_PUBLIC_REPOSITORIES] is False
     assert entry.options[CONF_INCLUDE_PRERELEASES] is True
 
 

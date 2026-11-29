@@ -81,6 +81,21 @@ async def test_repository_discovery_with_pagination(
     assert aioclient_mock.call_count == 2
 
 
+async def test_public_repository_discovery(
+    client: GiteaClient, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # /repos/search wraps each page in {"ok": ..., "data": [...]}.
+    first = {"ok": True, "data": [{"full_name": f"someone/repo{i}"} for i in range(PAGE_SIZE)]}
+    second = {"ok": True, "data": [{"full_name": "someone/last"}]}
+    aioclient_mock.get(f"{API}/repos/search?is_private=false&page=1", json=first)
+    aioclient_mock.get(f"{API}/repos/search?is_private=false&page=2", json=second)
+
+    repositories = await client.list_public_repositories()
+
+    assert len(repositories) == PAGE_SIZE + 1
+    assert repositories[-1]["full_name"] == "someone/last"
+
+
 async def test_pagination_stops_at_total_count(
     client: GiteaClient, aioclient_mock: AiohttpClientMocker
 ) -> None:

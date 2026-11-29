@@ -8,7 +8,7 @@
 - **Installed**: the integrations Gitea Marketplace manages, with Details, Update and Remove, and **Check for updates**.
 - **Updates**: the integrations with a newer version, with the current and available version, the release notes, a link to the release on Gitea and an Update button.
 - **Details** (from any card): description, repository, current version, every release with its notes, other tags and the default branch, and **Install a specific version**.
-- **Settings**: per Gitea server, the update interval, discovery and pre-releases, repositories added by hand (add and remove), and **Refresh repository information**.
+- **Settings**: per Gitea server, the update interval, discovery, public repositories and pre-releases, repositories added by hand (add and remove), and **Refresh repository information**.
 
 Every install, update and removal asks for confirmation first, and says what will be replaced, when a version is older than the installed one, or when it is a development version.
 
