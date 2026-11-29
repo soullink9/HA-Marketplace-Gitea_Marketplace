@@ -2,7 +2,8 @@
 // release history and the install and update controls.
 
 import { escapeHtml, link, actionButton } from "../lib/html.js";
-import { cardActions, statusText } from "./repository-card.js";
+import { badges, cardActions, statusText } from "./repository-card.js";
+import { integrationIcon } from "./icon.js";
 import { releaseList } from "./release-list.js";
 
 /** Every ref that can be installed: releases, other tags, and the default branch. */
@@ -22,7 +23,7 @@ export function installableRefs(details) {
 
 function versionPicker(details) {
   const refs = installableRefs(details);
-  if (refs.length === 0) {
+  if (refs.length === 0 || details.hacs_managed) {
     return "";
   }
   const options = refs
@@ -37,7 +38,30 @@ function versionPicker(details) {
     </form>`;
 }
 
-export function integrationDetails(details) {
+/**
+ * The notice for an integration HACS manages: update it in HACS. Taking
+ * control is offered, but only as a small link, because it is not
+ * recommended (see lib/confirm.js for the warning it shows first).
+ */
+export function hacsNotice(details) {
+  if (!details.hacs_managed) {
+    return "";
+  }
+  const from = details.hacs_repository ? ` from ${escapeHtml(details.hacs_repository)}` : "";
+  const version = details.hacs_version ? ` ${escapeHtml(details.hacs_version)}` : "";
+  const installed = version || from ? ` It installed${version}${from}.` : "";
+  const takeControl = details.available_version
+    ? `<button type="button" class="link subtle" data-action="take-control" data-id="${escapeHtml(details.id)}">Take control in Gitea Marketplace…</button>`
+    : "";
+  return `
+    <aside class="notice hacs-notice">
+      <p><strong>Managed by the Home Assistant Marketplace (HACS).</strong>${installed}
+        Install and update it in Marketplace, so the two don't overwrite each other.</p>
+      ${takeControl}
+    </aside>`;
+}
+
+export function integrationDetails(details, icon = null) {
   const facts = [
     ["Domain", `<code>${escapeHtml(details.domain)}</code>`],
     ["Repository", link(details.repository_url, details.repository)],
@@ -56,13 +80,22 @@ export function integrationDetails(details) {
   const rows = facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join("");
   return `
     <section class="details">
-      ${actionButton("back", "Back", {}, "secondary")}
-      <h2>${escapeHtml(details.name)}</h2>
-      <p class="description">${escapeHtml(details.description)}</p>
-      <dl>${rows}</dl>
-      <div class="actions">${cardActions(details, { withDetails: false })}</div>
-      ${versionPicker(details)}
-      <h3>Releases</h3>
+      <button type="button" class="back" data-action="back">← Back</button>
+      <header class="hero card">
+        ${integrationIcon(details, icon, "large")}
+        <div class="title">
+          <h2>${escapeHtml(details.name)}</h2>
+          <p class="description">${escapeHtml(details.description)}</p>
+          ${badges(details)}
+        </div>
+        <div class="actions">${cardActions(details, { withDetails: false })}</div>
+      </header>
+      ${hacsNotice(details)}
+      <div class="card facts">
+        <dl>${rows}</dl>
+        ${versionPicker(details)}
+      </div>
+      <h3 class="section-title">Releases</h3>
       ${releaseList(details)}
     </section>`;
 }

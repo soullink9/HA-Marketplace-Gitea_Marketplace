@@ -13,7 +13,8 @@ Integrations that already work with the Marketplace work here unchanged: the sam
 - Install, update and remove, with checks, a backup and rollback.
 - Native Home Assistant update entities with release notes.
 - Updates for your blueprints too: every blueprint imported from a link is checked against its source, and a newer version is offered under **Settings → Updates**, from GitHub, a gist, the community forum or (also private) Gitea.
-- A **Gitea Marketplace** panel in the sidebar to browse, search, install, update and remove integrations, read release notes and change settings.
+- A **Gitea Marketplace** panel in the sidebar to browse, search, install, update and remove integrations, with their icons, read release notes and change settings.
+- Integrations the Home Assistant Marketplace (HACS) already manages are recognised and left to it, with a discreet, not-recommended way to take control.
 - Several Gitea servers side by side.
 - Runs entirely inside Home Assistant 2026.11 or later: no extra containers or services.
 - No telemetry of any kind.

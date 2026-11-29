@@ -33,7 +33,7 @@ from .const import (
     MAX_UPDATE_INTERVAL_HOURS,
     MIN_UPDATE_INTERVAL_HOURS,
 )
-from .installer import ExistingInstallationError, InstallError
+from .installer import ExistingInstallationError, HacsManagedError, InstallError
 from .manager import GiteaMarketplace
 from .models import InstallRecord, Integration, Repository, integration_id
 from .repository import pending_update
@@ -46,6 +46,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     for command in (
         ws_integrations,
         ws_integration,
+        ws_icon,
         ws_install,
         ws_uninstall,
         ws_refresh,
@@ -104,6 +105,7 @@ def _integration_summary(
     latest = repository.latest_release if repository else None
     installed = record if managed_here else None
     present = marketplace.installer.is_present(domain)
+    hacs = marketplace.hacs_entry(domain)
 
     return {
         **source,
@@ -122,6 +124,11 @@ def _integration_summary(
         # repository: installing needs confirmation to replace it.
         "existing_unmanaged": present and installed is None,
         "managed_from": record.repository if record is not None and installed is None else None,
+        # HACS manages custom_components/<domain>: the panel offers no
+        # install or update, only a discreet "take control".
+        "hacs_managed": hacs is not None,
+        "hacs_repository": hacs.repository if hacs else None,
+        "hacs_version": hacs.version if hacs else None,
         "reachable": repository is not None,
     }
 
@@ -153,20 +160,23 @@ def _all_integrations(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{PREFIX}/integrations"})
-@callback
-def ws_integrations(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def ws_integrations(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """List every integration of every Gitea instance, installed or not."""
-    connection.send_result(msg["id"], {"integrations": _all_integrations(_marketplace(hass))})
+    marketplace = _marketplace(hass)
+    await marketplace.hacs.async_refresh(hass)
+    connection.send_result(msg["id"], {"integrations": _all_integrations(marketplace)})
 
 
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {vol.Required("type"): f"{PREFIX}/integration", vol.Required("integration_id"): str}
 )
-@callback
-def ws_integration(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def ws_integration(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """Details of one integration: versions, release history and notes."""
     marketplace = _marketplace(hass)
+    await marketplace.hacs.async_refresh(hass)
     location = marketplace.find_integration(msg["integration_id"])
     if location is None:
         connection.send_error(msg["id"], "not_found", "Unknown integration")
@@ -199,6 +209,8 @@ def ws_integration(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None
         # The panel asks before every install; the backend insists on it.
         vol.Required("confirm"): True,
         vol.Optional("overwrite_existing", default=False): bool,
+        # Install over an integration HACS manages (the panel warns first).
+        vol.Optional("take_over_from_hacs", default=False): bool,
     }
 )
 @websocket_api.async_response
@@ -209,7 +221,11 @@ async def ws_install(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
             msg["integration_id"],
             ref=msg.get("ref"),
             overwrite_existing=msg["overwrite_existing"],
+            take_over_from_hacs=msg["take_over_from_hacs"],
         )
+    except HacsManagedError as err:
+        connection.send_error(msg["id"], "hacs_managed", str(err))
+        return
     except ExistingInstallationError as err:
         connection.send_error(msg["id"], "existing_installation", str(err))
         return
@@ -255,9 +271,30 @@ async def ws_uninstall(hass: HomeAssistant, connection, msg: dict[str, Any]) -> 
 @websocket_api.async_response
 async def ws_refresh(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """Read every Gitea instance again now."""
-    coordinators = list(_marketplace(hass).coordinators.values())
+    marketplace = _marketplace(hass)
+    coordinators = list(marketplace.coordinators.values())
     await asyncio.gather(*(coordinator.async_refresh() for coordinator in coordinators))
-    connection.send_result(msg["id"], {"integrations": _all_integrations(_marketplace(hass))})
+    await marketplace.hacs.async_refresh(hass)
+    connection.send_result(msg["id"], {"integrations": _all_integrations(marketplace)})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{PREFIX}/icon", vol.Required("integration_id"): str}
+)
+@websocket_api.async_response
+async def ws_icon(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """An integration's brand icon as a data: URL, or null when it has none."""
+    marketplace = _marketplace(hass)
+    location = marketplace.find_integration(msg["integration_id"])
+    if location is None:
+        # An installed integration whose repository can't be read right now
+        # may still have its icon on disk.
+        domain = msg["integration_id"].rpartition("#")[2]
+        icon = await marketplace.icons.async_local_icon(domain)
+    else:
+        icon = await marketplace.icons.async_icon(location, msg["integration_id"])
+    connection.send_result(msg["id"], {"icon": icon})
 
 
 def _instance_settings(hass: HomeAssistant) -> list[dict[str, Any]]:

@@ -7,6 +7,7 @@ export const FILTER_ALL = "all";
 export const FILTER_INSTALLED = "installed";
 export const FILTER_NOT_INSTALLED = "not_installed";
 export const FILTER_UPDATES = "updates";
+export const FILTER_HACS = "hacs";
 
 /** True if every word of the search appears in the integration's text. */
 export function matchesSearch(integration, search) {
@@ -37,9 +38,11 @@ export function matchesFilter(integration, filter) {
     case FILTER_INSTALLED:
       return integration.installed;
     case FILTER_NOT_INSTALLED:
-      return !integration.installed;
+      return !integration.installed && !integration.hacs_managed;
     case FILTER_UPDATES:
       return integration.installed && integration.update_available;
+    case FILTER_HACS:
+      return Boolean(integration.hacs_managed);
     default:
       return true;
   }
@@ -54,6 +57,10 @@ export function filterIntegrations(integrations, search, filter = FILTER_ALL) {
 
 export function installedIntegrations(integrations) {
   return integrations.filter((integration) => integration.installed);
+}
+
+export function hacsIntegrations(integrations) {
+  return integrations.filter((integration) => integration.hacs_managed);
 }
 
 export function integrationsWithUpdates(integrations) {

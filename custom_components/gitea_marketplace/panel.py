@@ -16,6 +16,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    BRAND_URL,
     MANIFEST_JSON,
     PANEL_COMPONENT,
     PANEL_ICON,
@@ -25,6 +26,7 @@ from .const import (
 )
 
 FRONTEND_DIRECTORY = Path(__file__).parent / "frontend"
+BRAND_DIRECTORY = Path(__file__).parent / "brand"
 ENTRY_MODULE = "gitea-marketplace.js"
 
 
@@ -34,10 +36,13 @@ def _version() -> str:
 
 
 async def async_register_panel(hass: HomeAssistant) -> None:
-    """Serve frontend/ and add the panel to the sidebar (administrators only)."""
+    """Serve frontend/ and brand/, and add the panel to the sidebar (administrators only)."""
     version = await hass.async_add_executor_job(_version)
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(STATIC_URL, str(FRONTEND_DIRECTORY), cache_headers=False)]
+        [
+            StaticPathConfig(STATIC_URL, str(FRONTEND_DIRECTORY), cache_headers=False),
+            StaticPathConfig(BRAND_URL, str(BRAND_DIRECTORY), cache_headers=False),
+        ]
     )
     await panel_custom.async_register_panel(
         hass,

@@ -2,7 +2,7 @@
 
 Gitea Marketplace installs integrations that were written for the public Home Assistant Marketplace (HACS) without any change to them. This page records the conventions that Marketplace uses, as found in its source (`hacs/integration`, November 2026, built for Home Assistant 2026.10.2 and later) and its publishing documentation, and how Gitea Marketplace follows each one.
 
-Marketplace is a custom integration of its own. Home Assistant Core has no integration-provider API for it, so Gitea Marketplace does not talk to Marketplace at all: it reads the same files from Gitea and installs the same way, side by side with it.
+Marketplace is a custom integration of its own. Home Assistant Core has no integration-provider API for it, so Gitea Marketplace does not talk to Marketplace at all: it reads the same files from Gitea and installs the same way, side by side with it. The one link is that it reads Marketplace's list of installed repositories (`.storage/hacs.repositories`, never changed) to leave the integrations Marketplace manages to it (see [Usage](usage.md#integrations-managed-by-the-home-assistant-marketplace)).
 
 ## Repository structure
 
@@ -25,7 +25,7 @@ repository/
 | `content_in_root` in `hacs.json` | The integration files are in the repository root instead. | Same. |
 | `manifest.json` | Required. Keys `domain`, `name`, `version`, `documentation`, `issue_tracker`, `codeowners` are required for publishing; `domain`, `name` and `version` are what is actually read. | `domain` must match the directory name, `name` and `version` must be text. The other keys are shown when present, never required. |
 | Domain | Taken from `manifest.json`. | Same, and it must be a valid Home Assistant domain (lowercase letters, digits and single underscores). |
-| Brand images | Required for publishing: `brand/icon.png` (and optionally `icon@2x.png`, `logo.png`, `dark_` variants) in the integration directory, which Home Assistant shows for the integration. | Installed with the rest of the integration directory, so Home Assistant shows them the same way. |
+| Brand images | Required for publishing: `brand/icon.png` (and optionally `icon@2x.png`, `logo.png`, `dark_` variants) in the integration directory, which Home Assistant shows for the integration. | Installed with the rest of the integration directory, so Home Assistant shows them the same way. The panel shows `brand/icon.png` for each integration, also before it is installed. |
 
 ## hacs.json
 

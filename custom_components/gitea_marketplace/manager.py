@@ -2,9 +2,10 @@
 
 There is one GiteaMarketplace object in hass.data[DOMAIN]. It holds the
 install records and the installer (shared, because custom_components is
-shared), one coordinator per config entry (one per Gitea server) and the
-blueprint coordinator (shared, because the blueprints folder is shared).
-The update entities, the sensors and the panel all go through it.
+shared), the view of what HACS manages, the icon cache, one coordinator
+per config entry (one per Gitea server) and the blueprint coordinator
+(shared, because the blueprints folder is shared). The update entities,
+the sensors and the panel all go through it.
 """
 
 from __future__ import annotations
@@ -19,7 +20,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import REF_TYPE_BRANCH, REF_TYPE_RELEASE, REF_TYPE_TAG, SIGNAL_INSTALLED_CHANGED
 from .coordinator import GiteaMarketplaceCoordinator
-from .installer import InstallError, Installer, ProgressCallback
+from .hacs import HacsEntry, HacsRegistry
+from .icons import IconCache
+from .installer import HacsManagedError, InstallError, Installer, ProgressCallback
 from .models import AvailableRef, InstallRecord, Integration, Repository
 from .repository import development_version, pending_update
 from .storage import InstalledStore
@@ -47,6 +50,8 @@ class GiteaMarketplace:
         self.hass = hass
         self.store = store
         self.installer = Installer(hass, store)
+        self.hacs = HacsRegistry(hass)
+        self.icons = IconCache(hass)
         self.coordinators: dict[str, GiteaMarketplaceCoordinator] = {}
         # Follows the saved blueprints; None while "Follow blueprint
         # updates" is off on every entry (see blueprints.py).
@@ -101,6 +106,21 @@ class GiteaMarketplace:
     def has_update(self, record: InstallRecord) -> bool:
         return pending_update(record, self.repository_for_record(record))
 
+    def hacs_entry(self, domain: str) -> HacsEntry | None:
+        """Return HACS's entry if HACS, not Gitea Marketplace, manages domain.
+
+        HACS must list it as installed and custom_components/<domain> must
+        exist. An install record of Gitea Marketplace wins: it is written
+        when someone takes control of an integration HACS had installed.
+        Call hacs.async_refresh() first for an up to date answer.
+        """
+        if self.store.get(domain) is not None:
+            return None
+        entry = self.hacs.get(domain)
+        if entry is None or not self.installer.is_present(domain):
+            return None
+        return entry
+
     # ------------------------------------------------------------------
     # Actions
     # ------------------------------------------------------------------
@@ -140,12 +160,27 @@ class GiteaMarketplace:
         integration_id: str,
         ref: str | None = None,
         overwrite_existing: bool = False,
+        take_over_from_hacs: bool = False,
         progress: ProgressCallback | None = None,
     ) -> InstallRecord:
-        """Install or update an integration. Raises InstallError on failure."""
+        """Install or update an integration. Raises InstallError on failure.
+
+        An integration HACS manages is refused (HacsManagedError) unless
+        take_over_from_hacs is set, which also replaces the existing
+        directory. HACS's own data is not changed.
+        """
         location = self.find_integration(integration_id)
         if location is None:
             raise InstallError(f"Unknown integration: {integration_id}")
+        domain = location.integration.domain
+        await self.hacs.async_refresh(self.hass)
+        if self.hacs_entry(domain) is not None:
+            if not take_over_from_hacs:
+                raise HacsManagedError(
+                    f"{domain} is managed by the Home Assistant Marketplace (HACS). Update it "
+                    "there, or take control of it in Gitea Marketplace (not recommended)."
+                )
+            overwrite_existing = True
         async with self._lock:
             available, commit = await self.async_resolve_ref(location, ref)
             record = await self.installer.async_install(

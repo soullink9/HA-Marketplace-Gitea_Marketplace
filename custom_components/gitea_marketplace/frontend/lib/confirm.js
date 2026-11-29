@@ -27,7 +27,7 @@ function isOlder(candidate, current) {
 
 /**
  * The confirmation for installing an integration at a version.
- * Returns { title, lines, warnings, confirmLabel, overwrite }.
+ * Returns { title, lines, warnings, confirmLabel, overwrite, takeOver, danger }.
  */
 export function installConfirmation(integration, version, ref, development = false) {
   const warnings = [];
@@ -61,6 +61,36 @@ export function installConfirmation(integration, version, ref, development = fal
     warnings,
     confirmLabel: isUpdate ? "Update" : "Install",
     overwrite: Boolean(integration.existing_unmanaged),
+    takeOver: false,
+    danger: false,
+  };
+}
+
+/**
+ * The confirmation for taking control of an integration HACS manages.
+ * Not recommended: HACS still lists it as installed and may update it
+ * again, which overwrites this installation.
+ */
+export function takeOverConfirmation(integration, version) {
+  const from = integration.hacs_repository ? ` (from ${integration.hacs_repository})` : "";
+  return {
+    title: `Take control of ${integration.name} from Marketplace?`,
+    lines: [
+      `The Home Assistant Marketplace (HACS) manages ${integration.domain}${from}. Gitea Marketplace would replace ` +
+        `custom_components/${integration.domain} with ${version} from ${integration.repository} ` +
+        "and manage it from then on.",
+      "Home Assistant must be restarted afterwards to load it.",
+    ],
+    warnings: [
+      "Not recommended. Keep updating it in Marketplace unless you are moving it to Gitea for good.",
+      "Marketplace will still list it as installed and may offer its own updates, which would " +
+        "overwrite this installation. Remove it from Marketplace's list yourself if you continue.",
+      "Repository code runs inside Home Assistant. Only install integrations you trust.",
+    ],
+    confirmLabel: "Take control",
+    overwrite: true,
+    takeOver: true,
+    danger: true,
   };
 }
 
@@ -87,5 +117,7 @@ export function uninstallConfirmation(integration, configEntries = 0) {
     warnings,
     confirmLabel: "Remove",
     overwrite: false,
+    takeOver: false,
+    danger: true,
   };
 }

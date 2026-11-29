@@ -1,4 +1,5 @@
-// The confirmation dialog shown before every install, update and removal.
+// The confirmation dialog shown before every install, update, removal and
+// take-over from HACS. Risky actions get a red confirm button.
 
 import { actionButton, escapeHtml } from "../lib/html.js";
 
@@ -12,13 +13,13 @@ export function confirmDialog(confirmation) {
     .join("");
   return `
     <div class="dialog-backdrop">
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="dialog${confirmation.danger ? " danger" : ""}" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
         <h2 id="confirm-title">${escapeHtml(confirmation.title)}</h2>
         ${lines}
         ${warnings ? `<ul class="warnings">${warnings}</ul>` : ""}
-        <div class="actions">
+        <div class="dialog-actions">
           ${actionButton("cancel", "Cancel", {}, "secondary")}
-          ${actionButton("confirm", confirmation.confirmLabel, {}, confirmation.confirmLabel === "Remove" ? "danger" : "primary")}
+          ${actionButton("confirm", confirmation.confirmLabel, {}, confirmation.danger ? "danger filled" : "primary")}
         </div>
       </div>
     </div>`;

@@ -6,6 +6,8 @@ Gitea Marketplace sends no usage data, analytics, crash reports or anything else
 
 The one exception is **Follow blueprint updates** (on by default): it reads the `source_url` of each saved blueprint, the link you imported it from, once per update interval. For a blueprint from GitHub, a gist or the community forum, that is a plain download from that site, the same request **Re-import blueprint** makes, with no token and nothing about your installation. Turn the option off to stop it.
 
+Integration icons are fetched by Home Assistant from your Gitea server (or read from `custom_components`) and handed to the panel as image data, so the browser asks no outside icon service, such as Home Assistant's brands server, which would learn which integrations you look at.
+
 The same holds for the repository's CI: the workflows set `DO_NOT_TRACK=1` and `PIP_DISABLE_PIP_VERSION_CHECK=1`, so pip doesn't check PyPI for a newer version of itself, and use no tools that report usage.
 
 ### Related settings outside Gitea Marketplace
@@ -37,6 +39,8 @@ An integration runs inside Home Assistant with full access to it. Gitea Marketpl
 - Archives are checked before anything is written: no absolute paths, no `..`, no links, at most 10,000 entries and 250 MB.
 - `manifest.json` must be valid, its `domain` a valid Home Assistant domain matching its directory, and the integration a package.
 - A directory in `custom_components` that Gitea Marketplace didn't install, or installed from another repository, is not replaced without confirmation.
+- An integration the Home Assistant Marketplace (HACS) manages is not installed over at all, unless you take control of it after a not-recommended warning. Marketplace's own data (`.storage/hacs.repositories`) is only read, never changed.
+- Icons are shown only when they are PNG files of at most 512 KB, as data from Home Assistant, never as a link the repository chooses.
 - Updates keep a backup and roll back when they fail.
 - Downloaded code is never imported or run, and no shell commands are used. Home Assistant loads the code only after you restart it.
 - Install records track which repository each integration came from.

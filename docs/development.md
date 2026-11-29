@@ -14,6 +14,8 @@ custom_components/gitea_marketplace/
   repository.py      repository discovery and metadata (manifest.json, hacs.json)
   coordinator.py     scheduled synchronisation, one per Gitea instance
   manager.py         shared state across instances: records, installer, lookups
+  hacs.py            reads which integrations the Home Assistant Marketplace (HACS) manages
+  icons.py           integration brand icons for the panel, from disk or Gitea
   storage.py         install records in Home Assistant storage
   installer.py       install, update, removal, backup and rollback
   blueprints.py      blueprint updates: versions, fetching sources, re-saving
@@ -21,12 +23,12 @@ custom_components/gitea_marketplace/
   sensor.py          status sensors
   diagnostics.py     diagnostics without credentials
   websocket.py       WebSocket commands for the panel (administrators only)
-  panel.py           serves frontend/ and registers the sidebar panel
+  panel.py           serves frontend/ and brand/, and registers the sidebar panel
   frontend/          the panel: plain JavaScript modules, no framework, no build
     gitea-marketplace.js   the <gitea-marketplace-panel> element: state, actions
     lib/                   WebSocket calls, HTML escaping, filters, confirmations, styles
     views/                 Repositories, Installed, Updates, Settings
-    components/            integration card, details, release list, confirm dialog
+    components/            integration card, icon, details, release list, confirm dialog
   strings.json       translations source; translations/en.json is a copy
   brand/             icon.png (256 px) and icon@2x.png (512 px), shown by Home Assistant
 tests/               pytest tests with Home Assistant's test framework

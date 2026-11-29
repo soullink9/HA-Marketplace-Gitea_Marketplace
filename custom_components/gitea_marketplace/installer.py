@@ -68,6 +68,10 @@ class ExistingInstallationError(InstallError):
     """The target directory exists and was not installed from this repository."""
 
 
+class HacsManagedError(InstallError):
+    """HACS manages the integration and taking control was not asked for."""
+
+
 class IncompatibleError(InstallError):
     """The integration needs a newer Home Assistant."""
 

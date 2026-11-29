@@ -16,6 +16,7 @@ from typing import Any
 from custom_components.gitea_marketplace.api import (
     GiteaAuthError,
     GiteaNotFoundError,
+    GiteaResponseError,
 )
 
 BASE_URL = "https://gitea.example.com"
@@ -202,9 +203,14 @@ class FakeGitea:
                 entries[first] = "dir" if "/" in rest else "file"
         return [{"name": entry, "type": kind} for entry, kind in sorted(entries.items())]
 
-    async def get_file(self, owner: str, name: str, path: str, ref: str) -> bytes | None:
+    async def get_file(
+        self, owner: str, name: str, path: str, ref: str, max_bytes: int | None = None
+    ) -> bytes | None:
         self.calls.append(("get_file", (owner, name, path, ref)))
-        return self._repo(owner, name).files.get(ref, {}).get(path)
+        data = self._repo(owner, name).files.get(ref, {}).get(path)
+        if data is not None and max_bytes is not None and len(data) > max_bytes:
+            raise GiteaResponseError("The download is larger than allowed")
+        return data
 
     async def download_archive(self, owner: str, name: str, ref: str, max_bytes: int) -> bytes:
         repo = self._repo(owner, name)

@@ -9,7 +9,7 @@ import * as api from "./lib/api.js";
 import { styles } from "./lib/styles.js";
 import { escapeHtml } from "./lib/html.js";
 import { FILTER_ALL, integrationsWithUpdates } from "./lib/filter.js";
-import { installConfirmation, uninstallConfirmation } from "./lib/confirm.js";
+import { installConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
 import { confirmDialog } from "./components/confirm-dialog.js";
 import { integrationDetails } from "./components/integration-details.js";
 import { repositoriesView } from "./views/repositories.js";
@@ -26,6 +26,12 @@ const TABS = [
 
 const RESTART_NOTE = "Restart Home Assistant to load the change (Settings > System > Repairs shows it too).";
 
+// Gitea Marketplace's own icon (brand/icon.png, served by panel.py).
+const APP_ICON_URL = "/gitea_marketplace_brand/icon.png";
+
+// How many icons are requested from Home Assistant at the same time.
+const ICON_REQUESTS = 4;
+
 class GiteaMarketplacePanel extends HTMLElement {
   constructor() {
     super();
@@ -34,6 +40,8 @@ class GiteaMarketplacePanel extends HTMLElement {
       integrations: [],
       instances: [],
       details: {},
+      // Integration id -> icon data: URL, or null when it has none.
+      icons: {},
       selected: null,
       search: "",
       filter: FILTER_ALL,
@@ -45,7 +53,11 @@ class GiteaMarketplacePanel extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this.shadowRoot.innerHTML = `
       <style>${styles}</style>
-      <div class="top-bar"><span id="menu"></span><h1>Gitea Marketplace</h1></div>
+      <div class="top-bar">
+        <span id="menu"></span>
+        <img class="app-icon" src="${APP_ICON_URL}" alt="">
+        <h1>Gitea Marketplace</h1>
+      </div>
       <nav class="tabs"></nav>
       <main></main>
       <div id="dialog"></div>`;
@@ -105,6 +117,51 @@ class GiteaMarketplacePanel extends HTMLElement {
         this._loadUpdateDetails();
       }
     });
+    this._loadIcons();
+  }
+
+  // Icons load in the background, a few at a time, and the panel redraws
+  // once per batch of answers rather than once per icon.
+  _loadIcons() {
+    this._iconQueue = this.state.integrations
+      .map((integration) => integration.id)
+      .filter((id) => !(id in this.state.icons));
+    for (const id of this._iconQueue) {
+      this.state.icons[id] = null;
+    }
+    for (let worker = 0; worker < ICON_REQUESTS; worker += 1) {
+      this._nextIcon();
+    }
+  }
+
+  async _nextIcon() {
+    const id = this._iconQueue && this._iconQueue.shift();
+    if (!id) {
+      return;
+    }
+    try {
+      const result = await api.getIcon(this._hass, id);
+      if (result.icon) {
+        this.state.icons[id] = result.icon;
+        this._renderSoon();
+      }
+    } catch (error) {
+      // No icon: the letter tile stays.
+    }
+    this._nextIcon();
+  }
+
+  _renderSoon() {
+    if (this._renderTimer) {
+      return;
+    }
+    this._renderTimer = setTimeout(() => {
+      this._renderTimer = null;
+      // A busy action redraws by itself when it ends.
+      if (!this.state.busy) {
+        this._render();
+      }
+    }, 100);
   }
 
   async _loadDetails(integrationId) {
@@ -159,9 +216,23 @@ class GiteaMarketplacePanel extends HTMLElement {
       confirmation,
       run: () =>
         this._run(async () => {
-          await api.install(this._hass, integration.id, ref, confirmation.overwrite);
+          await api.install(this._hass, integration.id, ref, confirmation.overwrite, confirmation.takeOver);
           await this._reload(integration.id);
         }, `${integration.name} ${version} is installed. ${RESTART_NOTE}`),
+    };
+    this._render();
+  }
+
+  _askToTakeOver(integration) {
+    const version = integration.available_version;
+    const confirmation = takeOverConfirmation(integration, version);
+    this.state.confirm = {
+      confirmation,
+      run: () =>
+        this._run(async () => {
+          await api.install(this._hass, integration.id, null, true, true);
+          await this._reload(integration.id);
+        }, `Gitea Marketplace now manages ${integration.name} (${version}). ${RESTART_NOTE}`),
     };
     this._render();
   }
@@ -200,6 +271,11 @@ class GiteaMarketplacePanel extends HTMLElement {
     if (selectedId && this.state.selected === selectedId) {
       await this._loadDetails(selectedId);
     }
+    // An install may have brought an icon onto the disk.
+    if (selectedId) {
+      delete this.state.icons[selectedId];
+    }
+    this._loadIcons();
   }
 
   async _onClick(event) {
@@ -207,7 +283,7 @@ class GiteaMarketplacePanel extends HTMLElement {
     if (!target || target.tagName === "FORM" || this.state.busy) {
       return;
     }
-    const { action, id, ref, domain, entry, owner, name } = target.dataset;
+    const { action, id, ref, domain, entry, owner, name, filter } = target.dataset;
     switch (action) {
       case "tab":
         this.state.tab = target.dataset.tab;
@@ -223,6 +299,13 @@ class GiteaMarketplacePanel extends HTMLElement {
           await this._loadDetails(id);
           this.state.selected = id;
         });
+        break;
+      case "filter":
+        this.state.filter = filter;
+        this._render();
+        break;
+      case "take-control":
+        this._askToTakeOver(this._integration(id));
         break;
       case "back":
         this.state.selected = null;
@@ -254,10 +337,12 @@ class GiteaMarketplacePanel extends HTMLElement {
           const list = await api.refresh(this._hass);
           this.state.integrations = list.integrations;
           this.state.details = {};
+          this.state.icons = {};
           if (this.state.tab === "updates") {
             this._loadUpdateDetails();
           }
         }, "Repository information is up to date.");
+        this._loadIcons();
         break;
       case "remove-repository":
         await this._run(async () => {
@@ -342,7 +427,10 @@ class GiteaMarketplacePanel extends HTMLElement {
 
   _content() {
     if (this.state.selected && this.state.details[this.state.selected]) {
-      return integrationDetails(this.state.details[this.state.selected]);
+      return integrationDetails(
+        this.state.details[this.state.selected],
+        this.state.icons[this.state.selected],
+      );
     }
     switch (this.state.tab) {
       case "installed":
@@ -359,7 +447,7 @@ class GiteaMarketplacePanel extends HTMLElement {
   _render() {
     const updates = integrationsWithUpdates(this.state.integrations).length;
     this.shadowRoot.querySelector("nav.tabs").innerHTML = TABS.map(([tab, label]) => {
-      const count = tab === "updates" && updates > 0 ? ` (${updates})` : "";
+      const count = tab === "updates" && updates > 0 ? ` <span class="count">${updates}</span>` : "";
       const active = tab === this.state.tab ? " active" : "";
       return `<button type="button" class="tab${active}" data-action="tab" data-tab="${tab}">${escapeHtml(label)}${count}</button>`;
     }).join("");

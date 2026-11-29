@@ -62,6 +62,13 @@ BACKUP_DIRECTORY: Final = "backups"
 BLUEPRINT_BACKUP_DIRECTORY: Final = "blueprints"
 
 CUSTOM_COMPONENTS: Final = "custom_components"
+# HACS's list of its repositories, read (never written) to tell which
+# integrations HACS manages (see hacs.py).
+HACS_STORAGE_FILE: Final = ".storage/hacs.repositories"
+
+# Brand icons: <integration>/brand/icon.png, a PNG of at most this size.
+BRAND_ICON_PATH: Final = "brand/icon.png"
+MAX_ICON_BYTES: Final = 512 * 1024
 MANIFEST_JSON: Final = "manifest.json"
 HACS_JSON: Final = "hacs.json"
 
@@ -100,6 +107,8 @@ PANEL_TITLE: Final = NAME
 PANEL_ICON: Final = "mdi:store"
 PANEL_COMPONENT: Final = "gitea-marketplace-panel"
 STATIC_URL: Final = f"/{DOMAIN}_static"
+# Gitea Marketplace's own brand icon, shown in the panel's top bar.
+BRAND_URL: Final = f"/{DOMAIN}_brand"
 
 # Signal sent when the install records change, so entities can follow.
 SIGNAL_INSTALLED_CHANGED: Final = f"{DOMAIN}_installed_changed"

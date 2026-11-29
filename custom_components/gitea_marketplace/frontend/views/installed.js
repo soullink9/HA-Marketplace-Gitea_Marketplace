@@ -10,5 +10,5 @@ export function installedView(state) {
   return `
     <div class="toolbar">${actionButton("refresh", "Check for updates", {}, "secondary")}</div>
     ${searchBar(state.search, null)}
-    ${cardList(shown, "Nothing is installed through Gitea Marketplace yet.")}`;
+    ${cardList(shown, "Nothing is installed through Gitea Marketplace yet.", state.icons)}`;
 }

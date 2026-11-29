@@ -4,13 +4,25 @@
 
 **Gitea Marketplace** in the sidebar (administrators only) shows the integrations of every configured Gitea server together:
 
-- **Repositories**: every integration found, with its name, domain, repository, description, installed and available version and latest release date. Search by any of these, and filter by All, Not installed, Installed or Updates.
+- **Repositories**: every integration found, with its icon, name, domain, repository, description, installed and available version and latest release date. The counts at the top (integrations, installed, updates, managed by Marketplace) filter the list when clicked. Search by any of these, and filter by All, Not installed, Installed, Updates or Managed by Marketplace.
 - **Installed**: the integrations Gitea Marketplace manages, with Details, Update and Remove, and **Check for updates**.
 - **Updates**: the integrations with a newer version, with the current and available version, the release notes, a link to the release on Gitea and an Update button.
 - **Details** (from any card): description, repository, current version, every release with its notes, other tags and the default branch, and **Install a specific version**.
 - **Settings**: per Gitea server, the update interval, discovery, public repositories and pre-releases, repositories added by hand (add and remove), and **Refresh repository information**.
 
 Every install, update and removal asks for confirmation first, and says what will be replaced, when a version is older than the installed one, or when it is a development version.
+
+### Icons
+
+Each integration shows its brand icon, `brand/icon.png` in the integration directory (the file Home Assistant shows for it too). It is read from `custom_components/<domain>/brand/` when the integration is there, otherwise from the repository on Gitea at the version on offer, once per version. Home Assistant passes it to the panel, so your browser never contacts Gitea or any icon service. Integrations without one get a coloured letter tile. Only PNG files up to 512 KB are shown.
+
+## Integrations managed by the Home Assistant Marketplace
+
+When the Home Assistant Marketplace (HACS) manages an integration that a Gitea repository also offers, the panel shows it with a **Marketplace** badge and "Managed by Marketplace", and offers no Install, Update or version choice: update it in Marketplace, so the two don't overwrite each other's files.
+
+Gitea Marketplace knows this from Marketplace's own list of installed repositories, `<config>/.storage/hacs.repositories`, which it only reads. An integration counts as managed by Marketplace when that list has it as an installed integration, `custom_components/<domain>/` exists, and Gitea Marketplace has no install record for it.
+
+To move an integration to Gitea for good, open its details and use the small **Take control in Gitea Marketplace…** link. This is not recommended: Marketplace keeps listing it as installed and may offer its own updates, which would overwrite it again. After confirming, Gitea Marketplace replaces the directory with the version on offer (keeping a backup) and manages it from then on; remove it from Marketplace's list yourself (in Marketplace, not by deleting the files) if you go ahead.
 
 ## What is offered
 

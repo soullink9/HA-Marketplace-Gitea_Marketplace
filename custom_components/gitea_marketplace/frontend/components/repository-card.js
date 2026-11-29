@@ -1,9 +1,15 @@
-// One integration as a card in the Repositories, Installed and Updates views.
+// One integration as a card in the Repositories and Installed views.
 
 import { actionButton, escapeHtml, formatDate } from "../lib/html.js";
+import { integrationIcon } from "./icon.js";
 
 /** The status line: installed version, available version, development flag. */
 export function statusText(integration) {
+  if (integration.hacs_managed) {
+    return integration.hacs_version
+      ? `Managed by Marketplace (${integration.hacs_version})`
+      : "Managed by Marketplace";
+  }
   if (integration.installed) {
     const installed = `Installed ${integration.installed_version}`;
     if (integration.update_available) {
@@ -20,13 +26,17 @@ export function statusText(integration) {
 
 /**
  * The buttons offered for an integration, depending on its state.
- * The details view leaves out its own "Details" button.
+ * The details view leaves out its own "Details" button. An integration
+ * HACS manages gets no install or update button: it is updated in HACS.
  */
 export function cardActions(integration, { withDetails = true } = {}) {
   const data = { id: integration.id };
   const actions = [];
   if (withDetails) {
     actions.push(actionButton("details", "Details", data, "secondary"));
+  }
+  if (integration.hacs_managed) {
+    return actions.join("");
   }
   if (!integration.installed && integration.available_version) {
     actions.push(actionButton("install", "Install", data, "primary"));
@@ -40,43 +50,59 @@ export function cardActions(integration, { withDetails = true } = {}) {
   return actions.join("");
 }
 
-export function repositoryCard(integration) {
-  const badges = [];
-  if (integration.installed) {
-    badges.push('<span class="badge installed">Installed</span>');
+/** The status badges of an integration. */
+export function badges(integration) {
+  const found = [];
+  if (integration.hacs_managed) {
+    found.push('<span class="badge hacs" title="Installed and updated by the Home Assistant Marketplace (HACS)">Marketplace</span>');
+  } else if (integration.installed) {
+    found.push('<span class="badge installed">Installed</span>');
   }
   if (integration.update_available) {
-    badges.push('<span class="badge update">Update</span>');
+    found.push('<span class="badge update">Update</span>');
   }
-  if (integration.existing_unmanaged) {
-    badges.push('<span class="badge warning">Not managed</span>');
+  if (integration.existing_unmanaged && !integration.hacs_managed) {
+    found.push('<span class="badge warning">Not managed</span>');
+  }
+  if (integration.development) {
+    found.push('<span class="badge">Development</span>');
   }
   if (!integration.reachable) {
-    badges.push('<span class="badge warning">Repository unavailable</span>');
+    found.push('<span class="badge warning">Repository unavailable</span>');
   }
+  return found.length ? `<div class="badges">${found.join("")}</div>` : "";
+}
+
+export function repositoryCard(integration, icons = {}) {
   const released = formatDate(integration.latest_release_date);
+  const hint = integration.hacs_managed
+    ? '<p class="hint hacs-hint">Update it in Marketplace.</p>'
+    : "";
   return `
     <article class="card" data-integration="${escapeHtml(integration.id)}">
-      <header>
-        <h3>${escapeHtml(integration.name)}</h3>
-        <div class="badges">${badges.join("")}</div>
+      <header class="card-head">
+        ${integrationIcon(integration, icons[integration.id])}
+        <div class="title">
+          <h3>${escapeHtml(integration.name)}</h3>
+          <p class="meta"><code>${escapeHtml(integration.domain)}</code> · ${escapeHtml(integration.repository)}
+            <span class="instance">@ ${escapeHtml(integration.instance)}</span></p>
+        </div>
       </header>
-      <p class="meta">
-        <code>${escapeHtml(integration.domain)}</code>
-        · ${escapeHtml(integration.repository)}
-        <span class="instance">@ ${escapeHtml(integration.instance)}</span>
-      </p>
-      <p class="description">${escapeHtml(integration.description)}</p>
-      <p class="status">${escapeHtml(statusText(integration))}${
-        released ? ` · released ${escapeHtml(released)}` : ""
-      }</p>
-      <div class="actions">${cardActions(integration)}</div>
+      ${badges(integration)}
+      <p class="description">${escapeHtml(integration.description) || '<span class="empty">No description.</span>'}</p>
+      ${hint}
+      <footer class="card-foot">
+        <p class="status">${escapeHtml(statusText(integration))}${
+          released ? `<span class="date"> · released ${escapeHtml(released)}</span>` : ""
+        }</p>
+        <div class="actions">${cardActions(integration)}</div>
+      </footer>
     </article>`;
 }
 
-export function cardList(integrations, emptyText) {
+export function cardList(integrations, emptyText, icons = {}) {
   if (integrations.length === 0) {
-    return `<p class="empty">${escapeHtml(emptyText)}</p>`;
+    return `<div class="empty-state"><p>${escapeHtml(emptyText)}</p></div>`;
   }
-  return `<div class="cards">${integrations.map(repositoryCard).join("")}</div>`;
+  return `<div class="cards">${integrations.map((item) => repositoryCard(item, icons)).join("")}</div>`;
 }

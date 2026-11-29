@@ -319,13 +319,21 @@ class GiteaClient:
             return []
         return body
 
-    async def get_file(self, owner: str, name: str, path: str, ref: str) -> bytes | None:
-        """Return a file's raw content at a ref, or None if it doesn't exist."""
+    async def get_file(
+        self, owner: str, name: str, path: str, ref: str, max_bytes: int | None = None
+    ) -> bytes | None:
+        """Return a file's raw content at a ref, or None if it doesn't exist.
+
+        With max_bytes, a larger file raises GiteaResponseError instead of
+        being read whole.
+        """
         api_path = f"/repos/{_quote(owner)}/{_quote(name)}/raw/{_quote_path(path)}"
         try:
             response = await self._request(api_path, {"ref": ref})
         except GiteaNotFoundError:
             return None
+        if max_bytes is not None:
+            return await self._read_limited(response, max_bytes)
         return await response.read()
 
     # ------------------------------------------------------------------

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  FILTER_HACS,
   FILTER_INSTALLED,
   FILTER_NOT_INSTALLED,
   FILTER_UPDATES,
@@ -16,8 +17,13 @@ import {
 import { escapeHtml, safeUrl } from "../../custom_components/gitea_marketplace/frontend/lib/html.js";
 import {
   installConfirmation,
+  takeOverConfirmation,
   uninstallConfirmation,
 } from "../../custom_components/gitea_marketplace/frontend/lib/confirm.js";
+import {
+  integrationIcon,
+  isIconUrl,
+} from "../../custom_components/gitea_marketplace/frontend/components/icon.js";
 import { repositoriesView } from "../../custom_components/gitea_marketplace/frontend/views/repositories.js";
 import { installedView } from "../../custom_components/gitea_marketplace/frontend/views/installed.js";
 import { updatesView } from "../../custom_components/gitea_marketplace/frontend/views/updates.js";
@@ -29,7 +35,7 @@ import {
 import { releaseList } from "../../custom_components/gitea_marketplace/frontend/components/release-list.js";
 import { confirmDialog } from "../../custom_components/gitea_marketplace/frontend/components/confirm-dialog.js";
 
-import { INSTALLED, UP_TO_DATE, details, integration } from "./fixtures.mjs";
+import { HACS_MANAGED, INSTALLED, UP_TO_DATE, details, integration } from "./fixtures.mjs";
 
 const ALL = [integration(), INSTALLED, UP_TO_DATE];
 
@@ -151,7 +157,7 @@ test("updates view lists updates with notes, link and an Update button", () => {
     }),
   );
   assert.equal(count(html, "update-card"), 1);
-  assert.ok(html.includes("1.0.0 → <strong>1.1.0</strong>"));
+  assert.ok(html.includes('<span class="from">1.0.0</span> → <strong>1.1.0</strong>'));
   assert.ok(html.includes("Fixed sensor availability"));
   assert.ok(html.includes('href="https://gitea.example.com/owner/weather/releases/tag/v1.1.0"'));
   assert.ok(html.includes('data-action="update"'));
@@ -306,4 +312,75 @@ test("settings show each instance, its options and manual repositories", () => {
   assert.ok(html.includes('data-action="add-repository"'));
   assert.ok(html.includes('data-action="refresh"'));
   assert.ok(!html.toLowerCase().includes("token"));
+});
+
+// ---------------------------------------------------------------------
+// Integrations managed by HACS
+// ---------------------------------------------------------------------
+
+test("an integration HACS manages has a badge and no install or update", () => {
+  const html = repositoriesView(state({ integrations: [HACS_MANAGED] }));
+  assert.ok(html.includes('class="badge hacs"'));
+  assert.ok(html.includes("Managed by Marketplace (0.9.0)"));
+  assert.ok(html.includes("Update it in Marketplace"));
+  assert.ok(html.includes('data-action="details"'));
+  assert.ok(!html.includes('data-action="install"'));
+  assert.ok(!html.includes('data-action="update"'));
+  assert.ok(!html.includes('data-action="uninstall"'));
+  assert.ok(!html.includes("Not managed"));
+});
+
+test("HACS filter, and HACS integrations are not 'not installed'", () => {
+  const all = [...ALL, HACS_MANAGED];
+  assert.deepEqual(filterIntegrations(all, "", FILTER_HACS).map((i) => i.domain), ["hacs_thing"]);
+  assert.ok(!filterIntegrations(all, "", FILTER_NOT_INSTALLED).some((i) => i.hacs_managed));
+  assert.ok(repositoriesView(state({ integrations: all })).includes("managed by Marketplace"));
+});
+
+test("details of a HACS integration: notice, discreet take control, no version picker", () => {
+  const html = integrationDetails(details({ ...HACS_MANAGED }));
+  assert.ok(html.includes("hacs-notice"));
+  assert.ok(html.includes("someone/hacs_thing"));
+  assert.ok(html.includes('class="link subtle" data-action="take-control"'));
+  assert.ok(!html.includes('data-action="install-selected"'));
+  assert.ok(!html.includes('data-action="install-ref"'));
+  assert.ok(!html.includes('data-action="install"'));
+  // Nothing to install: nothing to take control with either.
+  const none = integrationDetails(details({ ...HACS_MANAGED, available_version: null }));
+  assert.ok(!none.includes("take-control"));
+  assert.ok(!integrationDetails(details()).includes("take-control"));
+});
+
+test("taking control warns that it is not recommended", () => {
+  const confirmation = takeOverConfirmation(HACS_MANAGED, "1.3.0");
+  assert.equal(confirmation.takeOver, true);
+  assert.equal(confirmation.overwrite, true);
+  assert.equal(confirmation.danger, true);
+  assert.ok(confirmation.warnings[0].startsWith("Not recommended"));
+  assert.ok(confirmation.lines[0].includes("someone/hacs_thing"));
+  const html = confirmDialog(confirmation);
+  assert.ok(html.includes('class="danger filled"'));
+  assert.equal(installConfirmation(integration(), "1.3.0", "v1.3.0").takeOver, false);
+});
+
+// ---------------------------------------------------------------------
+// Icons
+// ---------------------------------------------------------------------
+
+test("icons: PNG data URLs only, letter tile otherwise", () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  assert.ok(isIconUrl(png));
+  assert.ok(!isIconUrl("https://example.com/icon.png"));
+  assert.ok(!isIconUrl('data:image/png;base64,x" onerror="alert(1)'));
+  assert.ok(!isIconUrl("data:image/svg+xml;base64,PHN2Zz4="));
+
+  assert.ok(integrationIcon(integration(), png).includes(`<img class="icon" src="${png}"`));
+  const tile = integrationIcon(integration(), "javascript:alert(1)");
+  assert.ok(tile.includes("placeholder"));
+  assert.ok(tile.includes(">E<"));
+  assert.ok(!tile.includes("javascript"));
+
+  const html = repositoriesView(state({ integrations: [integration()], icons: { [integration().id]: png } }));
+  assert.ok(html.includes(png));
+  assert.ok(integrationDetails(details(), png).includes('class="icon large"'));
 });

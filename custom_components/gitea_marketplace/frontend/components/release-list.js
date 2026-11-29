@@ -23,20 +23,25 @@ export function releaseList(details) {
       badges.push('<span class="badge installed">Installed</span>');
     }
     const date = formatDate(release.published_at);
+    // HACS manages it: versions are chosen in HACS, not here.
+    const install = details.hacs_managed
+      ? ""
+      : actionButton("install-ref", "Install this version", { id: details.id, ref: release.tag }, "secondary");
     return `
-      <li class="release">
+      <li class="release card">
         <header>
           <h4>${link(release.url, release.name || release.tag)}</h4>
           <span class="version">${escapeHtml(release.version)}</span>
           ${date ? `<span class="date">${escapeHtml(date)}</span>` : ""}
           <div class="badges">${badges.join("")}</div>
-          ${actionButton("install-ref", "Install this version", { id: details.id, ref: release.tag }, "secondary")}
+          <span class="spacer"></span>
+          ${install}
         </header>
         ${releaseNotes(release.body)}
       </li>`;
   });
   if (rows.length === 0) {
-    return '<p class="empty">This repository has no releases.</p>';
+    return '<div class="empty-state"><p>This repository has no releases.</p></div>';
   }
   return `<ul class="releases">${rows.join("")}</ul>`;
 }

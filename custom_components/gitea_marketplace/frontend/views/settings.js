@@ -28,12 +28,12 @@ export function instanceSettings(instance) {
   const checked = (value) => (value ? " checked" : "");
   return `
     <section class="card settings" data-entry="${entry}">
-      <header>
+      <header class="settings-head">
         <h3>${escapeHtml(instance.instance)}</h3>
         ${instance.last_update_success ? "" : '<span class="badge warning">Last sync failed</span>'}
       </header>
       <p class="meta">${escapeHtml(instance.username)} @ ${escapeHtml(instance.url)}</p>
-      <form data-action="save-settings" data-entry="${entry}">
+      <form class="options" data-action="save-settings" data-entry="${entry}">
         <label>Update interval (hours)
           <input type="number" name="update_interval" min="1" max="168" value="${escapeHtml(instance.update_interval)}">
         </label>
@@ -59,7 +59,7 @@ export function instanceSettings(instance) {
 export function settingsView(state) {
   const toolbar = `<div class="toolbar">${actionButton("refresh", "Refresh repository information", {}, "secondary")}</div>`;
   if (state.instances.length === 0) {
-    return `${toolbar}<p class="empty">No Gitea server is set up. Add one under Settings > Devices & services.</p>`;
+    return `${toolbar}<div class="empty-state"><p>No Gitea server is set up. Add one under Settings &gt; Devices &amp; services.</p></div>`;
   }
   return `${toolbar}${state.instances.map(instanceSettings).join("")}
     <p class="hint">Add another Gitea server under Settings &gt; Devices &amp; services &gt; Add integration.</p>`;

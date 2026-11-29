@@ -4,6 +4,18 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ## [Unreleased]
 
+### Added
+
+- Integrations that the Home Assistant Marketplace (HACS) manages are recognised, from HACS's own list in `.storage/hacs.repositories` (read only, never changed). The panel shows a **Marketplace** badge, offers no Install, Update or version choice for them and says to update them in Marketplace; installing one through the WebSocket API is refused with `hacs_managed`. A small **Take control in Gitea Marketplace…** link in the details asks first, with a not-recommended warning, and then replaces the integration and manages it from then on.
+- Each integration's brand icon (`brand/icon.png` in the integration) on its card, update card and details, read from `custom_components` when it is installed, otherwise from the repository on Gitea at the version on offer. Icons go to the panel through the new `gitea_marketplace/icon` command as PNG data, so the browser never contacts Gitea or an icon service; integrations without one get a coloured letter tile.
+- Gitea Marketplace's own icon in the panel's top bar.
+- Counts at the top of **Repositories** (integrations, installed, updates, managed by Marketplace) that also set the filter, and a **Managed by Marketplace** filter.
+
+### Changed
+
+- The panel's pages are restyled: cards with icons, badges and a footer for status and buttons, a details page with a header, a facts card and release cards, a sticky tab bar with an update count, softer badges and notices, clearer empty states, a red confirm button for risky actions, and a layout for narrow screens. It still uses only Home Assistant's theme colours, light or dark.
+- **Not installed** no longer lists integrations that Marketplace manages.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added
