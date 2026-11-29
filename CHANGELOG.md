@@ -4,6 +4,8 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
 ### Added
 
 - Integrations that the Home Assistant Marketplace (HACS) manages are recognised, from HACS's own list in `.storage/hacs.repositories` (read only, never changed). The panel shows a **Marketplace** badge, offers no Install, Update or version choice for them and says to update them in Marketplace; installing one through the WebSocket API is refused with `hacs_managed`. A small **Take control in Gitea Marketplace…** link in the details asks first, with a not-recommended warning, and then replaces the integration and manages it from then on.
