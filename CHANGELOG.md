@@ -4,6 +4,14 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ## [Unreleased]
 
+### Fixed
+
+- Integrations installed by the Home Assistant Marketplace are now recognised on Home Assistant 2026.11. Since 2026.11 the Home Assistant Marketplace is part of Home Assistant and keeps its list in `.storage/marketplace.repositories`; 0.5.0 only read the file of the community integration it replaced, which Home Assistant takes over and removes on its first start. That older file is now only read until then.
+
+### Changed
+
+- The Home Assistant Marketplace is called by that name everywhere: the panel's badge, status, notice, filter and take-control warning, the error message, the documentation, and the code (`ha_marketplace.py`). The panel's WebSocket fields and error are renamed to match (`ha_marketplace_managed`, `ha_marketplace_repository`, `ha_marketplace_version`, `take_over_from_ha_marketplace`, error `ha_marketplace_managed`).
+
 ## [0.5.0] - 2026-11-29
 
 ### Added

@@ -9,7 +9,7 @@ export const styles = `
     --gm-muted: var(--secondary-text-color);
     --gm-surface: var(--card-background-color, #fff);
     --gm-border: var(--divider-color, rgba(0, 0, 0, 0.12));
-    --gm-hacs: #41bdf5;
+    --gm-ha-marketplace: #41bdf5;
     display: block;
     min-height: 100%;
     background: var(--primary-background-color);
@@ -78,8 +78,8 @@ export const styles = `
   .message.info { background: color-mix(in srgb, var(--primary-color) 12%, var(--gm-surface)); border: 1px solid color-mix(in srgb, var(--primary-color) 30%, transparent); }
   .notice { padding: 12px 16px; border-radius: var(--gm-radius); margin: 0 0 var(--gm-gap); }
   .notice p { margin: 0; line-height: 1.5; }
-  .hacs-notice { background: color-mix(in srgb, var(--gm-hacs) 12%, var(--gm-surface)); border: 1px solid color-mix(in srgb, var(--gm-hacs) 40%, transparent); }
-  .hacs-notice .subtle { margin-top: 8px; }
+  .ha-marketplace-notice { background: color-mix(in srgb, var(--gm-ha-marketplace) 12%, var(--gm-surface)); border: 1px solid color-mix(in srgb, var(--gm-ha-marketplace) 40%, transparent); }
+  .ha-marketplace-notice .subtle { margin-top: 8px; }
   .empty, .hint { color: var(--gm-muted); }
   .empty-state {
     padding: 48px 16px;
@@ -205,7 +205,7 @@ export const styles = `
   .badge.installed { background: color-mix(in srgb, var(--success-color, #43a047) 18%, var(--gm-surface)); color: var(--success-color, #2e7d32); }
   .badge.update { background: color-mix(in srgb, var(--primary-color) 18%, var(--gm-surface)); color: var(--primary-color); }
   .badge.warning { background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, var(--gm-surface)); color: var(--primary-text-color); }
-  .badge.hacs { background: color-mix(in srgb, var(--gm-hacs) 20%, var(--gm-surface)); color: var(--primary-text-color); }
+  .badge.ha-marketplace { background: color-mix(in srgb, var(--gm-ha-marketplace) 20%, var(--gm-surface)); color: var(--primary-text-color); }
 
   /* Details --------------------------------------------------------------- */
   .details { display: flex; flex-direction: column; }

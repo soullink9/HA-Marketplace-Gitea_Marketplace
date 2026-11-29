@@ -62,9 +62,12 @@ BACKUP_DIRECTORY: Final = "backups"
 BLUEPRINT_BACKUP_DIRECTORY: Final = "blueprints"
 
 CUSTOM_COMPONENTS: Final = "custom_components"
-# HACS's list of its repositories, read (never written) to tell which
-# integrations HACS manages (see hacs.py).
-HACS_STORAGE_FILE: Final = ".storage/hacs.repositories"
+# The Home Assistant Marketplace's list of its repositories, read (never
+# written) to tell which integrations it manages (see ha_marketplace.py).
+HA_MARKETPLACE_STORAGE_FILE: Final = ".storage/marketplace.repositories"
+# The same list as the community integration the Home Assistant Marketplace
+# replaced wrote it, read only until Home Assistant has adopted it.
+LEGACY_MARKETPLACE_STORAGE_FILE: Final = ".storage/hacs.repositories"
 
 # Brand icons: <integration>/brand/icon.png, a PNG of at most this size.
 BRAND_ICON_PATH: Final = "brand/icon.png"

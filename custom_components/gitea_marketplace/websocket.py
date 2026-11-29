@@ -34,7 +34,7 @@ from .const import (
     MAX_UPDATE_INTERVAL_HOURS,
     MIN_UPDATE_INTERVAL_HOURS,
 )
-from .installer import ExistingInstallationError, HacsManagedError, InstallError
+from .installer import ExistingInstallationError, HaMarketplaceManagedError, InstallError
 from .manager import GiteaMarketplace
 from .models import InstallRecord, Integration, Repository, integration_id
 from .repository import pending_update
@@ -108,7 +108,7 @@ def _integration_summary(
     latest = repository.latest_release if repository else None
     installed = record if managed_here else None
     present = marketplace.installer.is_present(domain)
-    hacs = marketplace.hacs_entry(domain)
+    ha_marketplace = marketplace.ha_marketplace_entry(domain)
 
     return {
         **source,
@@ -127,11 +127,12 @@ def _integration_summary(
         # repository: installing needs confirmation to replace it.
         "existing_unmanaged": present and installed is None,
         "managed_from": record.repository if record is not None and installed is None else None,
-        # HACS manages custom_components/<domain>: the panel offers no
+        # The Home Assistant Marketplace manages custom_components/<domain>:
+        # the panel offers no
         # install or update, only a discreet "take control".
-        "hacs_managed": hacs is not None,
-        "hacs_repository": hacs.repository if hacs else None,
-        "hacs_version": hacs.version if hacs else None,
+        "ha_marketplace_managed": ha_marketplace is not None,
+        "ha_marketplace_repository": ha_marketplace.repository if ha_marketplace else None,
+        "ha_marketplace_version": ha_marketplace.version if ha_marketplace else None,
         "reachable": repository is not None,
     }
 
@@ -167,7 +168,7 @@ def _all_integrations(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
 async def ws_integrations(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """List every integration of every Gitea instance, installed or not."""
     marketplace = _marketplace(hass)
-    await marketplace.hacs.async_refresh(hass)
+    await marketplace.ha_marketplace.async_refresh(hass)
     connection.send_result(msg["id"], {"integrations": _all_integrations(marketplace)})
 
 
@@ -179,7 +180,7 @@ async def ws_integrations(hass: HomeAssistant, connection, msg: dict[str, Any]) 
 async def ws_integration(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """Details of one integration: versions, release history and notes."""
     marketplace = _marketplace(hass)
-    await marketplace.hacs.async_refresh(hass)
+    await marketplace.ha_marketplace.async_refresh(hass)
     location = marketplace.find_integration(msg["integration_id"])
     if location is None:
         connection.send_error(msg["id"], "not_found", "Unknown integration")
@@ -212,8 +213,9 @@ async def ws_integration(hass: HomeAssistant, connection, msg: dict[str, Any]) -
         # The panel asks before every install; the backend insists on it.
         vol.Required("confirm"): True,
         vol.Optional("overwrite_existing", default=False): bool,
-        # Install over an integration HACS manages (the panel warns first).
-        vol.Optional("take_over_from_hacs", default=False): bool,
+        # Install over an integration the Home Assistant Marketplace manages
+        # (the panel warns first).
+        vol.Optional("take_over_from_ha_marketplace", default=False): bool,
     }
 )
 @websocket_api.async_response
@@ -224,10 +226,10 @@ async def ws_install(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
             msg["integration_id"],
             ref=msg.get("ref"),
             overwrite_existing=msg["overwrite_existing"],
-            take_over_from_hacs=msg["take_over_from_hacs"],
+            take_over_from_ha_marketplace=msg["take_over_from_ha_marketplace"],
         )
-    except HacsManagedError as err:
-        connection.send_error(msg["id"], "hacs_managed", str(err))
+    except HaMarketplaceManagedError as err:
+        connection.send_error(msg["id"], "ha_marketplace_managed", str(err))
         return
     except ExistingInstallationError as err:
         connection.send_error(msg["id"], "existing_installation", str(err))
@@ -279,7 +281,7 @@ async def ws_refresh(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
     await asyncio.gather(*(coordinator.async_refresh() for coordinator in coordinators))
     if marketplace.blueprints is not None:
         await marketplace.blueprints.async_refresh()
-    await marketplace.hacs.async_refresh(hass)
+    await marketplace.ha_marketplace.async_refresh(hass)
     connection.send_result(msg["id"], {"integrations": _all_integrations(marketplace)})
 
 

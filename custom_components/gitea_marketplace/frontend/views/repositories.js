@@ -3,12 +3,12 @@
 import { cardList } from "../components/repository-card.js";
 import {
   FILTER_ALL,
-  FILTER_HACS,
+  FILTER_HA_MARKETPLACE,
   FILTER_INSTALLED,
   FILTER_NOT_INSTALLED,
   FILTER_UPDATES,
   filterIntegrations,
-  hacsIntegrations,
+  haMarketplaceIntegrations,
   installedIntegrations,
   integrationsWithUpdates,
 } from "../lib/filter.js";
@@ -19,7 +19,7 @@ const FILTERS = [
   [FILTER_NOT_INSTALLED, "Not installed"],
   [FILTER_INSTALLED, "Installed"],
   [FILTER_UPDATES, "Updates"],
-  [FILTER_HACS, "Managed by Marketplace"],
+  [FILTER_HA_MARKETPLACE, "Managed by the Home Assistant Marketplace"],
 ];
 
 /** Counts at the top of the list; each one sets the status filter. */
@@ -28,7 +28,7 @@ export function summary(integrations, filter) {
     [FILTER_ALL, integrations.length, "integrations"],
     [FILTER_INSTALLED, installedIntegrations(integrations).length, "installed"],
     [FILTER_UPDATES, integrationsWithUpdates(integrations).length, "updates"],
-    [FILTER_HACS, hacsIntegrations(integrations).length, "managed by Marketplace"],
+    [FILTER_HA_MARKETPLACE, haMarketplaceIntegrations(integrations).length, "managed by the Home Assistant Marketplace"],
   ];
   const chips = items
     .filter(([value, number]) => value === FILTER_ALL || number > 0)

@@ -1,5 +1,5 @@
 // The confirmation dialog shown before every install, update, removal and
-// take-over from HACS. Risky actions get a red confirm button.
+// take-over from the Home Assistant Marketplace. Risky actions get a red confirm button.
 
 import { actionButton, escapeHtml } from "../lib/html.js";
 

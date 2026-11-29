@@ -23,8 +23,8 @@ export function releaseList(details) {
       badges.push('<span class="badge installed">Installed</span>');
     }
     const date = formatDate(release.published_at);
-    // HACS manages it: versions are chosen in HACS, not here.
-    const install = details.hacs_managed
+    // The Home Assistant Marketplace manages it: versions are chosen there.
+    const install = details.ha_marketplace_managed
       ? ""
       : actionButton("install-ref", "Install this version", { id: details.id, ref: release.tag }, "secondary");
     return `

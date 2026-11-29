@@ -9,9 +9,9 @@ Gitea Marketplace is a custom integration. It runs entirely inside Home Assistan
 3. Restart Home Assistant.
 4. Go to **Settings → Devices & services → Add integration** and pick **Gitea Marketplace** (see [Configuration](configuration.md)).
 
-## With the Marketplace (HACS)
+## With the Home Assistant Marketplace
 
-The repository follows the Marketplace layout, so it can also be added as a custom repository of type *Integration* in the Marketplace, using its GitHub address.
+The repository follows the Home Assistant Marketplace layout, so it can also be added as a custom repository of type *Integration* in the Home Assistant Marketplace (**Settings → Marketplace**), using its GitHub address. The Home Assistant Marketplace then manages it, and Gitea Marketplace leaves it to it.
 
 ## Updating Gitea Marketplace itself
 

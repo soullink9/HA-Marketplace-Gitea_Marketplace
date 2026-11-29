@@ -5,10 +5,10 @@ import { integrationIcon } from "./icon.js";
 
 /** The status line: installed version, available version, development flag. */
 export function statusText(integration) {
-  if (integration.hacs_managed) {
-    return integration.hacs_version
-      ? `Managed by Marketplace (${integration.hacs_version})`
-      : "Managed by Marketplace";
+  if (integration.ha_marketplace_managed) {
+    return integration.ha_marketplace_version
+      ? `Managed by the Home Assistant Marketplace (${integration.ha_marketplace_version})`
+      : "Managed by the Home Assistant Marketplace";
   }
   if (integration.installed) {
     const installed = `Installed ${integration.installed_version}`;
@@ -27,7 +27,8 @@ export function statusText(integration) {
 /**
  * The buttons offered for an integration, depending on its state.
  * The details view leaves out its own "Details" button. An integration
- * HACS manages gets no install or update button: it is updated in HACS.
+ * the Home Assistant Marketplace manages gets no install or update
+ * button: it is updated there.
  */
 export function cardActions(integration, { withDetails = true } = {}) {
   const data = { id: integration.id };
@@ -35,7 +36,7 @@ export function cardActions(integration, { withDetails = true } = {}) {
   if (withDetails) {
     actions.push(actionButton("details", "Details", data, "secondary"));
   }
-  if (integration.hacs_managed) {
+  if (integration.ha_marketplace_managed) {
     return actions.join("");
   }
   if (!integration.installed && integration.available_version) {
@@ -53,15 +54,15 @@ export function cardActions(integration, { withDetails = true } = {}) {
 /** The status badges of an integration. */
 export function badges(integration) {
   const found = [];
-  if (integration.hacs_managed) {
-    found.push('<span class="badge hacs" title="Installed and updated by the Home Assistant Marketplace (HACS)">Marketplace</span>');
+  if (integration.ha_marketplace_managed) {
+    found.push('<span class="badge ha-marketplace" title="Installed and updated by the Home Assistant Marketplace">Home Assistant Marketplace</span>');
   } else if (integration.installed) {
     found.push('<span class="badge installed">Installed</span>');
   }
   if (integration.update_available) {
     found.push('<span class="badge update">Update</span>');
   }
-  if (integration.existing_unmanaged && !integration.hacs_managed) {
+  if (integration.existing_unmanaged && !integration.ha_marketplace_managed) {
     found.push('<span class="badge warning">Not managed</span>');
   }
   if (integration.development) {
@@ -75,8 +76,8 @@ export function badges(integration) {
 
 export function repositoryCard(integration, icons = {}) {
   const released = formatDate(integration.latest_release_date);
-  const hint = integration.hacs_managed
-    ? '<p class="hint hacs-hint">Update it in Marketplace.</p>'
+  const hint = integration.ha_marketplace_managed
+    ? '<p class="hint ha-marketplace-hint">Update it in the Home Assistant Marketplace.</p>'
     : "";
   return `
     <article class="card" data-integration="${escapeHtml(integration.id)}">

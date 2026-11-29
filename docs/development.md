@@ -14,7 +14,7 @@ custom_components/gitea_marketplace/
   repository.py      repository discovery and metadata (manifest.json, hacs.json)
   coordinator.py     scheduled synchronisation, one per Gitea instance
   manager.py         shared state across instances: records, installer, lookups
-  hacs.py            reads which integrations the Home Assistant Marketplace (HACS) manages
+  ha_marketplace.py  reads which integrations the Home Assistant Marketplace manages
   icons.py           integration brand icons for the panel, from disk or Gitea
   storage.py         install records in Home Assistant storage
   installer.py       install, update, removal, backup and rollback

@@ -23,7 +23,7 @@ export function installableRefs(details) {
 
 function versionPicker(details) {
   const refs = installableRefs(details);
-  if (refs.length === 0 || details.hacs_managed) {
+  if (refs.length === 0 || details.ha_marketplace_managed) {
     return "";
   }
   const options = refs
@@ -39,24 +39,25 @@ function versionPicker(details) {
 }
 
 /**
- * The notice for an integration HACS manages: update it in HACS. Taking
+ * The notice for an integration the Home Assistant Marketplace manages:
+ * update it there. Taking
  * control is offered, but only as a small link, because it is not
  * recommended (see lib/confirm.js for the warning it shows first).
  */
-export function hacsNotice(details) {
-  if (!details.hacs_managed) {
+export function haMarketplaceNotice(details) {
+  if (!details.ha_marketplace_managed) {
     return "";
   }
-  const from = details.hacs_repository ? ` from ${escapeHtml(details.hacs_repository)}` : "";
-  const version = details.hacs_version ? ` ${escapeHtml(details.hacs_version)}` : "";
+  const from = details.ha_marketplace_repository ? ` from ${escapeHtml(details.ha_marketplace_repository)}` : "";
+  const version = details.ha_marketplace_version ? ` ${escapeHtml(details.ha_marketplace_version)}` : "";
   const installed = version || from ? ` It installed${version}${from}.` : "";
   const takeControl = details.available_version
     ? `<button type="button" class="link subtle" data-action="take-control" data-id="${escapeHtml(details.id)}">Take control in Gitea Marketplace…</button>`
     : "";
   return `
-    <aside class="notice hacs-notice">
-      <p><strong>Managed by the Home Assistant Marketplace (HACS).</strong>${installed}
-        Install and update it in Marketplace, so the two don't overwrite each other.</p>
+    <aside class="notice ha-marketplace-notice">
+      <p><strong>Managed by the Home Assistant Marketplace.</strong>${installed}
+        Install and update it in the Home Assistant Marketplace (Settings &gt; Marketplace), so the two don't overwrite each other.</p>
       ${takeControl}
     </aside>`;
 }
@@ -90,7 +91,7 @@ export function integrationDetails(details, icon = null) {
         </div>
         <div class="actions">${cardActions(details, { withDetails: false })}</div>
       </header>
-      ${hacsNotice(details)}
+      ${haMarketplaceNotice(details)}
       <div class="card facts">
         <dl>${rows}</dl>
         ${versionPicker(details)}

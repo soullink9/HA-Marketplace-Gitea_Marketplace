@@ -67,24 +67,24 @@ export function installConfirmation(integration, version, ref, development = fal
 }
 
 /**
- * The confirmation for taking control of an integration HACS manages.
- * Not recommended: HACS still lists it as installed and may update it
+ * The confirmation for taking control of an integration the Home
+ * Assistant Marketplace manages. Not recommended: it still lists it as installed and may update it
  * again, which overwrites this installation.
  */
 export function takeOverConfirmation(integration, version) {
-  const from = integration.hacs_repository ? ` (from ${integration.hacs_repository})` : "";
+  const from = integration.ha_marketplace_repository ? ` (from ${integration.ha_marketplace_repository})` : "";
   return {
-    title: `Take control of ${integration.name} from Marketplace?`,
+    title: `Take control of ${integration.name} from the Home Assistant Marketplace?`,
     lines: [
-      `The Home Assistant Marketplace (HACS) manages ${integration.domain}${from}. Gitea Marketplace would replace ` +
+      `The Home Assistant Marketplace manages ${integration.domain}${from}. Gitea Marketplace would replace ` +
         `custom_components/${integration.domain} with ${version} from ${integration.repository} ` +
         "and manage it from then on.",
       "Home Assistant must be restarted afterwards to load it.",
     ],
     warnings: [
-      "Not recommended. Keep updating it in Marketplace unless you are moving it to Gitea for good.",
-      "Marketplace will still list it as installed and may offer its own updates, which would " +
-        "overwrite this installation. Remove it from Marketplace's list yourself if you continue.",
+      "Not recommended. Keep updating it in the Home Assistant Marketplace unless you are moving it to Gitea for good.",
+      "The Home Assistant Marketplace will still list it as installed and may offer its own updates, which would " +
+        "overwrite this installation. Remove it there yourself if you continue.",
       "Repository code runs inside Home Assistant. Only install integrations you trust.",
     ],
     confirmLabel: "Take control",

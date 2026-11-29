@@ -39,7 +39,7 @@ An integration runs inside Home Assistant with full access to it. Gitea Marketpl
 - Archives are checked before anything is written: no absolute paths, no `..`, no links, at most 10,000 entries and 250 MB.
 - `manifest.json` must be valid, its `domain` a valid Home Assistant domain matching its directory, and the integration a package.
 - A directory in `custom_components` that Gitea Marketplace didn't install, or installed from another repository, is not replaced without confirmation.
-- An integration the Home Assistant Marketplace (HACS) manages is not installed over at all, unless you take control of it after a not-recommended warning. Marketplace's own data (`.storage/hacs.repositories`) is only read, never changed.
+- An integration the Home Assistant Marketplace manages is not installed over at all, unless you take control of it after a not-recommended warning. The Home Assistant Marketplace's own data (`.storage/marketplace.repositories`) is only read, never changed.
 - Icons are shown only when they are PNG files of at most 512 KB, as data from Home Assistant, never as a link the repository chooses.
 - Updates keep a backup and roll back when they fail.
 - Downloaded code is never imported or run, and no shell commands are used. Home Assistant loads the code only after you restart it.

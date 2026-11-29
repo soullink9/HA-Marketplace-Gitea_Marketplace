@@ -9,14 +9,14 @@ export const listIntegrations = (hass) => hass.callWS({ type: `${PREFIX}/integra
 export const getIntegration = (hass, integrationId) =>
   hass.callWS({ type: `${PREFIX}/integration`, integration_id: integrationId });
 
-export const install = (hass, integrationId, ref, overwriteExisting, takeOverFromHacs = false) =>
+export const install = (hass, integrationId, ref, overwriteExisting, takeOverFromHaMarketplace = false) =>
   hass.callWS({
     type: `${PREFIX}/install`,
     integration_id: integrationId,
     ref: ref || null,
     confirm: true,
     overwrite_existing: Boolean(overwriteExisting),
-    take_over_from_hacs: Boolean(takeOverFromHacs),
+    take_over_from_ha_marketplace: Boolean(takeOverFromHaMarketplace),
   });
 
 /** The brand icon of an integration: { icon: "data:image/png;base64,..." | null }. */

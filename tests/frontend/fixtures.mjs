@@ -21,9 +21,9 @@ export function integration(overrides = {}) {
     update_available: false,
     existing_unmanaged: false,
     managed_from: null,
-    hacs_managed: false,
-    hacs_repository: null,
-    hacs_version: null,
+    ha_marketplace_managed: false,
+    ha_marketplace_repository: null,
+    ha_marketplace_version: null,
     reachable: true,
     ...overrides,
   };
@@ -90,14 +90,14 @@ export const UP_TO_DATE = integration({
   available_ref: "2.0.0",
 });
 
-export const HACS_MANAGED = integration({
-  id: "gitea.example.com/owner/hacs_thing#hacs_thing",
-  domain: "hacs_thing",
-  name: "HACS Thing",
-  description: "Installed by HACS",
-  repository: "owner/hacs_thing",
+export const HA_MARKETPLACE_MANAGED = integration({
+  id: "gitea.example.com/owner/marketplace_thing#marketplace_thing",
+  domain: "marketplace_thing",
+  name: "Marketplace Thing",
+  description: "Installed by the Home Assistant Marketplace",
+  repository: "owner/marketplace_thing",
   existing_unmanaged: true,
-  hacs_managed: true,
-  hacs_repository: "someone/hacs_thing",
-  hacs_version: "0.9.0",
+  ha_marketplace_managed: true,
+  ha_marketplace_repository: "someone/marketplace_thing",
+  ha_marketplace_version: "0.9.0",
 });
