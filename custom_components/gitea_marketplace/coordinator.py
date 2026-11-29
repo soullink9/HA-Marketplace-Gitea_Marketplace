@@ -1,0 +1,169 @@
+"""Scheduled synchronisation of one Gitea instance.
+
+Each config entry (one Gitea server and account) has its own coordinator.
+On every sync it reads:
+  - the account's repositories, when discovery is on,
+  - the manually added repositories,
+  - the repositories of integrations installed from this server, so their
+    updates are followed even with discovery off,
+and keeps those that contain at least one integration.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .api import GiteaAuthError, GiteaClient, GiteaError
+from .const import (
+    CONF_DISCOVERY,
+    CONF_INCLUDE_PRERELEASES,
+    CONF_NAME,
+    CONF_OWNER,
+    CONF_REF,
+    CONF_REPOSITORIES,
+    CONF_UPDATE_INTERVAL,
+    DEFAULT_DISCOVERY,
+    DEFAULT_INCLUDE_PRERELEASES,
+    DEFAULT_UPDATE_INTERVAL_HOURS,
+    DOMAIN,
+    update_interval,
+)
+from .models import Repository, repository_id
+from .repository import RepositoryScanner
+from .storage import InstalledStore
+
+_LOGGER = logging.getLogger(__name__)
+
+# How many repositories are read at the same time; keeps the load on a small
+# Gitea server low.
+PARALLEL_SCANS = 4
+
+
+class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
+    """Keeps the repositories of one Gitea instance up to date.
+
+    The data is a dict of repository id -> Repository.
+    """
+
+    config_entry: ConfigEntry
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        client: GiteaClient,
+        instance: str,
+        store: InstalledStore,
+    ) -> None:
+        hours = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS)
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN} {instance}",
+            update_interval=update_interval(hours),
+        )
+        self.client = client
+        self.instance = instance
+        self._store = store
+        self._scanner = RepositoryScanner(client, instance, entry.entry_id)
+
+    @property
+    def include_prereleases(self) -> bool:
+        return self.config_entry.options.get(CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES)
+
+    @property
+    def discovery(self) -> bool:
+        return self.config_entry.options.get(CONF_DISCOVERY, DEFAULT_DISCOVERY)
+
+    @property
+    def manual_repositories(self) -> list[dict[str, Any]]:
+        return list(self.config_entry.options.get(CONF_REPOSITORIES, []))
+
+    async def _async_update_data(self) -> dict[str, Repository]:
+        try:
+            listed = await self.client.list_repositories() if self.discovery else []
+        except GiteaAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except GiteaError as err:
+            raise UpdateFailed(str(err)) from err
+
+        # (repository data, ref preference, manual) for every repository to scan.
+        to_scan: dict[str, tuple[dict[str, Any], str | None, bool]] = {}
+        for data in listed:
+            full_name = data.get("full_name")
+            if isinstance(full_name, str):
+                to_scan[repository_id(self.instance, full_name)] = (data, None, False)
+
+        wanted: list[tuple[str, str, str | None, bool]] = [
+            (item[CONF_OWNER], item[CONF_NAME], item.get(CONF_REF) or None, True)
+            for item in self.manual_repositories
+        ]
+        for record in self._store.all():
+            if record.instance == self.instance:
+                owner, name = record.repository.split("/", 1)
+                # A branch install keeps following its branch, not releases.
+                ref = record.installed_ref if record.is_development else None
+                wanted.append((owner, name, ref, False))
+
+        # Repositories that could not be read keep their last known state.
+        unreadable: set[str] = set()
+        for owner, name, ref, manual in wanted:
+            repo_id = repository_id(self.instance, f"{owner}/{name}")
+            if repo_id in to_scan:
+                # Already listed: only add a ref preference it doesn't have
+                # yet. Manual entries come first, so their preference wins.
+                data, known_ref, known_manual = to_scan[repo_id]
+                to_scan[repo_id] = (data, known_ref or ref, known_manual or manual)
+                continue
+            try:
+                data = await self.client.get_repository(owner, name)
+            except GiteaAuthError as err:
+                raise ConfigEntryAuthFailed(str(err)) from err
+            except GiteaError as err:
+                _LOGGER.warning("Could not read %s/%s: %s", owner, name, err)
+                unreadable.add(repo_id)
+                continue
+            to_scan[repo_id] = (data, ref, manual)
+
+        semaphore = asyncio.Semaphore(PARALLEL_SCANS)
+        previous = self.data or {}
+
+        async def scan(repo_id: str, item: tuple[dict[str, Any], str | None, bool]):
+            data, ref, manual = item
+            async with semaphore:
+                try:
+                    return await self._scanner.async_scan(
+                        data, self.include_prereleases, ref, manual
+                    )
+                except GiteaAuthError:
+                    raise
+                except GiteaError as err:
+                    # One unavailable repository doesn't stop the others; its
+                    # last known state is kept.
+                    _LOGGER.warning("Could not read %s: %s", data.get("full_name"), err)
+                    return previous.get(repo_id)
+
+        ids = list(to_scan)
+        try:
+            results = await asyncio.gather(*(scan(repo_id, to_scan[repo_id]) for repo_id in ids))
+        except GiteaAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+
+        repositories = {
+            repo_id: result for repo_id, result in zip(ids, results, strict=True) if result
+        }
+        for repo_id in unreadable:
+            if repo_id in previous and repo_id not in repositories:
+                repositories[repo_id] = previous[repo_id]
+        return repositories
+
+    def find_repository(self, repo_id: str) -> Repository | None:
+        return (self.data or {}).get(repo_id)

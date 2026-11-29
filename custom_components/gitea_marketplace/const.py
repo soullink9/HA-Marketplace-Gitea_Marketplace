@@ -1,0 +1,99 @@
+"""Constants and configuration keys for Gitea Marketplace."""
+
+from __future__ import annotations
+
+import re
+from datetime import timedelta
+from typing import Final
+
+from homeassistant.const import Platform
+
+DOMAIN: Final = "gitea_marketplace"
+NAME: Final = "Gitea Marketplace"
+
+# The "source" written into every install record, so an installation can be
+# told apart from one made by hand or by another manager.
+SOURCE: Final = DOMAIN
+
+# Config entry data (set up once, in the config flow).
+CONF_URL: Final = "url"
+CONF_USERNAME: Final = "username"
+CONF_TOKEN: Final = "token"
+CONF_VERIFY_SSL: Final = "verify_ssl"
+
+# Config entry options (changeable later, in the options flow or the panel).
+CONF_UPDATE_INTERVAL: Final = "update_interval"
+CONF_DISCOVERY: Final = "discovery"
+CONF_INCLUDE_PRERELEASES: Final = "include_prereleases"
+CONF_REPOSITORIES: Final = "repositories"
+
+# Keys of one manually added repository in CONF_REPOSITORIES.
+CONF_OWNER: Final = "owner"
+CONF_NAME: Final = "name"
+CONF_REF: Final = "ref"
+
+# The update interval is set in hours; 24 hours is the default.
+DEFAULT_UPDATE_INTERVAL_HOURS: Final = 24
+MIN_UPDATE_INTERVAL_HOURS: Final = 1
+MAX_UPDATE_INTERVAL_HOURS: Final = 168
+DEFAULT_DISCOVERY: Final = True
+DEFAULT_INCLUDE_PRERELEASES: Final = False
+DEFAULT_VERIFY_SSL: Final = True
+
+# Storage of the install records (see storage.py).
+STORAGE_KEY: Final = f"{DOMAIN}.installed"
+STORAGE_VERSION: Final = 1
+
+# Gitea Marketplace's own working directory inside the configuration
+# directory. Staging and backups live here, on the same file system as
+# custom_components, so directories can be swapped with an atomic rename.
+WORK_DIRECTORY: Final = f".{DOMAIN}"
+STAGING_DIRECTORY: Final = "staging"
+BACKUP_DIRECTORY: Final = "backups"
+
+CUSTOM_COMPONENTS: Final = "custom_components"
+MANIFEST_JSON: Final = "manifest.json"
+HACS_JSON: Final = "hacs.json"
+
+# A Home Assistant integration domain: lowercase letters, digits and single
+# underscores, not starting or ending with an underscore. This matches the
+# rule Home Assistant applies to its own domains.
+DOMAIN_PATTERN: Final = re.compile(r"^(?!_)(?!.*__)[a-z0-9_]+(?<!_)$")
+
+# Limits on downloaded archives, so a broken or hostile archive can't fill
+# the disk (a "zip bomb").
+MAX_ARCHIVE_BYTES: Final = 100 * 1024 * 1024
+MAX_EXTRACTED_BYTES: Final = 250 * 1024 * 1024
+MAX_ARCHIVE_ENTRIES: Final = 10_000
+
+# Gitea API paging. 50 is the default maximum page size of a Gitea server.
+PAGE_SIZE: Final = 50
+MAX_PAGES: Final = 100
+
+# Retries for rate limits and temporary network failures.
+MAX_RETRIES: Final = 3
+MAX_RETRY_WAIT_SECONDS: Final = 60
+REQUEST_TIMEOUT_SECONDS: Final = 30
+DOWNLOAD_TIMEOUT_SECONDS: Final = 300
+
+# Kinds of ref an integration can be installed from.
+REF_TYPE_RELEASE: Final = "release"
+REF_TYPE_TAG: Final = "tag"
+REF_TYPE_BRANCH: Final = "branch"
+
+# Frontend panel.
+PANEL_URL_PATH: Final = DOMAIN.replace("_", "-")
+PANEL_TITLE: Final = NAME
+PANEL_ICON: Final = "mdi:store"
+PANEL_COMPONENT: Final = "gitea-marketplace-panel"
+STATIC_URL: Final = f"/{DOMAIN}_static"
+
+# Signal sent when the install records change, so entities can follow.
+SIGNAL_INSTALLED_CHANGED: Final = f"{DOMAIN}_installed_changed"
+
+PLATFORMS: Final = [Platform.SENSOR, Platform.UPDATE]
+
+
+def update_interval(hours: int) -> timedelta:
+    """Return the coordinator interval for a number of hours."""
+    return timedelta(hours=hours)

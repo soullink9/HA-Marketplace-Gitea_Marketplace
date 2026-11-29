@@ -1,0 +1,6 @@
+# Test settings only; Gitea Marketplace is not a Python package.
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -6,4 +6,12 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ### Added
 
+- The `gitea_marketplace` integration: connect a Gitea server with a personal access token (URL, username, token, update interval, SSL verification), with reauthentication when the token is rejected and an options flow for the update interval, discovery, pre-releases and repositories added by hand.
+- Gitea REST API client with paging, rate limit and network retry handling, for any Gitea base URL. The token only travels in the Authorization header.
+- Repository discovery: integrations in `custom_components/<domain>/` (several per repository) or the root with `content_in_root`, `hacs.json` support, releases, pre-releases, tags, ref preferences and development versions from the default branch.
+- Installer: downloads the source archive or the `zip_release` attachment, refuses unsafe archives, checks `manifest.json`, the domain, the package and the minimum Home Assistant version, and swaps directories atomically with a backup and rollback. Existing directories are only replaced after confirmation. Downloaded code is never run.
+- Install records in Home Assistant storage, and a repair issue asking for a restart after every change.
+- Update entities `update.<domain>` with release notes, release links and progress; no automatic downgrades.
+- Status sensors per Gitea server (integrations offered, updates available) and diagnostics without credentials.
+- Documentation: installation, configuration, usage and development.
 - Documentation of the Marketplace (HACS) repository, metadata, version and installation conventions that Gitea Marketplace follows (`docs/marketplace-conventions.md`).

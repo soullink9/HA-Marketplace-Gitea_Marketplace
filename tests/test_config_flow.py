@@ -1,0 +1,191 @@
+"""Config flow, reauthentication and options."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from unittest.mock import patch
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.gitea_marketplace.api import GiteaConnectionError
+from custom_components.gitea_marketplace.const import (
+    CONF_DISCOVERY,
+    CONF_INCLUDE_PRERELEASES,
+    CONF_NAME,
+    CONF_OWNER,
+    CONF_REF,
+    CONF_REPOSITORIES,
+    CONF_TOKEN,
+    CONF_UPDATE_INTERVAL,
+    CONF_URL,
+    CONF_USERNAME,
+    CONF_VERIFY_SSL,
+    DOMAIN,
+)
+
+from .conftest import make_entry, setup_entry
+from .fake_gitea import BASE_URL, INSTANCE, TOKEN, USERNAME, FakeGitea, FakeRepo, integration_files
+
+USER_INPUT = {
+    CONF_URL: f"{BASE_URL}/",
+    CONF_USERNAME: USERNAME,
+    CONF_TOKEN: TOKEN,
+    CONF_UPDATE_INTERVAL: 12,
+    CONF_VERIFY_SSL: True,
+}
+
+
+@pytest.fixture
+def flow_gitea(gitea: FakeGitea) -> Generator[FakeGitea]:
+    """The fake Gitea, also for the client the config flow creates."""
+
+    def create(session, base_url, token):
+        gitea.token = token
+        return gitea
+
+    with patch("custom_components.gitea_marketplace.config_flow.GiteaClient", side_effect=create):
+        yield gitea
+
+
+async def start(hass: HomeAssistant) -> dict:
+    return await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+
+
+async def test_successful_setup(hass: HomeAssistant, flow_gitea: FakeGitea, config_dir: str) -> None:
+    result = await start(hass)
+    assert result["type"] is FlowResultType.FORM
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {
+        CONF_URL: BASE_URL,
+        CONF_USERNAME: USERNAME,
+        CONF_TOKEN: TOKEN,
+        CONF_VERIFY_SSL: True,
+    }
+    assert result["options"][CONF_UPDATE_INTERVAL] == 12
+    assert result["result"].unique_id == f"{INSTANCE}:{USERNAME}"
+    # The token is never in the title.
+    assert TOKEN not in result["title"]
+
+
+async def test_invalid_token(hass: HomeAssistant, flow_gitea: FakeGitea) -> None:
+    flow_gitea.valid_token = "another-token"
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_auth"}
+
+
+async def test_cannot_connect(hass: HomeAssistant, flow_gitea: FakeGitea) -> None:
+    flow_gitea.fail_with = GiteaConnectionError("down")
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_username_mismatch(hass: HomeAssistant, flow_gitea: FakeGitea) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, CONF_USERNAME: "someone-else"}
+    )
+    assert result["errors"] == {CONF_USERNAME: "username_mismatch"}
+
+
+async def test_already_configured(hass: HomeAssistant, flow_gitea: FakeGitea, config_dir: str) -> None:
+    make_entry().add_to_hass(hass)
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_rejected_token_starts_reauth(
+    hass: HomeAssistant, gitea: FakeGitea, flow_gitea: FakeGitea, config_dir: str
+) -> None:
+    gitea.valid_token = "rotated-token"
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    flows = hass.config_entries.flow.async_progress()
+    assert [flow["context"]["source"] for flow in flows] == ["reauth"]
+
+    result = await hass.config_entries.flow.async_configure(
+        flows[0]["flow_id"], {CONF_TOKEN: "rotated-token"}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.data[CONF_TOKEN] == "rotated-token"
+
+
+async def test_options_settings(hass: HomeAssistant, gitea: FakeGitea, config_dir: str) -> None:
+    entry = await setup_entry(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_UPDATE_INTERVAL: 6, CONF_DISCOVERY: False, CONF_INCLUDE_PRERELEASES: True},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_UPDATE_INTERVAL] == 6
+    assert entry.options[CONF_DISCOVERY] is False
+    assert entry.options[CONF_INCLUDE_PRERELEASES] is True
+
+
+async def test_add_repository_checks_access(hass: HomeAssistant, gitea: FakeGitea, config_dir: str) -> None:
+    repo = gitea.add(FakeRepo("team", "private-thing"))
+    repo.set_branch("main", integration_files("private_thing"), "a" * 40)
+    repo.set_branch("develop", integration_files("private_thing"), "d" * 40)
+    entry = await setup_entry(hass, {CONF_DISCOVERY: False})
+
+    async def add(owner: str, name: str, ref: str = "") -> dict:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "add_repository"}
+        )
+        return await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_OWNER: owner, CONF_NAME: name, CONF_REF: ref}
+        )
+
+    assert (await add("team", "missing"))["errors"] == {"base": "repository_not_found"}
+    assert (await add("team", "private-thing", "no-such-branch"))["errors"] == {"base": "ref_not_found"}
+
+    result = await add("team", "private-thing", "develop")
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_REPOSITORIES] == [
+        {CONF_OWNER: "team", CONF_NAME: "private-thing", CONF_REF: "develop"}
+    ]
+
+    # The manually added repository is now listed, following its branch.
+    coordinator = hass.config_entries.async_get_entry(entry.entry_id).runtime_data
+    repository = coordinator.find_repository(f"{INSTANCE}/team/private-thing")
+    assert repository is not None
+    assert repository.available.ref == "develop"
+
+
+async def test_remove_repository(hass: HomeAssistant, gitea: FakeGitea, config_dir: str) -> None:
+    entry = await setup_entry(
+        hass, {CONF_REPOSITORIES: [{CONF_OWNER: "team", CONF_NAME: "thing", CONF_REF: None}]}
+    )
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "remove_repository"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_REPOSITORIES: ["team/thing"]}
+    )
+    await hass.async_block_till_done()
+    assert entry.options[CONF_REPOSITORIES] == []

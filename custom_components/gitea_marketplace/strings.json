@@ -1,0 +1,108 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Gitea",
+        "description": "Connect {name} to a Gitea server. Use a personal access token with read access to repositories (scope read:repository and read:user), ideally of an account that can only read.",
+        "data": {
+          "url": "Gitea URL",
+          "username": "Username",
+          "token": "Access token",
+          "update_interval": "Update interval",
+          "verify_ssl": "Verify the SSL certificate"
+        },
+        "data_description": {
+          "url": "The address of your Gitea server, for example https://gitea.example.com.",
+          "username": "The Gitea account the access token belongs to.",
+          "token": "A Gitea personal access token. It is stored in Home Assistant and never shown again.",
+          "update_interval": "How often repositories and releases are checked, in hours.",
+          "verify_ssl": "Turn off only for a server with a self-signed certificate you trust."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Gitea access token rejected",
+        "description": "Gitea at {url} no longer accepts the access token of {username}. Enter a new one.",
+        "data": {
+          "token": "Access token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the Gitea server.",
+      "invalid_auth": "Gitea rejected the access token.",
+      "username_mismatch": "The access token belongs to a different account."
+    },
+    "abort": {
+      "already_configured": "This Gitea account is already set up.",
+      "reauth_successful": "The new access token works."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Gitea Marketplace",
+        "menu_options": {
+          "settings": "Settings",
+          "add_repository": "Add a repository",
+          "remove_repository": "Remove a repository"
+        }
+      },
+      "settings": {
+        "title": "Settings",
+        "data": {
+          "update_interval": "Update interval",
+          "discovery": "Discover repositories",
+          "include_prereleases": "Include pre-releases"
+        },
+        "data_description": {
+          "update_interval": "How often repositories and releases are checked, in hours.",
+          "discovery": "List every repository the account can read that contains an integration. Off: only repositories added by hand and installed ones.",
+          "include_prereleases": "Offer pre-releases when they are newer than the latest stable release."
+        }
+      },
+      "add_repository": {
+        "title": "Add a repository",
+        "description": "Add a repository by hand, for example one that discovery doesn't list.",
+        "data": {
+          "owner": "Owner",
+          "name": "Repository",
+          "ref": "Branch or tag (optional)"
+        },
+        "data_description": {
+          "ref": "Follow this branch or stay on this tag instead of the latest release."
+        }
+      },
+      "remove_repository": {
+        "title": "Remove a repository",
+        "data": {
+          "repositories": "Repositories to remove"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the Gitea server.",
+      "invalid_auth": "Gitea rejected the access token.",
+      "repository_not_found": "The repository doesn't exist or the account can't read it.",
+      "ref_not_found": "The repository has no such branch or tag."
+    },
+    "abort": {
+      "no_repositories": "No repositories were added by hand."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "integrations": {
+        "name": "Integrations"
+      },
+      "updates": {
+        "name": "Updates"
+      }
+    }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Restart required for {name}",
+      "description": "Gitea Marketplace changed the integration {name} ({domain}). Restart Home Assistant to load the change."
+    }
+  }
+}

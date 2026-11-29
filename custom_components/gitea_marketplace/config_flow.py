@@ -1,0 +1,363 @@
+"""Config flow: connect to a Gitea server, and change settings later.
+
+Setup asks for the Gitea URL, the username, a personal access token,
+certificate verification and the update interval. The token is checked
+against the server before anything is saved, and is kept only in the config
+entry (Home Assistant's storage for credentials).
+
+The options flow changes the update interval, discovery and pre-releases,
+and adds or removes repositories by hand.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import selector
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .api import (
+    GiteaAuthError,
+    GiteaClient,
+    GiteaConnectionError,
+    GiteaError,
+    GiteaNotFoundError,
+    GiteaPermissionError,
+    instance_id,
+    normalize_base_url,
+)
+from .const import (
+    CONF_DISCOVERY,
+    CONF_INCLUDE_PRERELEASES,
+    CONF_NAME,
+    CONF_OWNER,
+    CONF_REF,
+    CONF_REPOSITORIES,
+    CONF_TOKEN,
+    CONF_UPDATE_INTERVAL,
+    CONF_URL,
+    CONF_USERNAME,
+    CONF_VERIFY_SSL,
+    DEFAULT_DISCOVERY,
+    DEFAULT_INCLUDE_PRERELEASES,
+    DEFAULT_UPDATE_INTERVAL_HOURS,
+    DEFAULT_VERIFY_SSL,
+    DOMAIN,
+    MAX_UPDATE_INTERVAL_HOURS,
+    MIN_UPDATE_INTERVAL_HOURS,
+    NAME,
+)
+from .repository import async_check_repository_access
+
+
+class CannotConnect(Exception):
+    """Gitea could not be reached."""
+
+
+class InvalidAuth(Exception):
+    """The token was rejected."""
+
+
+class UsernameMismatch(Exception):
+    """The token belongs to another account than the username given."""
+
+
+async def async_validate_credentials(
+    hass: HomeAssistant, url: str, username: str, token: str, verify_ssl: bool
+) -> str:
+    """Check the token against Gitea; return the account's login name."""
+    session = async_get_clientsession(hass, verify_ssl=verify_ssl)
+    client = GiteaClient(session, url, token)
+    try:
+        user = await client.get_user()
+    except GiteaAuthError as err:
+        raise InvalidAuth from err
+    except GiteaError as err:
+        raise CannotConnect from err
+    login = user.get("login") or ""
+    if login.lower() != username.strip().lower():
+        raise UsernameMismatch
+    return login
+
+
+async def async_validate_repository(
+    client: GiteaClient, owner: str, name: str, ref: str | None
+) -> str | None:
+    """Check a manually added repository; return an error key or None.
+
+    The account must be able to read it, and a given branch or tag must
+    exist.
+    """
+    try:
+        data = await async_check_repository_access(client, owner, name)
+    except GiteaAuthError:
+        return "invalid_auth"
+    except (GiteaNotFoundError, GiteaPermissionError):
+        return "repository_not_found"
+    except GiteaConnectionError:
+        return "cannot_connect"
+    except GiteaError:
+        return "repository_not_found"
+
+    if ref and ref != data.get("default_branch"):
+        tags = [tag.get("name") for tag in await client.list_tags(owner, name)]
+        if ref not in tags:
+            try:
+                await client.get_branch(owner, name, ref)
+            except GiteaNotFoundError:
+                return "ref_not_found"
+    return None
+
+
+def _interval_selector() -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=MIN_UPDATE_INTERVAL_HOURS,
+            max=MAX_UPDATE_INTERVAL_HOURS,
+            step=1,
+            unit_of_measurement="h",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
+class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Connect Home Assistant to a Gitea server."""
+
+    VERSION = 1
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            url = normalize_base_url(user_input[CONF_URL])
+            username = user_input[CONF_USERNAME].strip()
+            try:
+                login = await async_validate_credentials(
+                    self.hass, url, username, user_input[CONF_TOKEN], user_input[CONF_VERIFY_SSL]
+                )
+            except InvalidAuth:
+                errors["base"] = "invalid_auth"
+            except UsernameMismatch:
+                errors[CONF_USERNAME] = "username_mismatch"
+            except CannotConnect:
+                errors["base"] = "cannot_connect"
+            else:
+                # One entry per account per Gitea server; several servers
+                # (or accounts) can each have their own entry.
+                await self.async_set_unique_id(f"{instance_id(url)}:{login.lower()}")
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=f"{login} @ {instance_id(url)}",
+                    data={
+                        CONF_URL: url,
+                        CONF_USERNAME: login,
+                        CONF_TOKEN: user_input[CONF_TOKEN],
+                        CONF_VERIFY_SSL: user_input[CONF_VERIFY_SSL],
+                    },
+                    options={
+                        CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL]),
+                        CONF_DISCOVERY: DEFAULT_DISCOVERY,
+                        CONF_INCLUDE_PRERELEASES: DEFAULT_INCLUDE_PRERELEASES,
+                        CONF_REPOSITORIES: [],
+                    },
+                )
+
+        defaults = user_input or {}
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_URL, default=defaults.get(CONF_URL, "")): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.URL)
+                ),
+                vol.Required(CONF_USERNAME, default=defaults.get(CONF_USERNAME, "")): str,
+                vol.Required(CONF_TOKEN): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                ),
+                vol.Required(
+                    CONF_UPDATE_INTERVAL,
+                    default=defaults.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS),
+                ): _interval_selector(),
+                vol.Required(
+                    CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)
+                ): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="user",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"name": NAME},
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Gitea rejected the token: ask for a new one."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                await async_validate_credentials(
+                    self.hass,
+                    entry.data[CONF_URL],
+                    entry.data[CONF_USERNAME],
+                    user_input[CONF_TOKEN],
+                    entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+                )
+            except InvalidAuth:
+                errors["base"] = "invalid_auth"
+            except UsernameMismatch:
+                errors["base"] = "username_mismatch"
+            except CannotConnect:
+                errors["base"] = "cannot_connect"
+            else:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_TOKEN: user_input[CONF_TOKEN]}
+                )
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_TOKEN): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    )
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                CONF_USERNAME: entry.data[CONF_USERNAME],
+                CONF_URL: entry.data[CONF_URL],
+            },
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return GiteaMarketplaceOptionsFlow()
+
+
+class GiteaMarketplaceOptionsFlow(OptionsFlow):
+    """Settings, and repositories added by hand."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["settings", "add_repository", "remove_repository"],
+        )
+
+    def _options(self) -> dict[str, Any]:
+        options = dict(self.config_entry.options)
+        options.setdefault(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS)
+        options.setdefault(CONF_DISCOVERY, DEFAULT_DISCOVERY)
+        options.setdefault(CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES)
+        options.setdefault(CONF_REPOSITORIES, [])
+        return options
+
+    async def async_step_settings(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        options = self._options()
+        if user_input is not None:
+            options[CONF_UPDATE_INTERVAL] = int(user_input[CONF_UPDATE_INTERVAL])
+            options[CONF_DISCOVERY] = user_input[CONF_DISCOVERY]
+            options[CONF_INCLUDE_PRERELEASES] = user_input[CONF_INCLUDE_PRERELEASES]
+            return self.async_create_entry(data=options)
+
+        return self.async_show_form(
+            step_id="settings",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_UPDATE_INTERVAL, default=options[CONF_UPDATE_INTERVAL]
+                    ): _interval_selector(),
+                    vol.Required(CONF_DISCOVERY, default=options[CONF_DISCOVERY]): bool,
+                    vol.Required(
+                        CONF_INCLUDE_PRERELEASES, default=options[CONF_INCLUDE_PRERELEASES]
+                    ): bool,
+                }
+            ),
+        )
+
+    async def async_step_add_repository(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            owner = user_input[CONF_OWNER].strip()
+            name = user_input[CONF_NAME].strip()
+            ref = (user_input.get(CONF_REF) or "").strip() or None
+            client = self.config_entry.runtime_data.client
+            error = await async_validate_repository(client, owner, name, ref)
+            if error is not None:
+                errors["base"] = error
+            else:
+                options = self._options()
+                options[CONF_REPOSITORIES] = add_manual_repository(
+                    options[CONF_REPOSITORIES], owner, name, ref
+                )
+                return self.async_create_entry(data=options)
+
+        return self.async_show_form(
+            step_id="add_repository",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_OWNER): str,
+                    vol.Required(CONF_NAME): str,
+                    vol.Optional(CONF_REF): str,
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_remove_repository(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        options = self._options()
+        repositories = options[CONF_REPOSITORIES]
+        if not repositories:
+            return self.async_abort(reason="no_repositories")
+        if user_input is not None:
+            remove = set(user_input[CONF_REPOSITORIES])
+            options[CONF_REPOSITORIES] = [
+                item
+                for item in repositories
+                if f"{item[CONF_OWNER]}/{item[CONF_NAME]}" not in remove
+            ]
+            return self.async_create_entry(data=options)
+
+        choices = [f"{item[CONF_OWNER]}/{item[CONF_NAME]}" for item in repositories]
+        return self.async_show_form(
+            step_id="remove_repository",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_REPOSITORIES): selector.SelectSelector(
+                        selector.SelectSelectorConfig(options=choices, multiple=True)
+                    )
+                }
+            ),
+        )
+
+
+def add_manual_repository(
+    repositories: list[dict[str, Any]], owner: str, name: str, ref: str | None
+) -> list[dict[str, Any]]:
+    """Return the list with a repository added, or its ref updated if present."""
+    full_name = f"{owner}/{name}".lower()
+    kept = [
+        item
+        for item in repositories
+        if f"{item[CONF_OWNER]}/{item[CONF_NAME]}".lower() != full_name
+    ]
+    return [*kept, {CONF_OWNER: owner, CONF_NAME: name, CONF_REF: ref}]

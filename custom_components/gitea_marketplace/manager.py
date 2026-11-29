@@ -1,0 +1,165 @@
+"""The shared state of Gitea Marketplace across all configured Gitea instances.
+
+There is one GiteaMarketplace object in hass.data[DOMAIN]. It holds the
+install records and the installer (shared, because custom_components is
+shared) and one coordinator per config entry (one per Gitea server). The
+update entities, the sensors and the panel all go through it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+from .const import REF_TYPE_BRANCH, REF_TYPE_RELEASE, REF_TYPE_TAG, SIGNAL_INSTALLED_CHANGED
+from .coordinator import GiteaMarketplaceCoordinator
+from .installer import InstallError, Installer, ProgressCallback
+from .models import AvailableRef, InstallRecord, Integration, Repository
+from .repository import development_version, pending_update
+from .storage import InstalledStore
+from .version import version_from_tag
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class IntegrationLocation:
+    """Where an integration comes from."""
+
+    coordinator: GiteaMarketplaceCoordinator
+    repository: Repository
+    integration: Integration
+
+
+class GiteaMarketplace:
+    """Shared state: install records, installer and coordinators."""
+
+    def __init__(self, hass: HomeAssistant, store: InstalledStore) -> None:
+        self.hass = hass
+        self.store = store
+        self.installer = Installer(hass, store)
+        self.coordinators: dict[str, GiteaMarketplaceCoordinator] = {}
+        # One installation at a time: two installs of the same domain must
+        # never race on the same directory.
+        self._lock = asyncio.Lock()
+
+    # ------------------------------------------------------------------
+    # Lookups
+    # ------------------------------------------------------------------
+
+    def repositories(self) -> list[Repository]:
+        """Return the repositories of every Gitea instance together."""
+        found: list[Repository] = []
+        for coordinator in self.coordinators.values():
+            found.extend((coordinator.data or {}).values())
+        return found
+
+    def find_integration(self, integration_id: str) -> IntegrationLocation | None:
+        """Find an integration by its id: "<instance>/<owner>/<repo>#<domain>"."""
+        repo_id, _, domain = integration_id.rpartition("#")
+        for coordinator in self.coordinators.values():
+            repository = coordinator.find_repository(repo_id)
+            if repository is None:
+                continue
+            for integration in repository.integrations:
+                if integration.domain == domain:
+                    return IntegrationLocation(coordinator, repository, integration)
+        return None
+
+    def coordinator_for_record(self, record: InstallRecord) -> GiteaMarketplaceCoordinator | None:
+        """Return the coordinator that follows an installed integration.
+
+        The one that has its repository, otherwise the first one for the
+        same Gitea instance.
+        """
+        for coordinator in self.coordinators.values():
+            if coordinator.find_repository(record.repository_id) is not None:
+                return coordinator
+        for coordinator in self.coordinators.values():
+            if coordinator.instance == record.instance:
+                return coordinator
+        return None
+
+    def repository_for_record(self, record: InstallRecord) -> Repository | None:
+        coordinator = self.coordinator_for_record(record)
+        if coordinator is None:
+            return None
+        return coordinator.find_repository(record.repository_id)
+
+    def has_update(self, record: InstallRecord) -> bool:
+        return pending_update(record, self.repository_for_record(record))
+
+    # ------------------------------------------------------------------
+    # Actions
+    # ------------------------------------------------------------------
+
+    async def async_resolve_ref(
+        self, location: IntegrationLocation, ref: str | None
+    ) -> tuple[AvailableRef, str | None]:
+        """Turn a requested ref into what will be installed, plus its commit.
+
+        No ref means the available version (latest release by default).
+        Otherwise the ref is matched against releases, then tags, then
+        branches.
+        """
+        repository = location.repository
+        if ref is None:
+            if repository.available is None:
+                raise InstallError(f"{repository.full_name} has nothing to install")
+            ref = repository.available.ref
+            if repository.available.ref_type != REF_TYPE_BRANCH:
+                return repository.available, None
+
+        for release in repository.releases:
+            if release.tag == ref:
+                return AvailableRef(release.tag, REF_TYPE_RELEASE, release.version), None
+        if ref in repository.tags:
+            return AvailableRef(ref, REF_TYPE_TAG, version_from_tag(ref)), None
+
+        if ref == repository.default_branch and repository.hacs.hide_default_branch:
+            raise InstallError(f"{repository.full_name} does not offer its default branch")
+        client = location.coordinator.client
+        branch = await client.get_branch(repository.owner, repository.name, ref)
+        commit = (branch.get("commit") or {}).get("id")
+        return AvailableRef(ref, REF_TYPE_BRANCH, development_version(ref, commit)), commit
+
+    async def async_install(
+        self,
+        integration_id: str,
+        ref: str | None = None,
+        overwrite_existing: bool = False,
+        progress: ProgressCallback | None = None,
+    ) -> InstallRecord:
+        """Install or update an integration. Raises InstallError on failure."""
+        location = self.find_integration(integration_id)
+        if location is None:
+            raise InstallError(f"Unknown integration: {integration_id}")
+        async with self._lock:
+            available, commit = await self.async_resolve_ref(location, ref)
+            record = await self.installer.async_install(
+                location.coordinator.client,
+                location.repository,
+                location.integration.domain,
+                available,
+                commit=commit,
+                overwrite_existing=overwrite_existing,
+                progress=progress,
+            )
+        self._installed_changed()
+        return record
+
+    async def async_uninstall(self, domain: str) -> InstallRecord:
+        """Remove an integration that Gitea Marketplace installed."""
+        async with self._lock:
+            record = await self.installer.async_uninstall(domain)
+        self._installed_changed()
+        return record
+
+    def _installed_changed(self) -> None:
+        async_dispatcher_send(self.hass, SIGNAL_INSTALLED_CHANGED)
+        for coordinator in self.coordinators.values():
+            coordinator.async_update_listeners()
