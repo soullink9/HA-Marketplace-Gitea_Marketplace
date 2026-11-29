@@ -7,6 +7,7 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 ### Added
 
 - A Credits section in the README, naming the projects Gitea Marketplace builds on and follows (Home Assistant, HACS, Gitea, AwesomeVersion, aiohttp, yarl, voluptuous and the test tools) with their licenses.
+- The MIT License (`LICENSE`), and a License section in the README.
 
 ## [0.3.0] - 2026-11-29
 

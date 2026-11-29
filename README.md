@@ -40,3 +40,7 @@ Gitea Marketplace builds on the work of these projects, and thanks the people be
 - [Node.js](https://github.com/nodejs/node) (MIT License): its built-in test runner tests the panel.
 
 All of these are used as published, through Home Assistant or the test requirements; none are copied into this repository. The brand icon was drawn for this project (`docs/assets/icon.svg`).
+
+## License
+
+Gitea Marketplace is released under the [MIT License](LICENSE).
