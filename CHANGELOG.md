@@ -4,6 +4,8 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-29
+
 ### Added
 
 - A Credits section in the README, naming the projects Gitea Marketplace builds on and follows (Home Assistant, HACS, Gitea, AwesomeVersion, aiohttp, yarl, voluptuous and the test tools) with their licenses.
@@ -47,7 +49,8 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 - Gitea workflow without `uses:` actions that tests every push and pull request and releases new versions with the `gitea_marketplace.zip` attachment; a GitHub workflow runs the same tests through the shared `scripts/`. Releasing is described in `CONTRIBUTING.md`.
 - Documentation of the Marketplace (HACS) repository, metadata, version and installation conventions that Gitea Marketplace follows (`docs/marketplace-conventions.md`).
 
-[Unreleased]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/releases/tag/v0.1.0
