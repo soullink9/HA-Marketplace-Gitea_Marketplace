@@ -1,0 +1,383 @@
+"""WebSocket commands used by the Gitea Marketplace panel.
+
+All commands are for administrators only. Responses carry names, versions,
+release notes and settings, never an access token.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.core import HomeAssistant, callback
+
+from .config_flow import add_manual_repository, async_validate_repository
+from .const import (
+    CONF_DISCOVERY,
+    CONF_INCLUDE_PRERELEASES,
+    CONF_NAME,
+    CONF_OWNER,
+    CONF_REF,
+    CONF_REPOSITORIES,
+    CONF_UPDATE_INTERVAL,
+    CONF_URL,
+    CONF_USERNAME,
+    DEFAULT_DISCOVERY,
+    DEFAULT_INCLUDE_PRERELEASES,
+    DEFAULT_UPDATE_INTERVAL_HOURS,
+    DOMAIN,
+    MAX_UPDATE_INTERVAL_HOURS,
+    MIN_UPDATE_INTERVAL_HOURS,
+)
+from .installer import ExistingInstallationError, InstallError
+from .manager import GiteaMarketplace
+from .models import InstallRecord, Integration, Repository, integration_id
+from .repository import pending_update
+
+PREFIX = DOMAIN
+
+
+@callback
+def async_register_commands(hass: HomeAssistant) -> None:
+    for command in (
+        ws_integrations,
+        ws_integration,
+        ws_install,
+        ws_uninstall,
+        ws_refresh,
+        ws_settings,
+        ws_settings_update,
+        ws_repository_add,
+        ws_repository_remove,
+    ):
+        websocket_api.async_register_command(hass, command)
+
+
+def _marketplace(hass: HomeAssistant) -> GiteaMarketplace:
+    return hass.data[DOMAIN]
+
+
+# ----------------------------------------------------------------------
+# Building the responses
+# ----------------------------------------------------------------------
+
+
+def _integration_summary(
+    marketplace: GiteaMarketplace,
+    repository: Repository | None,
+    integration: Integration | None,
+    record: InstallRecord | None,
+    domain: str,
+) -> dict[str, Any]:
+    """One row of the integration list.
+
+    repository is None for an installed integration whose repository can't
+    be read right now; the row is then built from its install record.
+    """
+    if repository is not None:
+        source = {
+            "id": integration_id(repository.id, domain),
+            "description": repository.description,
+            "repository": repository.full_name,
+            "repository_name": repository.display_name,
+            "repository_url": repository.url,
+            "instance": repository.instance,
+        }
+        managed_here = record is not None and record.repository_id == repository.id
+    else:
+        assert record is not None
+        source = {
+            "id": integration_id(record.repository_id, domain),
+            "description": "",
+            "repository": record.repository,
+            "repository_name": record.repository,
+            "repository_url": None,
+            "instance": record.instance,
+        }
+        managed_here = True
+
+    available = repository.available if repository else None
+    latest = repository.latest_release if repository else None
+    installed = record if managed_here else None
+    present = marketplace.installer.is_present(domain)
+
+    return {
+        **source,
+        "domain": domain,
+        "name": integration.name if integration else domain,
+        "installed": installed is not None,
+        "installed_version": installed.installed_version if installed else None,
+        "installed_ref": installed.installed_ref if installed else None,
+        "development": installed.is_development if installed else False,
+        "available_version": available.version if available else None,
+        "available_ref": available.ref if available else None,
+        "available_development": available.is_development if available else False,
+        "latest_release_date": latest.published_at if latest else None,
+        "update_available": installed is not None and pending_update(installed, repository),
+        # custom_components/<domain> exists but isn't managed from this
+        # repository: installing needs confirmation to replace it.
+        "existing_unmanaged": present and installed is None,
+        "managed_from": record.repository if record is not None and installed is None else None,
+        "reachable": repository is not None,
+    }
+
+
+def _all_integrations(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    seen_records: set[str] = set()
+    for repository in marketplace.repositories():
+        for integration in repository.integrations:
+            record = marketplace.store.get(integration.domain)
+            if record is not None and record.repository_id == repository.id:
+                seen_records.add(integration.domain)
+            rows.append(
+                _integration_summary(marketplace, repository, integration, record, integration.domain)
+            )
+    # Installed integrations whose repository isn't listed right now (gone,
+    # unreachable, or the integration was removed from it) still show up.
+    for record in marketplace.store.all():
+        if record.domain not in seen_records:
+            rows.append(_integration_summary(marketplace, None, None, record, record.domain))
+    rows.sort(key=lambda row: (row["name"].lower(), row["repository"].lower()))
+    return rows
+
+
+# ----------------------------------------------------------------------
+# Commands
+# ----------------------------------------------------------------------
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{PREFIX}/integrations"})
+@callback
+def ws_integrations(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """List every integration of every Gitea instance, installed or not."""
+    connection.send_result(msg["id"], {"integrations": _all_integrations(_marketplace(hass))})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{PREFIX}/integration", vol.Required("integration_id"): str}
+)
+@callback
+def ws_integration(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Details of one integration: versions, release history and notes."""
+    marketplace = _marketplace(hass)
+    location = marketplace.find_integration(msg["integration_id"])
+    if location is None:
+        connection.send_error(msg["id"], "not_found", "Unknown integration")
+        return
+    repository = location.repository
+    domain = location.integration.domain
+    record = marketplace.store.get(domain)
+    summary = _integration_summary(marketplace, repository, location.integration, record, domain)
+    tags_with_release = {release.tag for release in repository.releases}
+    connection.send_result(
+        msg["id"],
+        {
+            **summary,
+            "documentation": location.integration.documentation,
+            "default_branch": None if repository.hacs.hide_default_branch else repository.default_branch,
+            "releases": [release.as_dict() for release in repository.releases],
+            "tags": [tag for tag in repository.tags if tag not in tags_with_release],
+            "config_entries": len(hass.config_entries.async_entries(domain)),
+            "homeassistant": repository.hacs.homeassistant,
+        },
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{PREFIX}/install",
+        vol.Required("integration_id"): str,
+        vol.Optional("ref"): vol.Any(str, None),
+        # The panel asks before every install; the backend insists on it.
+        vol.Required("confirm"): True,
+        vol.Optional("overwrite_existing", default=False): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_install(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Install or update an integration (explicitly confirmed)."""
+    try:
+        record = await _marketplace(hass).async_install(
+            msg["integration_id"],
+            ref=msg.get("ref"),
+            overwrite_existing=msg["overwrite_existing"],
+        )
+    except ExistingInstallationError as err:
+        connection.send_error(msg["id"], "existing_installation", str(err))
+        return
+    except InstallError as err:
+        connection.send_error(msg["id"], "install_failed", str(err))
+        return
+    except Exception as err:  # noqa: BLE001 - reported to the panel, not raised
+        connection.send_error(msg["id"], "install_failed", f"{type(err).__name__}: {err}")
+        return
+    connection.send_result(msg["id"], {"record": record.as_dict(), "restart_required": True})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{PREFIX}/uninstall",
+        vol.Required("domain"): str,
+        vol.Required("confirm"): True,
+    }
+)
+@websocket_api.async_response
+async def ws_uninstall(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Remove an integration installed by Gitea Marketplace (explicitly confirmed)."""
+    domain = msg["domain"]
+    try:
+        await _marketplace(hass).async_uninstall(domain)
+    except InstallError as err:
+        connection.send_error(msg["id"], "uninstall_failed", str(err))
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "domain": domain,
+            "restart_required": True,
+            # Config entries are not removed; the panel says so.
+            "config_entries": len(hass.config_entries.async_entries(domain)),
+        },
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{PREFIX}/refresh"})
+@websocket_api.async_response
+async def ws_refresh(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Read every Gitea instance again now."""
+    coordinators = list(_marketplace(hass).coordinators.values())
+    await asyncio.gather(*(coordinator.async_refresh() for coordinator in coordinators))
+    connection.send_result(msg["id"], {"integrations": _all_integrations(_marketplace(hass))})
+
+
+def _instance_settings(hass: HomeAssistant) -> list[dict[str, Any]]:
+    instances = []
+    for entry_id, coordinator in _marketplace(hass).coordinators.items():
+        entry = coordinator.config_entry
+        instances.append(
+            {
+                "entry_id": entry_id,
+                "title": entry.title,
+                "instance": coordinator.instance,
+                "url": entry.data[CONF_URL],
+                "username": entry.data[CONF_USERNAME],
+                "update_interval": entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS),
+                "discovery": entry.options.get(CONF_DISCOVERY, DEFAULT_DISCOVERY),
+                "include_prereleases": entry.options.get(
+                    CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES
+                ),
+                "repositories": list(entry.options.get(CONF_REPOSITORIES, [])),
+                "last_update_success": coordinator.last_update_success,
+            }
+        )
+    return instances
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{PREFIX}/settings"})
+@callback
+def ws_settings(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Settings of every Gitea instance (without tokens)."""
+    connection.send_result(msg["id"], {"instances": _instance_settings(hass)})
+
+
+def _coordinator(hass: HomeAssistant, connection, msg: dict[str, Any]):
+    coordinator = _marketplace(hass).coordinators.get(msg["entry_id"])
+    if coordinator is None:
+        connection.send_error(msg["id"], "not_found", "Unknown Gitea instance")
+    return coordinator
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{PREFIX}/settings/update",
+        vol.Required("entry_id"): str,
+        vol.Optional(CONF_UPDATE_INTERVAL): vol.All(
+            int, vol.Range(min=MIN_UPDATE_INTERVAL_HOURS, max=MAX_UPDATE_INTERVAL_HOURS)
+        ),
+        vol.Optional(CONF_DISCOVERY): bool,
+        vol.Optional(CONF_INCLUDE_PRERELEASES): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_settings_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Change an instance's settings; it reloads with them."""
+    coordinator = _coordinator(hass, connection, msg)
+    if coordinator is None:
+        return
+    entry = coordinator.config_entry
+    options = dict(entry.options)
+    for key in (CONF_UPDATE_INTERVAL, CONF_DISCOVERY, CONF_INCLUDE_PRERELEASES):
+        if key in msg:
+            options[key] = msg[key]
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.async_block_till_done()
+    connection.send_result(msg["id"], {"instances": _instance_settings(hass)})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{PREFIX}/repository/add",
+        vol.Required("entry_id"): str,
+        vol.Required(CONF_OWNER): vol.All(str, vol.Strip, vol.Length(min=1)),
+        vol.Required(CONF_NAME): vol.All(str, vol.Strip, vol.Length(min=1)),
+        vol.Optional(CONF_REF): vol.Any(None, vol.All(str, vol.Strip)),
+    }
+)
+@websocket_api.async_response
+async def ws_repository_add(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Add a repository by hand, after checking the account can read it."""
+    coordinator = _coordinator(hass, connection, msg)
+    if coordinator is None:
+        return
+    ref = msg.get(CONF_REF) or None
+    error = await async_validate_repository(coordinator.client, msg[CONF_OWNER], msg[CONF_NAME], ref)
+    if error is not None:
+        connection.send_error(msg["id"], error, error.replace("_", " "))
+        return
+    entry = coordinator.config_entry
+    options = dict(entry.options)
+    options[CONF_REPOSITORIES] = add_manual_repository(
+        list(options.get(CONF_REPOSITORIES, [])), msg[CONF_OWNER], msg[CONF_NAME], ref
+    )
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.async_block_till_done()
+    connection.send_result(msg["id"], {"instances": _instance_settings(hass)})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{PREFIX}/repository/remove",
+        vol.Required("entry_id"): str,
+        vol.Required(CONF_OWNER): str,
+        vol.Required(CONF_NAME): str,
+    }
+)
+@websocket_api.async_response
+async def ws_repository_remove(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Remove a repository added by hand. Installed integrations stay."""
+    coordinator = _coordinator(hass, connection, msg)
+    if coordinator is None:
+        return
+    entry = coordinator.config_entry
+    full_name = f"{msg[CONF_OWNER]}/{msg[CONF_NAME]}".lower()
+    options = dict(entry.options)
+    options[CONF_REPOSITORIES] = [
+        item
+        for item in options.get(CONF_REPOSITORIES, [])
+        if f"{item[CONF_OWNER]}/{item[CONF_NAME]}".lower() != full_name
+    ]
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.async_block_till_done()
+    connection.send_result(msg["id"], {"instances": _instance_settings(hass)})

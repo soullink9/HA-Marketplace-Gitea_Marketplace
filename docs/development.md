@@ -19,8 +19,16 @@ custom_components/gitea_marketplace/
   update.py          update entities
   sensor.py          status sensors
   diagnostics.py     diagnostics without credentials
+  websocket.py       WebSocket commands for the panel (administrators only)
+  panel.py           serves frontend/ and registers the sidebar panel
+  frontend/          the panel: plain JavaScript modules, no framework, no build
+    gitea-marketplace.js   the <gitea-marketplace-panel> element: state, actions
+    lib/                   WebSocket calls, HTML escaping, filters, confirmations, styles
+    views/                 Repositories, Installed, Updates, Settings
+    components/            integration card, details, release list, confirm dialog
   strings.json       translations source; translations/en.json is a copy
 tests/               pytest tests with Home Assistant's test framework
+tests/frontend/      panel tests for Node's built-in test runner
 docs/                documentation
 ```
 
@@ -38,6 +46,20 @@ python -m pytest
 ```
 
 `requirements_test.txt` pins `pytest-homeassistant-custom-component`, which brings the matching Home Assistant release.
+
+The panel's views are pure functions from state to HTML, so they are tested without a browser, with Node 20 or newer and no packages:
+
+```
+node --test tests/frontend/*.test.mjs
+```
+
+`frontend/package.json` only marks the files as ES modules for Node; nothing is installed from npm.
+
+## The panel
+
+The panel is served from `custom_components/gitea_marketplace/frontend/` as it is: no build step, no framework, no packages. It uses Home Assistant's theme variables for its colours, and talks to Home Assistant only through the WebSocket commands in `websocket.py`.
+
+All text that comes from a repository (names, descriptions, release notes) is escaped before it is shown, and only http and https links are made clickable. Release notes are shown as plain text.
 
 ## Translations
 

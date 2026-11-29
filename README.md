@@ -12,6 +12,7 @@ Integrations that already work with the Marketplace work here unchanged: the sam
 - Latest stable release by default; pre-releases, specific tags and branches on request.
 - Install, update and remove, with checks, a backup and rollback.
 - Native Home Assistant update entities with release notes.
+- A **Gitea Marketplace** panel in the sidebar to browse, search, install, update and remove integrations, read release notes and change settings.
 - Several Gitea servers side by side.
 - Runs entirely inside Home Assistant: no extra containers or services.
 

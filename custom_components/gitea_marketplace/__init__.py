@@ -2,7 +2,8 @@
 
 Each config entry is one Gitea server and account. They share one
 GiteaMarketplace object (see manager.py) with the install records and the
-installer, because custom_components is shared too.
+installer, because custom_components is shared too, and one panel that
+shows the integrations of every server together.
 """
 
 from __future__ import annotations
@@ -17,7 +18,9 @@ from .api import GiteaClient, instance_id
 from .const import CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL, DOMAIN, PLATFORMS
 from .coordinator import GiteaMarketplaceCoordinator
 from .manager import GiteaMarketplace
+from .panel import async_register_panel
 from .storage import InstalledStore
+from .websocket import async_register_commands
 
 type GiteaMarketplaceConfigEntry = ConfigEntry[GiteaMarketplaceCoordinator]
 
@@ -34,6 +37,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     store = InstalledStore(hass)
     await store.async_load()
     hass.data[DOMAIN] = GiteaMarketplace(hass, store)
+
+    async_register_commands(hass)
+    # The panel needs the frontend, which every normal installation runs.
+    if "frontend" in hass.config.components:
+        await async_register_panel(hass)
     return True
 
 

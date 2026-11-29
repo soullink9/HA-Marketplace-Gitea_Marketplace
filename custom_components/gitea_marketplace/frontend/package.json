@@ -1,0 +1,5 @@
+{
+  "//": "Marks the panel files as ES modules for the Node test runner (tests/frontend). Not an npm package.",
+  "type": "module",
+  "private": true
+}

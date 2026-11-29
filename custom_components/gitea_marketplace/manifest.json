@@ -1,9 +1,18 @@
 {
   "domain": "gitea_marketplace",
   "name": "Gitea Marketplace",
-  "codeowners": ["@soullink9"],
+  "after_dependencies": [
+    "frontend",
+    "panel_custom"
+  ],
+  "codeowners": [
+    "@soullink9"
+  ],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": [
+    "http",
+    "websocket_api"
+  ],
   "documentation": "https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace",
   "integration_type": "service",
   "iot_class": "cloud_polling",

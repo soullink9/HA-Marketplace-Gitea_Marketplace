@@ -13,5 +13,7 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 - Install records in Home Assistant storage, and a repair issue asking for a restart after every change.
 - Update entities `update.<domain>` with release notes, release links and progress; no automatic downgrades.
 - Status sensors per Gitea server (integrations offered, updates available) and diagnostics without credentials.
+- The **Gitea Marketplace** sidebar panel (administrators only): Repositories with search and filters, Installed, Updates with release notes and links, integration details with the release history and specific versions, and Settings for each Gitea server. Every install, update and removal is confirmed first. Plain JavaScript modules, no framework or build step.
+- WebSocket commands for the panel; installs and removals are refused without explicit confirmation, and responses never contain the access token.
 - Documentation: installation, configuration, usage and development.
 - Documentation of the Marketplace (HACS) repository, metadata, version and installation conventions that Gitea Marketplace follows (`docs/marketplace-conventions.md`).
