@@ -15,5 +15,6 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 - Status sensors per Gitea server (integrations offered, updates available) and diagnostics without credentials.
 - The **Gitea Marketplace** sidebar panel (administrators only): Repositories with search and filters, Installed, Updates with release notes and links, integration details with the release history and specific versions, and Settings for each Gitea server. Every install, update and removal is confirmed first. Plain JavaScript modules, no framework or build step.
 - WebSocket commands for the panel; installs and removals are refused without explicit confirmation, and responses never contain the access token.
-- Documentation: installation, configuration, usage and development.
+- Documentation: installation, configuration, usage, development, and Privacy and Security (no telemetry, credentials, how repository code is treated).
+- Gitea workflow without `uses:` actions that tests every push and pull request and releases new versions with the `gitea_marketplace.zip` attachment; a GitHub workflow runs the same tests through the shared `scripts/`. Releasing is described in `CONTRIBUTING.md`.
 - Documentation of the Marketplace (HACS) repository, metadata, version and installation conventions that Gitea Marketplace follows (`docs/marketplace-conventions.md`).

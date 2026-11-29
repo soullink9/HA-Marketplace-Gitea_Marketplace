@@ -29,6 +29,9 @@ custom_components/gitea_marketplace/
   strings.json       translations source; translations/en.json is a copy
 tests/               pytest tests with Home Assistant's test framework
 tests/frontend/      panel tests for Node's built-in test runner
+scripts/             shared CI steps (shell, and Python with the standard library only)
+.gitea/workflows/    tests and releases on Gitea
+.github/workflows/   tests on the GitHub copy
 docs/                documentation
 ```
 
@@ -36,7 +39,7 @@ The Gitea API is reached only through `api.py`; discovery, the installer and the
 
 ## Tests
 
-Python 3.14 (what Home Assistant 2026.10 needs):
+`scripts/install-test-tools.sh` and `scripts/test.sh` do what CI does. By hand, with Python 3.14 (what Home Assistant 2026.10 needs):
 
 ```
 python -m venv .venv
@@ -60,6 +63,10 @@ node --test tests/frontend/*.test.mjs
 The panel is served from `custom_components/gitea_marketplace/frontend/` as it is: no build step, no framework, no packages. It uses Home Assistant's theme variables for its colours, and talks to Home Assistant only through the WebSocket commands in `websocket.py`.
 
 All text that comes from a repository (names, descriptions, release notes) is escaped before it is shown, and only http and https links are made clickable. Release notes are shown as plain text.
+
+## CI and releases
+
+See [Contributing](../CONTRIBUTING.md#continuous-integration).
 
 ## Translations
 

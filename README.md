@@ -15,6 +15,7 @@ Integrations that already work with the Marketplace work here unchanged: the sam
 - A **Gitea Marketplace** panel in the sidebar to browse, search, install, update and remove integrations, read release notes and change settings.
 - Several Gitea servers side by side.
 - Runs entirely inside Home Assistant: no extra containers or services.
+- No telemetry of any kind.
 
 ## Documentation
 
@@ -22,4 +23,5 @@ Integrations that already work with the Marketplace work here unchanged: the sam
 - [Configuration](docs/configuration.md)
 - [Usage](docs/usage.md)
 - [Marketplace conventions](docs/marketplace-conventions.md)
-- [Development](docs/development.md)
+- [Privacy and Security](docs/privacy-and-security.md)
+- [Development](docs/development.md) and [Contributing](CONTRIBUTING.md), including how to release
