@@ -63,6 +63,10 @@ export function hacsIntegrations(integrations) {
   return integrations.filter((integration) => integration.hacs_managed);
 }
 
+export function blueprintsWithUpdates(blueprints) {
+  return (blueprints || []).filter((blueprint) => blueprint.update_available);
+}
+
 export function integrationsWithUpdates(integrations) {
   return integrations.filter((integration) => integration.installed && integration.update_available);
 }

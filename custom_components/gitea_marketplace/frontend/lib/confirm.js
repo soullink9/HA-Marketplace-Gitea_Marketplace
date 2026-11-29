@@ -94,6 +94,25 @@ export function takeOverConfirmation(integration, version) {
   };
 }
 
+/** The confirmation for updating a blueprint from its source. */
+export function blueprintConfirmation(blueprint) {
+  return {
+    title: `Update the blueprint ${blueprint.name}?`,
+    lines: [
+      `${blueprint.installed_version} → ${blueprint.available_version}, from ${blueprint.source_url}.`,
+      `This saves the new copy over blueprints/${blueprint.domain}/${blueprint.path}, keeping a backup, ` +
+        "and reloads the automations and scripts that use it. No restart is needed.",
+    ],
+    warnings: [
+      "Check what changed: a new version may have new inputs to fill in, in the automations and scripts that use it.",
+    ],
+    confirmLabel: "Update",
+    overwrite: false,
+    takeOver: false,
+    danger: false,
+  };
+}
+
 /** The confirmation for removing an integration. */
 export function uninstallConfirmation(integration, configEntries = 0) {
   const warnings = [];

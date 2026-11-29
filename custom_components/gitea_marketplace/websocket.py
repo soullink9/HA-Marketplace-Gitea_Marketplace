@@ -13,6 +13,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
+from .blueprints import BlueprintUpdateError, TrackedBlueprint
 from .config_flow import add_manual_repository, async_validate_repository
 from .const import (
     CONF_DISCOVERY,
@@ -47,6 +48,8 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_integrations,
         ws_integration,
         ws_icon,
+        ws_blueprints,
+        ws_blueprint_update,
         ws_install,
         ws_uninstall,
         ws_refresh,
@@ -274,6 +277,8 @@ async def ws_refresh(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
     marketplace = _marketplace(hass)
     coordinators = list(marketplace.coordinators.values())
     await asyncio.gather(*(coordinator.async_refresh() for coordinator in coordinators))
+    if marketplace.blueprints is not None:
+        await marketplace.blueprints.async_refresh()
     await marketplace.hacs.async_refresh(hass)
     connection.send_result(msg["id"], {"integrations": _all_integrations(marketplace)})
 
@@ -295,6 +300,69 @@ async def ws_icon(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     else:
         icon = await marketplace.icons.async_icon(location, msg["integration_id"])
     connection.send_result(msg["id"], {"icon": icon})
+
+
+def _blueprint_summary(tracked: TrackedBlueprint) -> dict[str, Any]:
+    """One followed blueprint, as the Updates view shows it."""
+    source = tracked.source
+    has_update = tracked.has_update
+    return {
+        "key": tracked.key,
+        "name": tracked.saved.name,
+        "domain": tracked.domain,
+        "path": tracked.path,
+        "source_url": tracked.source_url,
+        "installed_version": tracked.saved.version,
+        "available_version": source.version if has_update and source else tracked.saved.version,
+        "update_available": has_update,
+        # The new description is where authors note what changed.
+        "notes": (source.metadata.get("description") or "") if has_update and source else "",
+        "problem": tracked.problem,
+    }
+
+
+def _all_blueprints(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
+    if marketplace.blueprints is None:
+        return []
+    rows = [_blueprint_summary(tracked) for tracked in (marketplace.blueprints.data or {}).values()]
+    rows.sort(key=lambda row: row["name"].lower())
+    return rows
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{PREFIX}/blueprints"})
+@callback
+def ws_blueprints(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """The followed blueprints (none while "Follow blueprint updates" is off)."""
+    marketplace = _marketplace(hass)
+    connection.send_result(
+        msg["id"],
+        {"enabled": marketplace.blueprints is not None, "blueprints": _all_blueprints(marketplace)},
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{PREFIX}/blueprint/update",
+        vol.Required("key"): str,
+        # The panel asks first, as for integrations.
+        vol.Required("confirm"): True,
+    }
+)
+@websocket_api.async_response
+async def ws_blueprint_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Save a blueprint's source copy over the saved one (explicitly confirmed)."""
+    marketplace = _marketplace(hass)
+    if marketplace.blueprints is None:
+        connection.send_error(msg["id"], "not_found", "Blueprint updates are turned off")
+        return
+    try:
+        await marketplace.blueprints.async_install(msg["key"])
+    except BlueprintUpdateError as err:
+        connection.send_error(msg["id"], "update_failed", str(err))
+        return
+    connection.send_result(msg["id"], {"blueprints": _all_blueprints(marketplace)})
 
 
 def _instance_settings(hass: HomeAssistant) -> list[dict[str, Any]]:

@@ -16,6 +16,7 @@ import {
 } from "../../custom_components/gitea_marketplace/frontend/lib/filter.js";
 import { escapeHtml, safeUrl } from "../../custom_components/gitea_marketplace/frontend/lib/html.js";
 import {
+  blueprintConfirmation,
   installConfirmation,
   takeOverConfirmation,
   uninstallConfirmation,
@@ -26,7 +27,7 @@ import {
 } from "../../custom_components/gitea_marketplace/frontend/components/icon.js";
 import { repositoriesView } from "../../custom_components/gitea_marketplace/frontend/views/repositories.js";
 import { installedView } from "../../custom_components/gitea_marketplace/frontend/views/installed.js";
-import { updatesView } from "../../custom_components/gitea_marketplace/frontend/views/updates.js";
+import { blueprintRow, updatesView } from "../../custom_components/gitea_marketplace/frontend/views/updates.js";
 import { settingsView } from "../../custom_components/gitea_marketplace/frontend/views/settings.js";
 import {
   integrationDetails,
@@ -383,4 +384,43 @@ test("icons: PNG data URLs only, letter tile otherwise", () => {
   const html = repositoriesView(state({ integrations: [integration()], icons: { [integration().id]: png } }));
   assert.ok(html.includes(png));
   assert.ok(integrationDetails(details(), png).includes('class="icon large"'));
+});
+
+// ---------------------------------------------------------------------
+// Blueprint updates
+// ---------------------------------------------------------------------
+
+const BLUEPRINT = {
+  key: "automation/soullink9/lights.yaml",
+  name: "Adaptive Lights",
+  domain: "automation",
+  path: "soullink9/lights.yaml",
+  source_url: "https://github.com/soullink9/blueprints/blob/main/lights.yaml",
+  installed_version: "0.15.0",
+  available_version: "0.16.0",
+  update_available: true,
+  notes: "**Version 0.16.0** <b>new</b>",
+  problem: null,
+};
+
+test("updates view lists blueprint updates with notes, source and Update", () => {
+  const html = updatesView(state({ integrations: [UP_TO_DATE], blueprints: [BLUEPRINT, { ...BLUEPRINT, key: "x", update_available: false }] }));
+  assert.equal(count(html, 'data-action="update-blueprint"'), 1);
+  assert.ok(html.includes("Blueprints"));
+  assert.ok(html.includes('<span class="from">0.15.0</span> → <strong>0.16.0</strong>'));
+  assert.ok(html.includes("&lt;b&gt;new&lt;/b&gt;"));
+  assert.ok(html.includes('href="https://github.com/soullink9/blueprints/blob/main/lights.yaml"'));
+  assert.ok(!html.includes("Everything is up to date"));
+
+  const both = updatesView(state({ blueprints: [BLUEPRINT] }));
+  assert.ok(both.includes("Integrations"));
+  assert.ok(both.includes("update-card"));
+  assert.ok(updatesView(state({ integrations: [UP_TO_DATE], blueprints: [] })).includes("Everything is up to date"));
+});
+
+test("blueprint update confirmation says no restart is needed", () => {
+  const confirmation = blueprintConfirmation(BLUEPRINT);
+  assert.equal(confirmation.title, "Update the blueprint Adaptive Lights?");
+  assert.ok(confirmation.lines.join(" ").includes("No restart"));
+  assert.ok(blueprintRow({ ...BLUEPRINT, notes: "" }).includes("No description."));
 });

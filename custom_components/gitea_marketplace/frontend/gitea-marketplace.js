@@ -8,8 +8,8 @@
 import * as api from "./lib/api.js";
 import { styles } from "./lib/styles.js";
 import { escapeHtml } from "./lib/html.js";
-import { FILTER_ALL, integrationsWithUpdates } from "./lib/filter.js";
-import { installConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
+import { FILTER_ALL, blueprintsWithUpdates, integrationsWithUpdates } from "./lib/filter.js";
+import { blueprintConfirmation, installConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
 import { confirmDialog } from "./components/confirm-dialog.js";
 import { integrationDetails } from "./components/integration-details.js";
 import { repositoriesView } from "./views/repositories.js";
@@ -38,6 +38,8 @@ class GiteaMarketplacePanel extends HTMLElement {
     this.state = {
       tab: "repositories",
       integrations: [],
+      // Followed blueprints (see blueprints.py); empty when turned off.
+      blueprints: [],
       instances: [],
       details: {},
       // Integration id -> icon data: URL, or null when it has none.
@@ -106,10 +108,12 @@ class GiteaMarketplacePanel extends HTMLElement {
 
   async _load() {
     await this._run(async () => {
-      const [list, settings] = await Promise.all([
+      const [list, settings, blueprints] = await Promise.all([
         api.listIntegrations(this._hass),
         api.getSettings(this._hass),
+        api.listBlueprints(this._hass),
       ]);
+      this.state.blueprints = blueprints.blueprints;
       this.state.integrations = list.integrations;
       this.state.instances = settings.instances;
       this.state.details = {};
@@ -223,6 +227,18 @@ class GiteaMarketplacePanel extends HTMLElement {
     this._render();
   }
 
+  _askToUpdateBlueprint(blueprint) {
+    this.state.confirm = {
+      confirmation: blueprintConfirmation(blueprint),
+      run: () =>
+        this._run(async () => {
+          const result = await api.updateBlueprint(this._hass, blueprint.key);
+          this.state.blueprints = result.blueprints;
+        }, `The blueprint ${blueprint.name} is updated to ${blueprint.available_version}.`),
+    };
+    this._render();
+  }
+
   _askToTakeOver(integration) {
     const version = integration.available_version;
     const confirmation = takeOverConfirmation(integration, version);
@@ -283,7 +299,7 @@ class GiteaMarketplacePanel extends HTMLElement {
     if (!target || target.tagName === "FORM" || this.state.busy) {
       return;
     }
-    const { action, id, ref, domain, entry, owner, name, filter } = target.dataset;
+    const { action, id, ref, domain, entry, owner, name, filter, key } = target.dataset;
     switch (action) {
       case "tab":
         this.state.tab = target.dataset.tab;
@@ -304,6 +320,13 @@ class GiteaMarketplacePanel extends HTMLElement {
         this.state.filter = filter;
         this._render();
         break;
+      case "update-blueprint": {
+        const blueprint = this.state.blueprints.find((item) => item.key === key);
+        if (blueprint) {
+          this._askToUpdateBlueprint(blueprint);
+        }
+        break;
+      }
       case "take-control":
         this._askToTakeOver(this._integration(id));
         break;
@@ -336,6 +359,7 @@ class GiteaMarketplacePanel extends HTMLElement {
         await this._run(async () => {
           const list = await api.refresh(this._hass);
           this.state.integrations = list.integrations;
+          this.state.blueprints = (await api.listBlueprints(this._hass)).blueprints;
           this.state.details = {};
           this.state.icons = {};
           if (this.state.tab === "updates") {
@@ -445,7 +469,9 @@ class GiteaMarketplacePanel extends HTMLElement {
   }
 
   _render() {
-    const updates = integrationsWithUpdates(this.state.integrations).length;
+    const updates =
+      integrationsWithUpdates(this.state.integrations).length +
+      blueprintsWithUpdates(this.state.blueprints).length;
     this.shadowRoot.querySelector("nav.tabs").innerHTML = TABS.map(([tab, label]) => {
       const count = tab === "updates" && updates > 0 ? ` <span class="count">${updates}</span>` : "";
       const active = tab === this.state.tab ? " active" : "";

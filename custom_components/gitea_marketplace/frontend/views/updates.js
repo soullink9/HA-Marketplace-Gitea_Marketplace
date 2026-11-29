@@ -1,7 +1,8 @@
 // Updates: installed integrations with a newer version, its release notes
-// and a link to the release on Gitea.
+// and a link to the release on Gitea, and blueprints whose source has a
+// newer version.
 
-import { integrationsWithUpdates } from "../lib/filter.js";
+import { blueprintsWithUpdates, integrationsWithUpdates } from "../lib/filter.js";
 import { actionButton, escapeHtml, link } from "../lib/html.js";
 import { releaseNotes } from "../components/release-list.js";
 import { integrationIcon } from "../components/icon.js";
@@ -48,12 +49,41 @@ export function updateRow(integration, release, icon = null) {
     </article>`;
 }
 
+/** A blueprint with a newer version at its source. */
+export function blueprintRow(blueprint) {
+  const notes = blueprint.notes ? releaseNotes(blueprint.notes) : '<p class="notes empty">No description.</p>';
+  return `
+    <article class="card update-card blueprint" data-blueprint="${escapeHtml(blueprint.key)}">
+      <header class="card-head">
+        <div class="icon placeholder blueprint-icon" aria-hidden="true">B</div>
+        <div class="title">
+          <h3>${escapeHtml(blueprint.name)}</h3>
+          <p class="meta">${escapeHtml(blueprint.domain)} blueprint · ${escapeHtml(blueprint.path)}</p>
+        </div>
+      </header>
+      <p class="status version-change">
+        <span class="from">${escapeHtml(blueprint.installed_version)}</span> → <strong>${escapeHtml(blueprint.available_version)}</strong> · ${link(blueprint.source_url, "Source")}
+      </p>
+      ${notes}
+      <div class="actions">
+        ${actionButton("update-blueprint", "Update", { key: blueprint.key }, "primary")}
+      </div>
+    </article>`;
+}
+
 /** state.details maps an integration id to its loaded details. */
 export function updatesView(state) {
   const updates = integrationsWithUpdates(state.integrations);
+  const blueprints = blueprintsWithUpdates(state.blueprints);
   const toolbar = `<div class="toolbar">${actionButton("refresh", "Check for updates", {}, "secondary")}</div>`;
-  if (updates.length === 0) {
+  if (updates.length === 0 && blueprints.length === 0) {
     return `${toolbar}<div class="empty-state"><p>Everything is up to date.</p></div>`;
+  }
+  const blueprintSection = blueprints.length
+    ? `<h3 class="section-title">Blueprints</h3><div class="cards">${blueprints.map(blueprintRow).join("")}</div>`
+    : "";
+  if (updates.length === 0) {
+    return `${toolbar}${blueprintSection}`;
   }
   const rows = updates.map((integration) =>
     updateRow(
@@ -62,5 +92,6 @@ export function updatesView(state) {
       (state.icons || {})[integration.id],
     ),
   );
-  return `${toolbar}<div class="cards">${rows.join("")}</div>`;
+  const heading = blueprints.length ? '<h3 class="section-title">Integrations</h3>' : "";
+  return `${toolbar}${heading}<div class="cards">${rows.join("")}</div>${blueprintSection}`;
 }

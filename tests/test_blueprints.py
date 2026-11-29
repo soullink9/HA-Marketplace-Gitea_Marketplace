@@ -389,3 +389,62 @@ async def test_failed_save_puts_the_old_copy_back(
         await hass.services.async_call("update", "install", {ATTR_ENTITY_ID: ENTITY_ID}, blocking=True)
     assert saved.read_text(encoding="utf-8") == before
     assert hass.states.get(ENTITY_ID).state == STATE_ON
+
+
+# ----------------------------------------------------------------------
+# The panel's Updates view
+# ----------------------------------------------------------------------
+
+
+async def test_panel_lists_and_updates_blueprints(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, aioclient_mock: AiohttpClientMocker, hass_ws_client
+) -> None:
+    saved = save_blueprint(blueprints_dir, blueprint_yaml("0.15.0"))
+    aioclient_mock.get(RAW_URL, text=blueprint_yaml("0.16.0", action="light.toggle"))
+    await start(hass)
+    client = await hass_ws_client(hass)
+
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/blueprints"})
+    result = (await client.receive_json())["result"]
+    assert result["enabled"] is True
+    [row] = result["blueprints"]
+    assert row["key"] == f"automation/{SAVED_PATH}"
+    assert row["name"] == "Adaptive Lights – Automatic Room Lighting"
+    assert row["installed_version"] == "0.15.0"
+    assert row["available_version"] == "0.16.0"
+    assert row["update_available"] is True
+    assert row["notes"].startswith("**Version 0.16.0**")
+    assert row["source_url"] == SOURCE_URL
+
+    # Like integrations, an update must be confirmed.
+    await client.send_json({"id": 2, "type": f"{DOMAIN}/blueprint/update", "key": row["key"]})
+    assert not (await client.receive_json())["success"]
+
+    await client.send_json(
+        {"id": 3, "type": f"{DOMAIN}/blueprint/update", "key": row["key"], "confirm": True}
+    )
+    response = await client.receive_json()
+    assert response["success"]
+    [row] = response["result"]["blueprints"]
+    assert row["update_available"] is False
+    assert row["installed_version"] == "0.16.0"
+    assert yaml_util.load_yaml_dict(saved)["actions"][0]["action"] == "light.toggle"
+
+    await client.send_json(
+        {"id": 4, "type": f"{DOMAIN}/blueprint/update", "key": "automation/missing.yaml", "confirm": True}
+    )
+    assert (await client.receive_json())["error"]["code"] == "update_failed"
+
+
+async def test_panel_without_blueprint_updates(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, hass_ws_client
+) -> None:
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0"))
+    await start(hass, {CONF_TRACK_BLUEPRINTS: False})
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/blueprints"})
+    assert (await client.receive_json())["result"] == {"enabled": False, "blueprints": []}
+    await client.send_json(
+        {"id": 2, "type": f"{DOMAIN}/blueprint/update", "key": f"automation/{SAVED_PATH}", "confirm": True}
+    )
+    assert (await client.receive_json())["error"]["code"] == "not_found"

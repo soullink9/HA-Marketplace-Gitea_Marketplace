@@ -188,6 +188,7 @@ export const styles = `
     color: #fff;
     background: hsl(var(--hue, 210) 45% 48%);
   }
+  .icon.blueprint-icon { background: var(--primary-color); }
   .icon.large { width: 72px; height: 72px; border-radius: 16px; font-size: 32px; }
 
   /* Badges -------------------------------------------------------------- */
@@ -218,6 +219,7 @@ export const styles = `
   .version-picker { display: flex; gap: 8px; align-items: end; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--gm-border); flex-wrap: wrap; }
   .version-picker label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--gm-muted); }
   .section-title { margin: 8px 0 12px; font-size: 18px; font-weight: 500; }
+  .cards + .section-title { margin-top: 28px; }
   ul.releases, ul.repositories { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
   .release header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .release h4 { margin: 0; font-size: 15px; font-weight: 500; }

@@ -6,7 +6,7 @@
 
 - **Repositories**: every integration found, with its icon, name, domain, repository, description, installed and available version and latest release date. The counts at the top (integrations, installed, updates, managed by Marketplace) filter the list when clicked. Search by any of these, and filter by All, Not installed, Installed, Updates or Managed by Marketplace.
 - **Installed**: the integrations Gitea Marketplace manages, with Details, Update and Remove, and **Check for updates**.
-- **Updates**: the integrations with a newer version, with the current and available version, the release notes, a link to the release on Gitea and an Update button.
+- **Updates**: the integrations with a newer version, with the current and available version, the release notes, a link to the release on Gitea and an Update button, and below them the blueprints whose source has a newer version, with the new description, a link to the source and an Update button (the same as the blueprint's update entity). **Check for updates** checks the blueprints too.
 - **Details** (from any card): description, repository, current version, every release with its notes, other tags and the default branch, and **Install a specific version**.
 - **Settings**: per Gitea server, the update interval, discovery, public repositories and pre-releases, repositories added by hand (add and remove), and **Refresh repository information**.
 
