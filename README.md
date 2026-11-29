@@ -25,3 +25,18 @@ Integrations that already work with the Marketplace work here unchanged: the sam
 - [Marketplace conventions](docs/marketplace-conventions.md)
 - [Privacy and Security](docs/privacy-and-security.md)
 - [Development](docs/development.md) and [Contributing](CONTRIBUTING.md), including how to release
+
+## Credits
+
+Gitea Marketplace builds on the work of these projects, and thanks the people behind them:
+
+- [Home Assistant](https://github.com/home-assistant/core) (Apache License 2.0): the platform this integration runs in, and the helpers, update entities and frontend it uses.
+- [HACS, the Home Assistant Community Store](https://github.com/hacs/integration) (MIT License), by Joakim Sørensen ([@ludeeus](https://github.com/ludeeus)) and its contributors: the repository layout, `hacs.json` keys and release conventions that Gitea Marketplace follows, so integrations made for it work here unchanged. Gitea Marketplace contains none of its code; [Marketplace conventions](docs/marketplace-conventions.md) records what it follows. It is not affiliated with or endorsed by HACS.
+- [Gitea](https://github.com/go-gitea/gitea) (MIT License): the server and REST API that repositories, releases and archives come from.
+- [AwesomeVersion](https://github.com/ludeeus/awesomeversion) (MIT License), by Joakim Sørensen: version parsing and comparison, the same library Home Assistant and HACS use.
+- [aiohttp](https://github.com/aio-libs/aiohttp) and [yarl](https://github.com/aio-libs/yarl) (Apache License 2.0), by aio-libs: HTTP requests to Gitea.
+- [voluptuous](https://github.com/alecthomas/voluptuous) (BSD 3-Clause License): validation of settings and panel commands.
+- [pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) (MIT License), by Matthew Flamm: the test framework, and [pytest](https://github.com/pytest-dev/pytest) (MIT License) under it.
+- [Node.js](https://github.com/nodejs/node) (MIT License): its built-in test runner tests the panel.
+
+All of these are used as published, through Home Assistant or the test requirements; none are copied into this repository. The brand icon was drawn for this project (`docs/assets/icon.svg`).
