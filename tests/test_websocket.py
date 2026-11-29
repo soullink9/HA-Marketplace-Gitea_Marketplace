@@ -149,6 +149,33 @@ async def test_add_and_remove_repository(ws, hass: HomeAssistant, gitea: FakeGit
     assert hass.config_entries.async_get_entry(entry_id).options[CONF_REPOSITORIES] == []
 
 
+async def test_repository_changes_answer_without_reloading(
+    ws, hass: HomeAssistant, gitea: FakeGitea
+) -> None:
+    # Removing a repository used to wait for all of Home Assistant to be
+    # idle (and reload the entry), which left the panel busy. Now only this
+    # instance syncs, and the answer already reflects the change.
+    repo = gitea.add(FakeRepo("team", "extra", member=False))
+    repo.set_branch("main", integration_files("extra"), "e" * 40)
+    entry_id = (await ws("settings"))["result"]["instances"][0]["entry_id"]
+    entry = hass.config_entries.async_get_entry(entry_id)
+    coordinator = entry.runtime_data
+
+    with patch.object(hass, "async_block_till_done", side_effect=AssertionError("waited for everything")):
+        assert (await ws("repository/add", entry_id=entry_id, owner="team", name="extra"))["success"]
+        domains = {row["domain"] for row in (await ws("integrations"))["result"]["integrations"]}
+        assert "extra" in domains
+
+        response = await ws("repository/remove", entry_id=entry_id, owner="team", name="extra")
+        assert response["success"]
+        assert response["result"]["instances"][0]["repositories"] == []
+        domains = {row["domain"] for row in (await ws("integrations"))["result"]["integrations"]}
+        assert "extra" not in domains
+
+    # The same coordinator kept running: nothing was reloaded.
+    assert entry.runtime_data is coordinator
+
+
 async def test_refresh(ws, gitea: FakeGitea) -> None:
     repo = gitea.add(FakeRepo("owner", "second"))
     repo.set_branch("main", integration_files("second"), "f" * 40)

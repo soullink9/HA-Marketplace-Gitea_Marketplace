@@ -21,6 +21,7 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
+    OptionsFlowWithReload,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
@@ -252,8 +253,11 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
         return GiteaMarketplaceOptionsFlow()
 
 
-class GiteaMarketplaceOptionsFlow(OptionsFlow):
-    """Settings, and repositories added by hand."""
+class GiteaMarketplaceOptionsFlow(OptionsFlowWithReload):
+    """Settings, and repositories added by hand.
+
+    Home Assistant reloads the entry when the flow saves changed options.
+    """
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(

@@ -64,13 +64,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigEn
     marketplace.coordinators[entry.entry_id] = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # Options (interval, discovery, repositories) take effect by reloading.
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    # Changed options take effect without an update listener: the options
+    # flow reloads the entry when it ends (OptionsFlowWithReload), and the
+    # panel's commands apply them to the running coordinator (websocket.py).
     return True
-
-
-async def _async_options_updated(hass: HomeAssistant, entry: GiteaMarketplaceConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigEntry) -> bool:

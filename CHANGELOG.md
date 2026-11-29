@@ -9,6 +9,10 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 - A Credits section in the README, naming the projects Gitea Marketplace builds on and follows (Home Assistant, HACS, Gitea, AwesomeVersion, aiohttp, yarl, voluptuous and the test tools) with their licenses.
 - The MIT License (`LICENSE`), and a License section in the README.
 
+### Fixed
+
+- Removing a repository added by hand (and adding one, or saving settings) in the panel no longer leaves the panel greyed out and unclickable. These commands waited for all of Home Assistant to be idle and then reloaded the instance with a full rescan; they now save the options and run one sync of that instance, keeping its repository caches, before answering. The options flow reloads the entry when it saves instead of using an update listener.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added

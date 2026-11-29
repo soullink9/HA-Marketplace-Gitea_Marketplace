@@ -301,6 +301,18 @@ def _coordinator(hass: HomeAssistant, connection, msg: dict[str, Any]):
     return coordinator
 
 
+async def _async_save_options(hass: HomeAssistant, coordinator, options: dict[str, Any]) -> None:
+    """Save an instance's options and sync with them before answering.
+
+    The entry is not reloaded and nothing waits for Home Assistant as a
+    whole (async_block_till_done), which on a running system can wait on
+    unrelated tasks for a long time and left the panel busy; only this
+    instance's sync is awaited.
+    """
+    hass.config_entries.async_update_entry(coordinator.config_entry, options=options)
+    await coordinator.async_apply_options()
+
+
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
@@ -316,7 +328,7 @@ def _coordinator(hass: HomeAssistant, connection, msg: dict[str, Any]):
 )
 @websocket_api.async_response
 async def ws_settings_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
-    """Change an instance's settings; it reloads with them."""
+    """Change an instance's settings; it syncs with them at once."""
     coordinator = _coordinator(hass, connection, msg)
     if coordinator is None:
         return
@@ -330,8 +342,7 @@ async def ws_settings_update(hass: HomeAssistant, connection, msg: dict[str, Any
     ):
         if key in msg:
             options[key] = msg[key]
-    hass.config_entries.async_update_entry(entry, options=options)
-    await hass.async_block_till_done()
+    await _async_save_options(hass, coordinator, options)
     connection.send_result(msg["id"], {"instances": _instance_settings(hass)})
 
 
@@ -361,8 +372,7 @@ async def ws_repository_add(hass: HomeAssistant, connection, msg: dict[str, Any]
     options[CONF_REPOSITORIES] = add_manual_repository(
         list(options.get(CONF_REPOSITORIES, [])), msg[CONF_OWNER], msg[CONF_NAME], ref
     )
-    hass.config_entries.async_update_entry(entry, options=options)
-    await hass.async_block_till_done()
+    await _async_save_options(hass, coordinator, options)
     connection.send_result(msg["id"], {"instances": _instance_settings(hass)})
 
 
@@ -389,6 +399,5 @@ async def ws_repository_remove(hass: HomeAssistant, connection, msg: dict[str, A
         for item in options.get(CONF_REPOSITORIES, [])
         if f"{item[CONF_OWNER]}/{item[CONF_NAME]}".lower() != full_name
     ]
-    hass.config_entries.async_update_entry(entry, options=options)
-    await hass.async_block_till_done()
+    await _async_save_options(hass, coordinator, options)
     connection.send_result(msg["id"], {"instances": _instance_settings(hass)})
