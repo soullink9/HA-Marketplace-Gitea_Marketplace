@@ -4,6 +4,8 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
 ### Added
 
 - Updates for blueprints. Every saved blueprint with a `source_url` gets an update entity, `update.blueprint_<file name>`, under **Settings → Updates**. Its source is checked on the update interval and once after Home Assistant starts; a newer version is offered with the source's description as release notes, and Install saves it over the old copy and reloads the automations and scripts using it, like **Re-import blueprint**. The version is read from the end of the blueprint's name (`· v0.15.0`) or the first line of its description (`**Version 0.15.0**`); without one, any change to the content counts. Only newer versions are offered, sources that need a newer Home Assistant or changed domain are not, and the old file is backed up and put back if saving fails.
@@ -55,7 +57,8 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 - Gitea workflow without `uses:` actions that tests every push and pull request and releases new versions with the `gitea_marketplace.zip` attachment; a GitHub workflow runs the same tests through the shared `scripts/`. Releasing is described in `CONTRIBUTING.md`.
 - Documentation of the Marketplace (HACS) repository, metadata, version and installation conventions that Gitea Marketplace follows (`docs/marketplace-conventions.md`).
 
-[Unreleased]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.1.0...v0.2.0
