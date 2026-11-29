@@ -40,7 +40,7 @@ The Gitea API is reached only through `api.py`; discovery, the installer and the
 
 ## Tests
 
-`scripts/install-test-tools.sh` and `scripts/test.sh` do what CI does. By hand, with Python 3.14 (what Home Assistant 2026.10 needs):
+`scripts/install-test-tools.sh` and `scripts/test.sh` do what CI does. By hand, with Python 3.14 (what Home Assistant 2026.11 needs):
 
 ```
 python -m venv .venv
@@ -49,7 +49,7 @@ pip install -r requirements_test.txt
 python -m pytest
 ```
 
-`requirements_test.txt` pins `pytest-homeassistant-custom-component`, which brings the matching Home Assistant release.
+`requirements_test.txt` pins `pytest-homeassistant-custom-component`, which brings the matching Home Assistant release. Gitea Marketplace supports Home Assistant 2026.11 and later (`homeassistant` in `hacs.json`), but the newest release of that test framework is built on Home Assistant 2026.10.4 and doesn't run with 2026.11 yet. Until a release for 2026.11 is out, the tests run on 2026.10.4; move the pin forward as soon as one is.
 
 The panel's views are pure functions from state to HTML, so they are tested without a browser, with Node 20 or newer and no packages:
 

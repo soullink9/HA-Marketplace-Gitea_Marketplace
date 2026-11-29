@@ -38,7 +38,7 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Python 3.14 (what Home Assistant 2026.10 needs) with git, curl and bash.
+    # Python 3.14 (what Home Assistant 2026.11 needs) with git, curl and bash.
     container:
       image: python:3.14-trixie
 

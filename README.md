@@ -14,7 +14,7 @@ Integrations that already work with the Marketplace work here unchanged: the sam
 - Native Home Assistant update entities with release notes.
 - A **Gitea Marketplace** panel in the sidebar to browse, search, install, update and remove integrations, read release notes and change settings.
 - Several Gitea servers side by side.
-- Runs entirely inside Home Assistant: no extra containers or services.
+- Runs entirely inside Home Assistant 2026.11 or later: no extra containers or services.
 - No telemetry of any kind.
 
 ## Documentation

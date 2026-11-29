@@ -1,6 +1,6 @@
 # Marketplace conventions
 
-Gitea Marketplace installs integrations that were written for the public Home Assistant Marketplace (HACS) without any change to them. This page records the conventions that Marketplace uses, as found in its source (`hacs/integration`, November 2026, built for Home Assistant 2026.10 and later) and its publishing documentation, and how Gitea Marketplace follows each one.
+Gitea Marketplace installs integrations that were written for the public Home Assistant Marketplace (HACS) without any change to them. This page records the conventions that Marketplace uses, as found in its source (`hacs/integration`, November 2026, built for Home Assistant 2026.10.2 and later) and its publishing documentation, and how Gitea Marketplace follows each one.
 
 Marketplace is a custom integration of its own. Home Assistant Core has no integration-provider API for it, so Gitea Marketplace does not talk to Marketplace at all: it reads the same files from Gitea and installs the same way, side by side with it.
 

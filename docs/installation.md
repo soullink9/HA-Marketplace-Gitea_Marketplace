@@ -1,6 +1,6 @@
 # Installing Gitea Marketplace
 
-Gitea Marketplace is a custom integration. It runs entirely inside Home Assistant and needs no extra containers or services. It needs Home Assistant 2026.10 or newer.
+Gitea Marketplace is a custom integration. It runs entirely inside Home Assistant and needs no extra containers or services. It needs Home Assistant 2026.11 or newer; older versions are not supported.
 
 ## From a release
 
