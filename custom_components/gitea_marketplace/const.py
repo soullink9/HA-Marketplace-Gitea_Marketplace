@@ -26,6 +26,7 @@ CONF_UPDATE_INTERVAL: Final = "update_interval"
 CONF_DISCOVERY: Final = "discovery"
 CONF_INCLUDE_PRERELEASES: Final = "include_prereleases"
 CONF_INCLUDE_PUBLIC_REPOSITORIES: Final = "include_public_repositories"
+CONF_TRACK_BLUEPRINTS: Final = "track_blueprints"
 CONF_REPOSITORIES: Final = "repositories"
 
 # Keys of one manually added repository in CONF_REPOSITORIES.
@@ -43,6 +44,9 @@ DEFAULT_INCLUDE_PRERELEASES: Final = False
 # unless this is ticked off.
 DEFAULT_INCLUDE_PUBLIC_REPOSITORIES: Final = True
 DEFAULT_VERIFY_SSL: Final = True
+# Saved blueprints with a source_url are checked for updates unless this is
+# ticked off (see blueprints.py).
+DEFAULT_TRACK_BLUEPRINTS: Final = True
 
 # Storage of the install records (see storage.py).
 STORAGE_KEY: Final = f"{DOMAIN}.installed"
@@ -54,6 +58,8 @@ STORAGE_VERSION: Final = 1
 WORK_DIRECTORY: Final = f".{DOMAIN}"
 STAGING_DIRECTORY: Final = "staging"
 BACKUP_DIRECTORY: Final = "backups"
+# Inside BACKUP_DIRECTORY: the copy of a blueprint kept while it is updated.
+BLUEPRINT_BACKUP_DIRECTORY: Final = "blueprints"
 
 CUSTOM_COMPONENTS: Final = "custom_components"
 MANIFEST_JSON: Final = "manifest.json"
@@ -79,6 +85,9 @@ MAX_RETRIES: Final = 3
 MAX_RETRY_WAIT_SECONDS: Final = 60
 REQUEST_TIMEOUT_SECONDS: Final = 30
 DOWNLOAD_TIMEOUT_SECONDS: Final = 300
+# Home Assistant allows 10 seconds for an import from the UI; a scheduled
+# check can wait a little longer.
+BLUEPRINT_FETCH_TIMEOUT_SECONDS: Final = 30
 
 # Kinds of ref an integration can be installed from.
 REF_TYPE_RELEASE: Final = "release"

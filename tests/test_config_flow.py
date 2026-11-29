@@ -20,6 +20,7 @@ from custom_components.gitea_marketplace.const import (
     CONF_REF,
     CONF_REPOSITORIES,
     CONF_TOKEN,
+    CONF_TRACK_BLUEPRINTS,
     CONF_UPDATE_INTERVAL,
     CONF_URL,
     CONF_USERNAME,
@@ -140,6 +141,7 @@ async def test_options_settings(hass: HomeAssistant, gitea: FakeGitea, config_di
             CONF_DISCOVERY: False,
             CONF_INCLUDE_PUBLIC_REPOSITORIES: False,
             CONF_INCLUDE_PRERELEASES: True,
+            CONF_TRACK_BLUEPRINTS: False,
         },
     )
     await hass.async_block_till_done()
@@ -149,6 +151,9 @@ async def test_options_settings(hass: HomeAssistant, gitea: FakeGitea, config_di
     assert entry.options[CONF_DISCOVERY] is False
     assert entry.options[CONF_INCLUDE_PUBLIC_REPOSITORIES] is False
     assert entry.options[CONF_INCLUDE_PRERELEASES] is True
+    assert entry.options[CONF_TRACK_BLUEPRINTS] is False
+    # The flow reloads the entry, which now doesn't follow blueprints.
+    assert hass.data[DOMAIN].blueprints is None
 
 
 async def test_add_repository_checks_access(hass: HomeAssistant, gitea: FakeGitea, config_dir: str) -> None:

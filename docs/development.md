@@ -16,7 +16,8 @@ custom_components/gitea_marketplace/
   manager.py         shared state across instances: records, installer, lookups
   storage.py         install records in Home Assistant storage
   installer.py       install, update, removal, backup and rollback
-  update.py          update entities
+  blueprints.py      blueprint updates: versions, fetching sources, re-saving
+  update.py          update entities (integrations and blueprints)
   sensor.py          status sensors
   diagnostics.py     diagnostics without credentials
   websocket.py       WebSocket commands for the panel (administrators only)
@@ -36,7 +37,7 @@ scripts/             shared CI steps (shell, and Python with the standard librar
 docs/                documentation; docs/assets/icon.svg is the icon's source
 ```
 
-The Gitea API is reached only through `api.py`; discovery, the installer and the entities never make HTTP requests themselves. Tests replace the client with an in-memory Gitea (`tests/fake_gitea.py`); `tests/test_api.py` tests the client itself against mocked HTTP responses.
+The Gitea API is reached only through `api.py`; discovery, the installer and the entities never make HTTP requests themselves. The one other outside request is a blueprint's `source_url` that isn't on a configured Gitea server, which `blueprints.py` fetches with Home Assistant's own blueprint importer; tests mock those responses with `aioclient_mock`. Tests replace the client with an in-memory Gitea (`tests/fake_gitea.py`); `tests/test_api.py` tests the client itself against mocked HTTP responses.
 
 ## Tests
 

@@ -4,6 +4,10 @@ Each config entry is one Gitea server and account. They share one
 GiteaMarketplace object (see manager.py) with the install records and the
 installer, because custom_components is shared too, and one panel that
 shows the integrations of every server together.
+
+The first entry set up with "Follow blueprint updates" on also runs the
+blueprint coordinator (see blueprints.py), which checks the saved blueprints
+for updates.
 """
 
 from __future__ import annotations
@@ -12,10 +16,21 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from .api import GiteaClient, instance_id
-from .const import CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL, DOMAIN, PLATFORMS
+from .blueprints import BlueprintCoordinator
+from .const import (
+    CONF_TOKEN,
+    CONF_TRACK_BLUEPRINTS,
+    CONF_URL,
+    CONF_VERIFY_SSL,
+    DEFAULT_TRACK_BLUEPRINTS,
+    DEFAULT_VERIFY_SSL,
+    DOMAIN,
+    PLATFORMS,
+)
 from .coordinator import GiteaMarketplaceCoordinator
 from .manager import GiteaMarketplace
 from .panel import async_register_panel
@@ -63,6 +78,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigEn
     entry.runtime_data = coordinator
     marketplace.coordinators[entry.entry_id] = coordinator
 
+    if marketplace.blueprints is None and entry.options.get(
+        CONF_TRACK_BLUEPRINTS, DEFAULT_TRACK_BLUEPRINTS
+    ):
+        blueprints = BlueprintCoordinator(hass, entry, marketplace)
+        marketplace.blueprints = blueprints
+
+        async def check_blueprints(_hass: HomeAssistant) -> None:
+            await blueprints.async_refresh()
+
+        # The first check waits until Home Assistant has started, so
+        # fetching the sources never slows down the start, and every
+        # blueprint domain (automation, script, ...) is loaded by then.
+        entry.async_on_unload(async_at_started(hass, check_blueprints))
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Changed options take effect without an update listener: the options
     # flow reloads the entry when it ends (OptionsFlowWithReload), and the
@@ -76,4 +105,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigE
     if unloaded:
         marketplace: GiteaMarketplace = hass.data[DOMAIN]
         marketplace.coordinators.pop(entry.entry_id, None)
+        if marketplace.blueprints is not None and marketplace.blueprints.config_entry is entry:
+            await marketplace.blueprints.async_shutdown()
+            marketplace.blueprints = None
     return unloaded

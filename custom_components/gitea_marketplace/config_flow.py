@@ -46,6 +46,7 @@ from .const import (
     CONF_REF,
     CONF_REPOSITORIES,
     CONF_TOKEN,
+    CONF_TRACK_BLUEPRINTS,
     CONF_UPDATE_INTERVAL,
     CONF_URL,
     CONF_USERNAME,
@@ -53,6 +54,7 @@ from .const import (
     DEFAULT_DISCOVERY,
     DEFAULT_INCLUDE_PRERELEASES,
     DEFAULT_INCLUDE_PUBLIC_REPOSITORIES,
+    DEFAULT_TRACK_BLUEPRINTS,
     DEFAULT_UPDATE_INTERVAL_HOURS,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
@@ -271,6 +273,7 @@ class GiteaMarketplaceOptionsFlow(OptionsFlowWithReload):
         options.setdefault(CONF_DISCOVERY, DEFAULT_DISCOVERY)
         options.setdefault(CONF_INCLUDE_PUBLIC_REPOSITORIES, DEFAULT_INCLUDE_PUBLIC_REPOSITORIES)
         options.setdefault(CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES)
+        options.setdefault(CONF_TRACK_BLUEPRINTS, DEFAULT_TRACK_BLUEPRINTS)
         options.setdefault(CONF_REPOSITORIES, [])
         return options
 
@@ -283,6 +286,7 @@ class GiteaMarketplaceOptionsFlow(OptionsFlowWithReload):
             options[CONF_DISCOVERY] = user_input[CONF_DISCOVERY]
             options[CONF_INCLUDE_PUBLIC_REPOSITORIES] = user_input[CONF_INCLUDE_PUBLIC_REPOSITORIES]
             options[CONF_INCLUDE_PRERELEASES] = user_input[CONF_INCLUDE_PRERELEASES]
+            options[CONF_TRACK_BLUEPRINTS] = user_input[CONF_TRACK_BLUEPRINTS]
             return self.async_create_entry(data=options)
 
         return self.async_show_form(
@@ -299,6 +303,9 @@ class GiteaMarketplaceOptionsFlow(OptionsFlowWithReload):
                     ): bool,
                     vol.Required(
                         CONF_INCLUDE_PRERELEASES, default=options[CONF_INCLUDE_PRERELEASES]
+                    ): bool,
+                    vol.Required(
+                        CONF_TRACK_BLUEPRINTS, default=options[CONF_TRACK_BLUEPRINTS]
                     ): bool,
                 }
             ),

@@ -4,6 +4,8 @@
 
 Gitea Marketplace sends no usage data, analytics, crash reports or anything else anywhere. It only talks to the Gitea servers you configure, and only to read repositories, releases, tags, files and archives. It never writes to Gitea.
 
+The one exception is **Follow blueprint updates** (on by default): it reads the `source_url` of each saved blueprint, the link you imported it from, once per update interval. For a blueprint from GitHub, a gist or the community forum, that is a plain download from that site, the same request **Re-import blueprint** makes, with no token and nothing about your installation. Turn the option off to stop it.
+
 The same holds for the repository's CI: the workflows set `DO_NOT_TRACK=1` and `PIP_DISABLE_PIP_VERSION_CHECK=1`, so pip doesn't check PyPI for a newer version of itself, and use no tools that report usage.
 
 ### Related settings outside Gitea Marketplace
@@ -21,7 +23,7 @@ These are not part of Gitea Marketplace, but they are in the picture and have au
 ## Credentials
 
 - The access token is stored in the config entry, Home Assistant's storage for credentials (`.storage/core.config_entries`).
-- It only travels in the `Authorization` header to the configured Gitea server, also for release downloads, which always go to the configured address.
+- It only travels in the `Authorization` header to the configured Gitea server, also for release downloads, which always go to the configured address. A blueprint's source is read with a token only when its link is on that same server; any other link is fetched without one.
 - It is never written to logs, sensor attributes, diagnostics (where it is redacted) or responses to the panel.
 - Use a token with only `read:repository` and `read:user`, best of a dedicated Gitea account that can only read the repositories you want to offer.
 
@@ -38,3 +40,5 @@ An integration runs inside Home Assistant with full access to it. Gitea Marketpl
 - Updates keep a backup and roll back when they fail.
 - Downloaded code is never imported or run, and no shell commands are used. Home Assistant loads the code only after you restart it.
 - Install records track which repository each integration came from.
+
+Blueprints are YAML, not code, but an automation made from one can do anything an automation can. A blueprint update is never installed by itself: it is only offered, it must be valid and for the same domain (automation, script) as the saved one, and the old file is kept as a backup.

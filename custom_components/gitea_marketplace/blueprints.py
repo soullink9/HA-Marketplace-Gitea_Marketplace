@@ -1,0 +1,425 @@
+"""Updates for the blueprints Home Assistant has imported.
+
+Every blueprint imported from a link keeps that link as its source_url.
+BlueprintCoordinator reads the blueprints under <config>/blueprints, fetches
+each source_url on the update interval and compares the two copies:
+
+  - When both carry a version (see blueprint_version), a newer version on
+    the source is an update. A lower one never is, so nothing is downgraded.
+  - When either has no version, any change to the content is an update,
+    shown with a short content fingerprint instead of a version.
+
+Installing an update does what Home Assistant's own "Re-import blueprint"
+does: it saves the new copy over the old one, keeps the source_url and
+reloads the automations and scripts that use it. Gitea Marketplace keeps a
+copy of the old file first and puts it back if saving fails.
+
+A source_url on a Gitea server set up in Gitea Marketplace is read through
+that server's API with its token, so blueprints in private repositories work
+too. Any other link is fetched the way Home Assistant fetches it on a
+re-import (GitHub, gists, the community forum or a plain .yaml link).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import re
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import aiohttp
+from homeassistant.components.blueprint import BLUEPRINT_SCHEMA, Blueprint, DomainBlueprints
+from homeassistant.components.blueprint import DOMAIN as BLUEPRINT_DOMAIN
+from homeassistant.components.blueprint.importer import fetch_blueprint_from_url
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import yaml as yaml_util
+from yarl import URL
+
+from .api import GiteaClient, GiteaError
+from .const import (
+    BACKUP_DIRECTORY,
+    BLUEPRINT_BACKUP_DIRECTORY,
+    BLUEPRINT_FETCH_TIMEOUT_SECONDS,
+    CONF_UPDATE_INTERVAL,
+    DEFAULT_UPDATE_INTERVAL_HOURS,
+    DOMAIN,
+    WORK_DIRECTORY,
+    update_interval,
+)
+from .version import is_newer
+
+if TYPE_CHECKING:
+    from .manager import GiteaMarketplace
+
+_LOGGER = logging.getLogger(__name__)
+
+# How many sources are fetched at the same time.
+PARALLEL_FETCHES = 4
+
+# A version at the end of the name, as in "Adaptive Lights · v0.15.0" or
+# "Motion Light 1.2". It needs at least one dot, so "Motion Light 2" has none.
+NAME_VERSION = re.compile(r"(?:^|[\s(\[])v?(\d+(?:\.\d+)+)[)\]]?\s*$", re.IGNORECASE)
+# A version on the first line of the description, as in "**Version 0.15.0**"
+# or "Version: 1.2".
+DESCRIPTION_VERSION = re.compile(r"^\W*version\W+v?(\d+(?:\.\d+)+)\b", re.IGNORECASE)
+# What separates the version from the rest of the name.
+NAME_SEPARATORS = " \t·•|-–—:,(["
+
+# The parts of a Gitea file link: /<owner>/<repo>/(src|raw)/(branch|tag|commit)/<ref>/<path>.
+GITEA_FILE_KINDS = ("src", "raw")
+GITEA_REF_KINDS = ("branch", "tag", "commit")
+
+
+class BlueprintUpdateError(HomeAssistantError):
+    """A blueprint update could not be checked or installed."""
+
+
+# ----------------------------------------------------------------------
+# Reading a blueprint
+# ----------------------------------------------------------------------
+
+
+def blueprint_version(metadata: dict[str, Any]) -> str | None:
+    """Return the version a blueprint declares, or None.
+
+    Home Assistant has no version field for blueprints, so authors put it
+    in the name or at the top of the description. Both are read, the name
+    first.
+    """
+    name = metadata.get("name")
+    if isinstance(name, str) and (match := NAME_VERSION.search(name)):
+        return match.group(1)
+    description = metadata.get("description")
+    if isinstance(description, str):
+        first_line = description.strip().split("\n", 1)[0]
+        if match := DESCRIPTION_VERSION.search(first_line):
+            return match.group(1)
+    return None
+
+
+def display_name(metadata: dict[str, Any]) -> str:
+    """Return the blueprint's name without the version at its end."""
+    name = str(metadata.get("name") or "")
+    match = NAME_VERSION.search(name)
+    if match is None:
+        return name
+    return name[: match.start()].rstrip(NAME_SEPARATORS) or name
+
+
+def _plain(value: Any) -> Any:
+    """Turn YAML objects (such as !input) into JSON values for fingerprinting."""
+    if isinstance(value, dict):
+        return {str(key): _plain(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_plain(item) for item in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    if isinstance(value, yaml_util.Input):
+        return {"!input": value.name}
+    return {f"!{type(value).__name__}": str(value)}
+
+
+def fingerprint(data: dict[str, Any]) -> str:
+    """Return a short fingerprint of a blueprint's content.
+
+    It ignores formatting and comments (Home Assistant rewrites the file
+    when it saves a blueprint) and the source_url (Home Assistant adds it on
+    import), so the saved copy and its source match when nothing changed.
+    """
+    content = _plain(data)
+    content.get("blueprint", {}).pop("source_url", None)
+    encoded = json.dumps(content, sort_keys=True, ensure_ascii=False).encode()
+    return hashlib.sha256(encoded).hexdigest()[:7]
+
+
+@dataclass(slots=True, frozen=True)
+class BlueprintCopy:
+    """One copy of a blueprint, saved or at its source."""
+
+    data: dict[str, Any]
+
+    @property
+    def metadata(self) -> dict[str, Any]:
+        return self.data["blueprint"]
+
+    @property
+    def name(self) -> str:
+        return display_name(self.metadata)
+
+    @property
+    def domain(self) -> str:
+        return self.metadata["domain"]
+
+    @property
+    def declared_version(self) -> str | None:
+        return blueprint_version(self.metadata)
+
+    @property
+    def fingerprint(self) -> str:
+        return fingerprint(self.data)
+
+    @property
+    def version(self) -> str:
+        """The declared version, or the content fingerprint when there is none."""
+        return self.declared_version or self.fingerprint
+
+    @property
+    def min_version(self) -> str | None:
+        return (self.metadata.get("homeassistant") or {}).get("min_version")
+
+
+def update_available(saved: BlueprintCopy, source: BlueprintCopy) -> bool:
+    """Return True if the source copy is an update of the saved one."""
+    if saved.declared_version and source.declared_version:
+        return is_newer(source.declared_version, saved.declared_version)
+    return saved.fingerprint != source.fingerprint
+
+
+@dataclass(slots=True)
+class TrackedBlueprint:
+    """A saved blueprint with a source_url, and what its source has now."""
+
+    domain: str
+    # Path inside <config>/blueprints/<domain>, as in "soullink9/lights.yaml".
+    path: str
+    source_url: str
+    saved: BlueprintCopy
+    source: BlueprintCopy | None = None
+    # Why the source could not be checked or can't be installed, if so.
+    problem: str | None = None
+
+    @property
+    def key(self) -> str:
+        return blueprint_key(self.domain, self.path)
+
+    @property
+    def has_update(self) -> bool:
+        return (
+            self.source is not None
+            and self.problem is None
+            and update_available(self.saved, self.source)
+        )
+
+
+def blueprint_key(domain: str, path: str) -> str:
+    """Return the id of a saved blueprint: "<domain>/<path>"."""
+    return f"{domain}/{path}"
+
+
+def gitea_file(base_url: str, url: str) -> tuple[str, str, str, str] | None:
+    """Split a Gitea file link into (owner, repository, ref, path).
+
+    Returns None when the link isn't a file on the Gitea server at base_url.
+    """
+    base = URL(base_url)
+    link = URL(url)
+    if (link.scheme, link.host, link.port) != (base.scheme, base.host, base.port):
+        return None
+    base_parts = [part for part in base.path.split("/") if part]
+    parts = [part for part in link.path.split("/") if part]
+    if parts[: len(base_parts)] != base_parts:
+        return None
+    parts = parts[len(base_parts) :]
+    # owner, repo, src|raw, branch|tag|commit, ref, path...
+    if len(parts) < 6 or parts[2] not in GITEA_FILE_KINDS or parts[3] not in GITEA_REF_KINDS:
+        return None
+    return parts[0], parts[1], parts[4], "/".join(parts[5:])
+
+
+# ----------------------------------------------------------------------
+# The coordinator
+# ----------------------------------------------------------------------
+
+
+class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
+    """Follows the source of every saved blueprint that has a source_url.
+
+    There is one, shared by every Gitea server, because the blueprints
+    folder is shared. It belongs to the first config entry set up with
+    "Follow blueprint updates" on, and uses that entry's update interval.
+    """
+
+    config_entry: ConfigEntry
+
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, marketplace: GiteaMarketplace
+    ) -> None:
+        hours = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS)
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN} blueprints",
+            update_interval=update_interval(hours),
+        )
+        self._marketplace = marketplace
+        self._lock = asyncio.Lock()
+
+    # ------------------------------------------------------------------
+    # Sync
+    # ------------------------------------------------------------------
+
+    def _domain_blueprints(self) -> dict[str, DomainBlueprints]:
+        """The blueprint domains Home Assistant has loaded (automation, script, ...)."""
+        return dict(self.hass.data.get(BLUEPRINT_DOMAIN, {}))
+
+    async def _async_update_data(self) -> dict[str, TrackedBlueprint]:
+        domains = self._domain_blueprints()
+        if not domains:
+            # Automations and scripts are not set up yet; keep what is known.
+            return self.data or {}
+
+        saved: dict[str, TrackedBlueprint] = {}
+        for domain, domain_blueprints in domains.items():
+            found = await domain_blueprints.async_get_blueprints()
+            for path, blueprint in found.items():
+                if not isinstance(blueprint, Blueprint):
+                    continue  # failed to load; Home Assistant reports it
+                source_url = blueprint.metadata.get("source_url")
+                if not source_url:
+                    continue  # made by hand: nothing to follow
+                tracked = TrackedBlueprint(domain, path, source_url, BlueprintCopy(blueprint.data))
+                saved[tracked.key] = tracked
+
+        # Several blueprints can share one source; fetch each source once.
+        semaphore = asyncio.Semaphore(PARALLEL_FETCHES)
+        urls = sorted({tracked.source_url for tracked in saved.values()})
+
+        async def fetch(url: str) -> BlueprintCopy | str:
+            async with semaphore:
+                try:
+                    return await self.async_fetch(url)
+                except BlueprintUpdateError as err:
+                    return str(err)
+
+        results = dict(zip(urls, await asyncio.gather(*(fetch(url) for url in urls)), strict=True))
+
+        previous = self.data or {}
+        for key, tracked in saved.items():
+            result = results[tracked.source_url]
+            if isinstance(result, str):
+                _LOGGER.warning("Could not check blueprint %s for updates: %s", key, result)
+                # Keep the last known source, so a short outage doesn't hide an update.
+                if (known := previous.get(key)) is not None:
+                    tracked.source = known.source
+                tracked.problem = result
+                continue
+            tracked.source = result
+            tracked.problem = self._install_problem(tracked)
+        return saved
+
+    def _install_problem(self, tracked: TrackedBlueprint) -> str | None:
+        """Return why the source copy can't replace the saved one, if so."""
+        source = tracked.source
+        if source is None:
+            return None
+        if source.domain != tracked.domain:
+            return f"The source is now a {source.domain} blueprint, not a {tracked.domain} blueprint"
+        errors = Blueprint(source.data, schema=BLUEPRINT_SCHEMA).validate()
+        if errors:
+            return "; ".join(errors)
+        return None
+
+    async def async_fetch(self, url: str) -> BlueprintCopy:
+        """Fetch the blueprint at a source_url. Raises BlueprintUpdateError."""
+        try:
+            async with asyncio.timeout(BLUEPRINT_FETCH_TIMEOUT_SECONDS):
+                if (found := self._gitea_source(url)) is not None:
+                    client, owner, name, ref, path = found
+                    content = await client.get_file(owner, name, path, ref)
+                    if content is None:
+                        raise BlueprintUpdateError(f"{path} is not in {owner}/{name} at {ref}")
+                    data = yaml_util.parse_yaml(content.decode("utf-8"))
+                    if not isinstance(data, dict):
+                        raise BlueprintUpdateError("The source is not a blueprint")
+                    blueprint = Blueprint(data, schema=BLUEPRINT_SCHEMA)
+                else:
+                    blueprint = (await fetch_blueprint_from_url(self.hass, url)).blueprint
+        except BlueprintUpdateError:
+            raise
+        except TimeoutError as err:
+            raise BlueprintUpdateError("The source did not answer in time") from err
+        except aiohttp.ClientResponseError as err:
+            raise BlueprintUpdateError(f"The source answered HTTP {err.status}") from err
+        except aiohttp.ClientError as err:
+            raise BlueprintUpdateError(f"Could not reach the source: {type(err).__name__}") from err
+        except (GiteaError, HomeAssistantError, UnicodeDecodeError) as err:
+            raise BlueprintUpdateError(str(err)) from err
+        except (AssertionError, KeyError, TypeError, ValueError) as err:
+            # Home Assistant's importer asserts the page is a YAML mapping;
+            # a web page or a list instead of a blueprint ends up here.
+            raise BlueprintUpdateError("The source is not a blueprint") from err
+        # Home Assistant keeps the link in the saved copy; keep it in this
+        # one too, so a source without it still compares as unchanged.
+        blueprint.update_metadata(source_url=url)
+        return BlueprintCopy(blueprint.data)
+
+    def _gitea_source(self, url: str) -> tuple[GiteaClient, str, str, str, str] | None:
+        """The Gitea server and file a source_url points at, if it is one set up here."""
+        for coordinator in self._marketplace.coordinators.values():
+            client = coordinator.client
+            if (found := gitea_file(client.base_url, url)) is not None:
+                return (client, *found)
+        return None
+
+    # ------------------------------------------------------------------
+    # Install
+    # ------------------------------------------------------------------
+
+    async def async_install(self, key: str) -> TrackedBlueprint:
+        """Save the source copy of a blueprint over the saved one.
+
+        Fetches the source again, so what is installed is what the source
+        has now. Raises BlueprintUpdateError.
+        """
+        async with self._lock:
+            tracked = (self.data or {}).get(key)
+            if tracked is None:
+                raise BlueprintUpdateError(f"Unknown blueprint: {key}")
+            domain_blueprints = self._domain_blueprints().get(tracked.domain)
+            if domain_blueprints is None:
+                raise BlueprintUpdateError(f"{tracked.domain} blueprints are not loaded")
+
+            tracked.source = await self.async_fetch(tracked.source_url)
+            if problem := self._install_problem(tracked):
+                raise BlueprintUpdateError(problem)
+            blueprint = Blueprint(
+                tracked.source.data,
+                expected_domain=tracked.domain,
+                path=tracked.path,
+                schema=BLUEPRINT_SCHEMA,
+            )
+
+            target = domain_blueprints.blueprint_folder / tracked.path
+            backup = Path(
+                self.hass.config.path(
+                    WORK_DIRECTORY, BACKUP_DIRECTORY, BLUEPRINT_BACKUP_DIRECTORY, tracked.domain, tracked.path
+                )
+            )
+            await self.hass.async_add_executor_job(_copy_file, target, backup)
+            try:
+                # Writes the file and reloads the automations or scripts using it.
+                await domain_blueprints.async_add_blueprint(blueprint, tracked.path, allow_override=True)
+            except Exception as err:
+                await self.hass.async_add_executor_job(_copy_file, backup, target)
+                await domain_blueprints.async_reset_cache()
+                raise BlueprintUpdateError(f"Saving {tracked.path} failed: {err}") from err
+
+            tracked.saved = BlueprintCopy(blueprint.data)
+            tracked.problem = None
+            self.async_set_updated_data({**(self.data or {}), key: tracked})
+            _LOGGER.info("Updated blueprint %s to %s", key, tracked.saved.version)
+            return tracked
+
+
+def _copy_file(source: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)

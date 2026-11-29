@@ -2,8 +2,11 @@
   "domain": "gitea_marketplace",
   "name": "Gitea Marketplace",
   "after_dependencies": [
+    "automation",
+    "blueprint",
     "frontend",
-    "panel_custom"
+    "panel_custom",
+    "script"
   ],
   "codeowners": [
     "@soullink9"

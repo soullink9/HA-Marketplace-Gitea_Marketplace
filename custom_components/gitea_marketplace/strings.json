@@ -53,13 +53,15 @@
           "update_interval": "Update interval",
           "discovery": "Discover repositories",
           "include_public_repositories": "Include public repositories",
-          "include_prereleases": "Include pre-releases"
+          "include_prereleases": "Include pre-releases",
+          "track_blueprints": "Follow blueprint updates"
         },
         "data_description": {
           "update_interval": "How often repositories and releases are checked, in hours.",
           "discovery": "List every repository the account can read that contains an integration. Off: only repositories added by hand and installed ones.",
           "include_public_repositories": "With discovery on, also list the public repositories of every account on this Gitea server that contain an integration.",
-          "include_prereleases": "Offer pre-releases when they are newer than the latest stable release."
+          "include_prereleases": "Offer pre-releases when they are newer than the latest stable release.",
+          "track_blueprints": "Check the saved blueprints that have a source link for a newer version, and offer it as an update. With several Gitea servers, the first one set up with this on does it for all of them."
         }
       },
       "add_repository": {

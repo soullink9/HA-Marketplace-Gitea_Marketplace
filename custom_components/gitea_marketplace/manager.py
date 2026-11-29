@@ -2,8 +2,9 @@
 
 There is one GiteaMarketplace object in hass.data[DOMAIN]. It holds the
 install records and the installer (shared, because custom_components is
-shared) and one coordinator per config entry (one per Gitea server). The
-update entities, the sensors and the panel all go through it.
+shared), one coordinator per config entry (one per Gitea server) and the
+blueprint coordinator (shared, because the blueprints folder is shared).
+The update entities, the sensors and the panel all go through it.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -22,6 +24,9 @@ from .models import AvailableRef, InstallRecord, Integration, Repository
 from .repository import development_version, pending_update
 from .storage import InstalledStore
 from .version import version_from_tag
+
+if TYPE_CHECKING:
+    from .blueprints import BlueprintCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,6 +48,9 @@ class GiteaMarketplace:
         self.store = store
         self.installer = Installer(hass, store)
         self.coordinators: dict[str, GiteaMarketplaceCoordinator] = {}
+        # Follows the saved blueprints; None while "Follow blueprint
+        # updates" is off on every entry (see blueprints.py).
+        self.blueprints: BlueprintCoordinator | None = None
         # One installation at a time: two installs of the same domain must
         # never race on the same directory.
         self._lock = asyncio.Lock()

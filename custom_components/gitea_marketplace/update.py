@@ -1,9 +1,13 @@
-"""Update entities: one per integration installed by Gitea Marketplace.
+"""Update entities for installed integrations and saved blueprints.
 
-update.<domain> shows the installed and the latest version, the release
-notes and a link to the Gitea release, and installs the update. After an
-update Home Assistant must be restarted; the integration is never reloaded
-in place.
+update.<domain>, one per integration installed by Gitea Marketplace, shows
+the installed and the latest version, the release notes and a link to the
+Gitea release, and installs the update. After an update Home Assistant must
+be restarted; the integration is never reloaded in place.
+
+update.blueprint_<name>, one per saved blueprint with a source_url, shows
+the saved and the source version and saves the source copy, as "Re-import
+blueprint" does. No restart is needed (see blueprints.py).
 """
 
 from __future__ import annotations
@@ -15,10 +19,13 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity import async_generate_entity_id
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
 
 from . import GiteaMarketplaceConfigEntry
+from .blueprints import BlueprintCoordinator, BlueprintUpdateError, TrackedBlueprint
 from .const import DOMAIN, SIGNAL_INSTALLED_CHANGED
 from .coordinator import GiteaMarketplaceCoordinator
 from .installer import InstallError
@@ -34,6 +41,10 @@ SUMMARY_LENGTH = 255
 
 def update_unique_id(domain: str) -> str:
     return f"{DOMAIN}_{domain}"
+
+
+def blueprint_unique_id(key: str) -> str:
+    return f"{DOMAIN}_blueprint_{key}"
 
 
 async def async_setup_entry(
@@ -73,6 +84,37 @@ async def async_setup_entry(
     entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_INSTALLED_CHANGED, forget_removed)
     )
+
+    blueprints = marketplace.blueprints
+    if blueprints is not None and blueprints.config_entry is entry:
+        _setup_blueprint_entities(hass, entry, blueprints, async_add_entities)
+
+
+def _setup_blueprint_entities(
+    hass: HomeAssistant,
+    entry: GiteaMarketplaceConfigEntry,
+    blueprints: BlueprintCoordinator,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Create an update entity for every followed blueprint, now and later."""
+    known: set[str] = set()
+
+    @callback
+    def add_new() -> None:
+        current = blueprints.data or {}
+        # A blueprint deleted and imported again gets its entity back.
+        known.intersection_update(current)
+        new = [
+            BlueprintUpdate(hass, blueprints, tracked)
+            for key, tracked in current.items()
+            if key not in known
+        ]
+        known.update(current)
+        if new:
+            async_add_entities(new)
+
+    add_new()
+    entry.async_on_unload(blueprints.async_add_listener(add_new))
 
 
 class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], UpdateEntity):
@@ -238,3 +280,113 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
                 self.hass.async_create_task(self.async_remove())
             return
         self.async_write_ha_state()
+
+
+class BlueprintUpdate(CoordinatorEntity[BlueprintCoordinator], UpdateEntity):
+    """The update entity of one saved blueprint that has a source_url."""
+
+    _attr_has_entity_name = False
+    _attr_supported_features = UpdateEntityFeature.INSTALL | UpdateEntityFeature.RELEASE_NOTES
+
+    def __init__(
+        self, hass: HomeAssistant, coordinator: BlueprintCoordinator, tracked: TrackedBlueprint
+    ) -> None:
+        super().__init__(coordinator)
+        self._key = tracked.key
+        self._attr_unique_id = blueprint_unique_id(tracked.key)
+        # update.blueprint_<file name>, as in update.blueprint_adaptive_light_controller;
+        # a second blueprint with the same file name gets _2.
+        stem = tracked.path.rsplit("/", 1)[-1].removesuffix(".yaml")
+        self.entity_id = async_generate_entity_id(
+            "update.{}", f"blueprint_{slugify(stem)}", hass=hass
+        )
+        self._last_name = tracked.saved.name
+
+    @property
+    def _tracked(self) -> TrackedBlueprint | None:
+        return (self.coordinator.data or {}).get(self._key)
+
+    @property
+    def available(self) -> bool:
+        return self._tracked is not None and super().available
+
+    @property
+    def name(self) -> str:
+        tracked = self._tracked
+        if tracked is not None:
+            self._last_name = tracked.saved.name
+        return f"{self._last_name} blueprint"
+
+    @property
+    def title(self) -> str | None:
+        tracked = self._tracked
+        return tracked.saved.name if tracked else None
+
+    @property
+    def installed_version(self) -> str | None:
+        tracked = self._tracked
+        return tracked.saved.version if tracked else None
+
+    @property
+    def latest_version(self) -> str | None:
+        """The source version when it is an update, else the saved one (no downgrades)."""
+        tracked = self._tracked
+        if tracked is None:
+            return None
+        if tracked.has_update:
+            assert tracked.source is not None
+            return tracked.source.version
+        return tracked.saved.version
+
+    @property
+    def release_url(self) -> str | None:
+        tracked = self._tracked
+        return tracked.source_url if tracked else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        tracked = self._tracked
+        if tracked is None:
+            return None
+        attributes: dict[str, Any] = {
+            "blueprint_path": tracked.key,
+            "source_url": tracked.source_url,
+        }
+        if tracked.problem:
+            attributes["problem"] = tracked.problem
+        return attributes
+
+    async def async_release_notes(self) -> str | None:
+        """The source copy's description, which is where authors note what changed."""
+        tracked = self._tracked
+        if tracked is None or not tracked.has_update or tracked.source is None:
+            return None
+        return tracked.source.metadata.get("description") or None
+
+    async def async_install(self, version: str | None, backup: bool, **kwargs: Any) -> None:
+        """Save the source copy over the saved blueprint.
+
+        A copy of the saved file is always kept while saving, so the backup
+        flag needs no extra work.
+        """
+        self._attr_in_progress = True
+        self.async_write_ha_state()
+        try:
+            await self.coordinator.async_install(self._key)
+        except BlueprintUpdateError as err:
+            raise HomeAssistantError(f"Updating the blueprint {self._key} failed: {err}") from err
+        finally:
+            self._attr_in_progress = False
+            self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if self._tracked is None:
+            # The blueprint was deleted: the entity goes away with it.
+            registry = er.async_get(self.hass)
+            if self.registry_entry is not None:
+                registry.async_remove(self.entity_id)
+            else:
+                self.hass.async_create_task(self.async_remove())
+            return
+        super()._handle_coordinator_update()

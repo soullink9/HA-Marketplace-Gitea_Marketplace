@@ -52,9 +52,39 @@ After an update, restart Home Assistant to load the new code. The integration is
 
 To check for updates now, use the update entity's **Check for updates** (the `homeassistant.update_entity` action).
 
+## Blueprint updates
+
+Every blueprint Home Assistant imported from a link keeps that link as its `source_url`. Gitea Marketplace checks the source of each of them on the update interval (and once after Home Assistant starts), and gives each an update entity, `update.blueprint_<file name>`, under **Settings → Updates**:
+
+- the saved and the source version,
+- the source's description as release notes (where authors usually say what changed), and the source link,
+- an Install button, which saves the new copy over the old one, keeps the `source_url` and reloads the automations and scripts that use it, exactly like **Re-import blueprint**. No restart is needed.
+
+Blueprints made by hand, without a `source_url`, are left alone. **Follow blueprint updates** in the settings turns all of this off.
+
+**Versions.** Home Assistant has no version field for blueprints, so Gitea Marketplace reads the one authors put in the name or at the top of the description:
+
+- at the end of the name: `Adaptive Lights · v0.15.0`, `Motion Light 1.2`, `Motion Light (v2.0.1)`,
+- or on the first line of the description: `**Version 0.15.0**`, `Version: 1.2`.
+
+A version needs at least one dot. When both copies have a version, only a newer one is offered, so nothing is downgraded. When either has none, any change to the source's content is offered, with a short content fingerprint (such as `3f9a1c2`) in place of the version. Formatting, comments and the `source_url` don't count as changes, because Home Assistant rewrites the file when it saves a blueprint.
+
+**Where the source comes from.**
+
+- A link to a file on a Gitea server set up in Gitea Marketplace (`https://gitea.example.com/owner/repository/src/branch/main/blueprint.yaml`, or `/raw/`, with `branch`, `tag` or `commit`) is read through that server's API with its token, so blueprints in private repositories can be followed too, which **Re-import blueprint** can't do.
+- Any other link is fetched the way **Re-import blueprint** fetches it: GitHub files, gists, the Home Assistant community forum, or any link to a `.yaml` file. These need Home Assistant to reach that site.
+
+A link to a branch (`/blob/main/…`) follows that branch. A link to a tag (`/blob/v2026.11.29/…`) stays on that tag; to move to a newer tag, import from the new link.
+
+**When an update is not offered.** The update entity's `problem` attribute says why the source can't be used right now, for example when the source can't be reached (the last known source version is kept), isn't a blueprint, is now for another domain, or needs a newer Home Assistant than the one running.
+
+**Before installing.** A new version can add settings or change how existing ones work. Read what changed first: automations that use the blueprint are reloaded with their current settings, and one that lacks a newly required setting stops loading until you fill it in, as after a re-import.
+
 ## Backups and rollback
 
 Each update goes through a staging directory in `<config>/.gitea_marketplace/`. The old version is moved to `<config>/.gitea_marketplace/backups/` and the new one moved into place. If that fails, the old version is put back. The newest backup of each integration is kept; removing an integration also moves it there.
+
+Before a blueprint update, the saved file is copied to `<config>/.gitea_marketplace/backups/blueprints/<domain>/<path>`; if saving the new copy fails, it is put back. The copy from the last update of each blueprint is kept.
 
 ## Removing
 
