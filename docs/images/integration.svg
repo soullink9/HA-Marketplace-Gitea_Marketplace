@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Integration picture: a plain puzzle piece. Shown in Settings > Updates
+       by the update entity of an installed integration that has no
+       brand/icon.png of its own. Source of
+       custom_components/gitea_marketplace/images/integration.png (256 px);
+       see docs/Development.md. -->
+  <mask id="sockets">
+    <rect width="256" height="256" fill="#ffffff"/>
+    <circle cx="114" cy="212" r="24" fill="#000000"/>
+    <circle cx="44" cy="142" r="24" fill="#000000"/>
+  </mask>
+  <g fill="#6b7f8e" mask="url(#sockets)" transform="translate(4 -4)">
+    <rect x="40" y="76" width="140" height="140" rx="14"/>
+    <circle cx="110" cy="76" r="28"/>
+    <circle cx="180" cy="146" r="28"/>
+  </g>
+</svg>

@@ -1,9 +1,10 @@
 """Update entities, synchronisation and the restart notice."""
 
 from datetime import timedelta
+from http import HTTPStatus
 
 from homeassistant.components.update import ATTR_LATEST_VERSION, ATTR_RELEASE_SUMMARY, ATTR_RELEASE_URL
-from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON
+from homeassistant.const import ATTR_ENTITY_ID, ATTR_ENTITY_PICTURE, STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
@@ -12,7 +13,13 @@ import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.gitea_marketplace.api import GiteaConnectionError
-from custom_components.gitea_marketplace.const import CONF_DISCOVERY, CONF_INCLUDE_PRERELEASES, DOMAIN
+from custom_components.gitea_marketplace.const import (
+    CONF_DISCOVERY,
+    CONF_INCLUDE_PRERELEASES,
+    DOMAIN,
+    INTEGRATION_PICTURE,
+)
+from custom_components.gitea_marketplace.icons import IMAGES, PNG_SIGNATURE
 from custom_components.gitea_marketplace.installer import restart_issue_id
 from custom_components.gitea_marketplace.manager import GiteaMarketplace
 from custom_components.gitea_marketplace.models import integration_id
@@ -21,6 +28,7 @@ from .conftest import setup_entry
 from .fake_gitea import INSTANCE, FakeGitea, FakeRepo, integration_files, make_zip
 
 EXAMPLE_ID = integration_id(f"{INSTANCE}/owner/example", "example")
+EXAMPLE_ICON = PNG_SIGNATURE + b"example icon"
 
 
 def example_repo(gitea: FakeGitea) -> FakeRepo:
@@ -205,3 +213,57 @@ async def test_status_sensors(hass: HomeAssistant, gitea: FakeGitea, config_dir:
     assert integrations[0].state == "1"
     assert updates[0].state == "1"
     assert updates[0].attributes["domains"] == ["example"]
+
+
+# ----------------------------------------------------------------------
+# Pictures in Settings > Updates
+
+
+async def test_picture_is_the_integrations_own_icon(
+    hass: HomeAssistant, hass_client_no_auth, gitea: FakeGitea, config_dir: str
+) -> None:
+    repo = gitea.add(FakeRepo("owner", "example"))
+    files = integration_files("example", "1.2.0")
+    files["custom_components/example/brand/icon.png"] = EXAMPLE_ICON
+    repo.add_release("v1.2.0", files)
+    await setup_entry(hass)
+    await install(hass)
+
+    picture = hass.states.get("update.example").attributes[ATTR_ENTITY_PICTURE]
+    assert picture.startswith(f"/api/{DOMAIN}/picture/integration/example.png?v=1.2.0&authSig=")
+    # Writing the state again keeps the same picture.
+    await refresh(hass)
+    assert hass.states.get("update.example").attributes[ATTR_ENTITY_PICTURE] == picture
+
+    client = await hass_client_no_auth()
+    response = await client.get(picture)
+    assert response.status == HTTPStatus.OK
+    assert response.content_type == "image/png"
+    assert await response.read() == EXAMPLE_ICON
+    # Not without the signature.
+    response = await client.get(picture.split("&authSig=")[0])
+    assert response.status == HTTPStatus.UNAUTHORIZED
+
+
+async def test_picture_without_a_brand_icon(
+    hass: HomeAssistant, hass_client_no_auth, gitea: FakeGitea, config_dir: str
+) -> None:
+    example_repo(gitea)
+    await setup_entry(hass)
+    await install(hass)
+
+    picture = hass.states.get("update.example").attributes[ATTR_ENTITY_PICTURE]
+    client = await hass_client_no_auth()
+    response = await client.get(picture)
+    assert response.status == HTTPStatus.OK
+    assert await response.read() == (IMAGES / INTEGRATION_PICTURE).read_bytes()
+
+
+async def test_no_picture_for_other_integrations(
+    hass: HomeAssistant, hass_client, gitea: FakeGitea, config_dir: str
+) -> None:
+    await setup_entry(hass)
+    client = await hass_client()
+    for domain in ("example", "Not_A_Domain"):
+        response = await client.get(f"/api/{DOMAIN}/picture/integration/{domain}.png")
+        assert response.status == HTTPStatus.NOT_FOUND

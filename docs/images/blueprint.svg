@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Blueprint picture: a sheet of blueprint paper with a small flow drawn
+       on it (a trigger leading to two actions). Shown by every blueprint's
+       update entity in Settings > Updates. Source of
+       custom_components/gitea_marketplace/images/blueprint.png (256 px);
+       see docs/Development.md. -->
+  <path d="M52 24 H172 L212 64 V220 a12 12 0 0 1 -12 12 H52 a12 12 0 0 1 -12 -12 V36 a12 12 0 0 1 12 -12 Z" fill="#1d5fa8"/>
+  <path d="M172 24 V52 a12 12 0 0 0 12 12 H212 Z" fill="#7fb2e5"/>
+  <g stroke="#4f8ccc" stroke-width="2">
+    <path d="M40 80 H212 M40 112 H212 M40 144 H212 M40 176 H212 M40 208 H212"/>
+    <path d="M72 24 V232 M104 24 V232 M136 24 V232 M168 64 V232 M200 64 V232"/>
+  </g>
+  <g fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="94" y="70" width="64" height="40" rx="8"/>
+    <path d="M126 110 V136 M86 136 H166 M86 136 V152 M166 136 V152"/>
+    <rect x="60" y="152" width="52" height="40" rx="8"/>
+    <rect x="140" y="152" width="52" height="40" rx="8"/>
+  </g>
+</svg>

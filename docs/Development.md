@@ -18,7 +18,7 @@ custom_components/gitea_marketplace/
   coordinator.py     scheduled sync, one DataUpdateCoordinator per Gitea server
   manager.py         state shared by all servers: install records, installer, lookups
   ha_marketplace.py  reads which integrations the Home Assistant Marketplace manages
-  icons.py           integration brand icons for the panel, from disk or Gitea
+  icons.py           integration brand icons for the panel (from disk or Gitea) and the update entities' pictures
   storage.py         install records in Home Assistant storage
   installer.py       install, update, removal, backup and rollback
   blueprints.py      blueprint updates: versions, fetching sources, re-saving
@@ -31,6 +31,7 @@ custom_components/gitea_marketplace/
   translations/en.json  all text: forms, entity names, exceptions, repairs (English only)
   icons.json         entity icons by translation key
   brand/             icon.png (256 px) and icon@2x.png (512 px)
+  images/            blueprint.png and integration.png (256 px), pictures of the update entities
   frontend/          the panel: plain JavaScript modules, no framework, no build
     gitea-marketplace.js   the <gitea-marketplace-panel> element: state, actions
     lib/                   WebSocket calls, HTML escaping, filters, confirmations, styles
@@ -40,7 +41,7 @@ tests/               pytest with Home Assistant's test framework; tests/frontend
 scripts/             checks and release steps shared by every workflow
 .gitea/workflows/    test.yml and release.yml on Gitea (the main copy)
 .github/workflows/   ci.yml, validate.yml and release.yml on the GitHub mirror
-docs/                these pages; docs/images/icon.svg is the source of the icon and logo
+docs/                these pages; docs/images/*.svg are the sources of the icon, logo and pictures
 ```
 
 ## How an update works
@@ -126,6 +127,12 @@ All text that comes from a repository (names, descriptions, release notes) is es
 ## The icon and logo
 
 `docs/images/icon.svg` is the source. After changing it, export transparent PNGs of 256 and 512 pixels to `custom_components/gitea_marketplace/brand/icon.png` and `icon@2x.png`, and a 512-pixel PNG to `docs/images/logo.png` (for example with `rsvg-convert -w 512 -h 512`). `check_package.py` and `tests/test_brand.py` check the sizes.
+
+`docs/images/blueprint.svg` and `integration.svg` are the sources of the update entities' pictures. Export each as a transparent 256-pixel PNG to `custom_components/gitea_marketplace/images/blueprint.png` and `integration.png`; `tests/test_brand.py` checks the sizes.
+
+## Pictures in Settings → Updates
+
+Home Assistant shows an update entity with its `entity_picture`, by default the brand icon of the integration that owns the entity, which would be Gitea Marketplace's for every update. So `update.py` sets the picture to a path of `PictureView` in `icons.py`: `/api/gitea_marketplace/picture/integration/<domain>.png?v=<installed version>` serves the installed integration's `brand/icon.png` (else `images/integration.png`), and `/api/gitea_marketplace/picture/blueprint.png` the blueprint picture. Only integrations Gitea Marketplace installed get a picture. The view needs authentication; because a browser loads entity pictures without the token, the paths are signed (`async_sign_path`, the Home Assistant content user) for 30 days and signed again once a day. Never point a picture at `/api/brands/…`: Home Assistant falls back to its brands server there, which this project avoids ([Privacy](Privacy.md)).
 
 ## Translations
 

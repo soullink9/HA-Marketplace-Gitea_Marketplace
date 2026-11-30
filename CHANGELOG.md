@@ -2,6 +2,14 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.11.30
+
+- **Updates show the right icon.** In **Settings → Updates**, an update of an integration installed by Gitea Marketplace showed Gitea Marketplace's icon. It now shows that integration's own icon (its `brand/icon.png`), or a plain puzzle piece when it has none; a blueprint update shows a blueprint picture. The icons come from your Home Assistant, never from Home Assistant's brands server.
+
+### Repository
+
+- `icons.py` serves the update entities' pictures (`PictureView`, behind Home Assistant's authentication, with signed links); new `images/blueprint.png` and `images/integration.png` with their sources in `docs/images/`; new tests in `test_update.py`, `test_blueprints.py` and `test_brand.py`.
+
 ## 2026.11.29
 
 Gitea Marketplace now follows the same rules as the maintainer's other Home Assistant integrations. Versions are dates from now on; Home Assistant and the Marketplace see `2026.11.29` as newer than `0.5.1`, so the update is offered as usual.

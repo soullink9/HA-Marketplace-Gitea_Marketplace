@@ -69,7 +69,7 @@ Bug reports and pull requests are welcome: [open an issue](https://github.com/so
 - [Gitea](https://about.gitea.com) (MIT License): the server and REST API that repositories, releases and archives come from.
 - The Home Assistant Marketplace (part of Home Assistant, Apache License 2.0) and [`hacs/integration`](https://github.com/hacs/integration) (MIT License), which it grew out of: the repository layout, `hacs.json` keys and release conventions Gitea Marketplace follows, so integrations made for it work here unchanged. Gitea Marketplace contains none of their code.
 
-Gitea Marketplace is not affiliated with or endorsed by Gitea, Home Assistant, the Open Home Foundation or the Home Assistant Marketplace. The icon is original artwork made for this project. Everything else was written for this project, with help from Claude, Anthropic's AI model.
+Gitea Marketplace is not affiliated with or endorsed by Gitea, Home Assistant, the Open Home Foundation or the Home Assistant Marketplace. The icon and the pictures of the update entities are original artwork made for this project. Everything else was written for this project, with help from Claude, Anthropic's AI model.
 
 ## License
 

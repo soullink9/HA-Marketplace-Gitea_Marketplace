@@ -21,11 +21,13 @@ Every integration installed by Gitea Marketplace gets `update.<domain>`, for exa
 - a release summary, the full release notes and a link to the release on Gitea,
 - an **Install** button with progress.
 
+In **Settings → Updates** it shows the integration's own icon (its `brand/icon.png`), or a plain puzzle piece when the integration has none.
+
 Attributes: `repository` (owner/name), `installed_ref` (the release, tag or branch installed) and `development` (true for a branch install). The entity goes away when the integration is removed in Gitea Marketplace. After an update, restart Home Assistant; a repair says so.
 
 ## Update entities for blueprints
 
-Every saved blueprint that has a `source_url` gets `update.blueprint_<file name>`, for example `update.blueprint_motion_light`, named "<blueprint name> blueprint". It shows the saved and the source version, the source's description as release notes, and a link to the source. Attributes: `blueprint_path`, `source_url`, and `problem` when the source can't be used (for example it needs a newer Home Assistant). **Install** saves the new version over the old one and reloads the automations and scripts that use it; no restart is needed. [Usage](Usage.md#blueprint-updates) explains how versions are read.
+Every saved blueprint that has a `source_url` gets `update.blueprint_<file name>`, for example `update.blueprint_motion_light`, named "<blueprint name> blueprint". It shows the saved and the source version, the source's description as release notes, and a link to the source. In **Settings → Updates** it shows a blueprint picture. Attributes: `blueprint_path`, `source_url`, and `problem` when the source can't be used (for example it needs a newer Home Assistant). **Install** saves the new version over the old one and reloads the automations and scripts that use it; no restart is needed. [Usage](Usage.md#blueprint-updates) explains how versions are read.
 
 These entities exist only while **Follow blueprint updates** is on ([Settings](Settings.md#settings)).
 

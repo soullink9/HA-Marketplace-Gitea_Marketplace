@@ -20,3 +20,9 @@ def png_size(path: Path) -> tuple[int, int]:
 @pytest.mark.parametrize(("name", "size"), [("icon.png", 256), ("icon@2x.png", 512)])
 def test_brand_icon(name: str, size: int) -> None:
     assert png_size(BRAND / name) == (size, size)
+
+
+@pytest.mark.parametrize("name", ["blueprint.png", "integration.png"])
+def test_update_pictures(name: str) -> None:
+    """The pictures of the update entities (see icons.py)."""
+    assert png_size(BRAND.parent / "images" / name) == (256, 256)

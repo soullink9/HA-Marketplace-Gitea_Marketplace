@@ -11,6 +11,7 @@ blueprint" does. No restart is needed (see blueprints.py).
 """
 
 from typing import Any
+from urllib.parse import urlencode
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.core import HomeAssistant, callback
@@ -27,6 +28,7 @@ from .blueprints import BlueprintCoordinator, BlueprintUpdateError, TrackedBluep
 from .const import DOMAIN, SIGNAL_INSTALLED_CHANGED
 from .coordinator import GiteaMarketplaceCoordinator
 from .entity import GiteaMarketplaceEntity
+from .icons import SignedPicture, blueprint_picture_path, integration_picture_path
 from .installer import InstallError
 from .manager import GiteaMarketplace
 from .models import InstallRecord, Repository, integration_id
@@ -136,6 +138,7 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
         self._attr_unique_id = update_unique_id(domain)
         # update.<domain>, as in update.example_integration.
         self.entity_id = f"update.{domain}"
+        self._picture = SignedPicture()
 
     # ------------------------------------------------------------------
 
@@ -164,6 +167,19 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
                 if integration.domain == self._domain:
                     return integration.name
         return self._domain
+
+    @property
+    def entity_picture(self) -> str | None:
+        """The installed integration's own brand icon (see icons.py).
+
+        Without this, Home Assistant would show Gitea Marketplace's icon.
+        The installed version in the path makes browsers load the new icon
+        after an update.
+        """
+        path = integration_picture_path(self._domain)
+        if (version := self.installed_version) is not None:
+            path += "?" + urlencode({"v": version})
+        return self._picture.url(self.hass, path)
 
     @property
     def installed_version(self) -> str | None:
@@ -307,6 +323,7 @@ class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordin
         stem = tracked.path.rsplit("/", 1)[-1].removesuffix(".yaml")
         self.entity_id = async_generate_entity_id("update.{}", f"blueprint_{slugify(stem)}", hass=hass)
         self._last_name = tracked.saved.name
+        self._picture = SignedPicture()
 
     @property
     def _tracked(self) -> TrackedBlueprint | None:
@@ -330,6 +347,11 @@ class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordin
         """The blueprint's name, as the update's title."""
         tracked = self._tracked
         return tracked.saved.name if tracked else None
+
+    @property
+    def entity_picture(self) -> str | None:
+        """The blueprint picture, instead of Gitea Marketplace's icon (see icons.py)."""
+        return self._picture.url(self.hass, blueprint_picture_path())
 
     @property
     def installed_version(self) -> str | None:

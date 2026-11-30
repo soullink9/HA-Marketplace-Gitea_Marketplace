@@ -1,4 +1,4 @@
-"""Brand icons of integrations, for the panel.
+"""Brand icons of integrations, for the panel and the update entities.
 
 An integration's icon is <integration>/brand/icon.png, the same file Home
 Assistant shows for a custom integration. It is read from
@@ -11,17 +11,44 @@ access token) and no outside icon service is asked.
 Only PNG files up to MAX_ICON_BYTES are accepted. Results, including "no
 icon", are kept in memory per integration and ref, so each icon is fetched
 from Gitea at most once per version.
+
+The update entities show a picture in Settings > Updates. Without one, Home
+Assistant shows the brand icon of the integration that owns the entity,
+which is Gitea Marketplace for every update. So each integration update
+shows the installed integration's own brand/icon.png (the integration
+picture from images/ when it has none) and each blueprint update shows the
+blueprint picture. Both come from this Home Assistant through PictureView;
+nothing is asked of Home Assistant's brands server or any other outside
+service. A browser loads an entity picture without the access token, so
+the entities hand out signed paths, the way Home Assistant's own media
+links work. The signing secret lives only as long as Home Assistant runs,
+and the entities write their state again after every start.
 """
 
 import base64
+from datetime import timedelta
+from http import HTTPStatus
 import logging
 from pathlib import Path, PurePosixPath
+import time
 from typing import TYPE_CHECKING
 
-from homeassistant.core import HomeAssistant
+from aiohttp import web
+from homeassistant.components.http import HomeAssistantView
+from homeassistant.components.http.auth import async_sign_path
+from homeassistant.core import HomeAssistant, callback
 
 from .api import GiteaError
-from .const import BRAND_ICON_PATH, CUSTOM_COMPONENTS, MAX_ICON_BYTES
+from .const import (
+    BLUEPRINT_PICTURE,
+    BRAND_ICON_PATH,
+    CUSTOM_COMPONENTS,
+    DOMAIN,
+    IMAGES_DIRECTORY,
+    INTEGRATION_PICTURE,
+    MAX_ICON_BYTES,
+    PICTURE_URL,
+)
 from .repository import is_valid_domain
 
 if TYPE_CHECKING:
@@ -31,10 +58,25 @@ _LOGGER = logging.getLogger(__name__)
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
+IMAGES = Path(__file__).parent / IMAGES_DIRECTORY
+
+# A signed picture path is valid this long, and is signed again on the first
+# state write after RESIGN_AFTER. The longest update interval is a week, so a
+# path is always renewed well before it runs out.
+SIGNATURE_LIFETIME = timedelta(days=30)
+RESIGN_AFTER = timedelta(days=1)
+
+
+def _accepted_png(data: bytes | None) -> bytes | None:
+    """Return data if it is an acceptable PNG, else None."""
+    if not data or len(data) > MAX_ICON_BYTES or not data.startswith(PNG_SIGNATURE):
+        return None
+    return data
+
 
 def png_data_url(data: bytes | None) -> str | None:
     """Return a data: URL for a PNG, or None if data is not an acceptable PNG."""
-    if not data or len(data) > MAX_ICON_BYTES or not data.startswith(PNG_SIGNATURE):
+    if (data := _accepted_png(data)) is None:
         return None
     return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
 
@@ -57,13 +99,17 @@ class IconCache:
         self._custom_components = Path(hass.config.path(CUSTOM_COMPONENTS))
         self._cache: dict[tuple[str, str], str | None] = {}
 
-    async def async_local_icon(self, domain: str) -> str | None:
-        """The icon in custom_components/<domain>/brand, if it is there."""
+    async def async_local_png(self, domain: str) -> bytes | None:
+        """The PNG in custom_components/<domain>/brand, if it is there."""
         if not is_valid_domain(domain):
             return None
         local = await self._hass.async_add_executor_job(_read_local, self._custom_components / domain / BRAND_ICON_PATH)
         # Not cached: the file changes whenever the integration is updated.
-        return png_data_url(local)
+        return _accepted_png(local)
+
+    async def async_local_icon(self, domain: str) -> str | None:
+        """The icon in custom_components/<domain>/brand as a data: URL, if it is there."""
+        return png_data_url(await self.async_local_png(domain))
 
     async def async_icon(self, location: IntegrationLocation, integration_id: str) -> str | None:
         """Return the integration's icon as a data: URL, or None if it has none."""
@@ -90,3 +136,83 @@ class IconCache:
         icon = png_data_url(data)
         self._cache[key] = icon
         return icon
+
+
+# ----------------------------------------------------------------------
+# Pictures of the update entities
+
+
+def integration_picture_path(domain: str) -> str:
+    """The unsigned path of an integration update's picture."""
+    return f"{PICTURE_URL}/integration/{domain}.png"
+
+
+def blueprint_picture_path() -> str:
+    """The unsigned path of every blueprint update's picture."""
+    return f"{PICTURE_URL}/{BLUEPRINT_PICTURE}"
+
+
+class SignedPicture:
+    """An entity picture path, signed so a browser can load it without a token.
+
+    The signed path is kept while the path stays the same, so writing the
+    entity's state does not change the picture every time, and is renewed
+    once a day.
+    """
+
+    def __init__(self) -> None:
+        """Start without a signed path."""
+        self._path: str | None = None
+        self._signed: str | None = None
+        self._signed_at = 0.0
+
+    @callback
+    def url(self, hass: HomeAssistant, path: str) -> str:
+        """Return path, signed for the Home Assistant content user."""
+        now = time.monotonic()
+        if self._signed is None or path != self._path or now - self._signed_at > RESIGN_AFTER.total_seconds():
+            self._signed = async_sign_path(hass, path, SIGNATURE_LIFETIME, use_content_user=True)
+            self._path = path
+            self._signed_at = now
+        return self._signed
+
+
+class PictureView(HomeAssistantView):
+    """Serve the pictures of the update entities.
+
+    Requests need Home Assistant's authentication; the entities hand out
+    signed paths. Only integrations installed by Gitea Marketplace have a
+    picture here, so the view tells nothing about other integrations.
+    """
+
+    url = f"{PICTURE_URL}/integration/{{domain}}.png"
+    extra_urls = [f"{PICTURE_URL}/{BLUEPRINT_PICTURE}"]
+    name = f"api:{DOMAIN}:picture"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Serve pictures for this Home Assistant."""
+        self._hass = hass
+        self._bundled: dict[str, bytes | None] = {}
+
+    async def _bundled_picture(self, name: str) -> bytes | None:
+        if name not in self._bundled:
+            self._bundled[name] = await self._hass.async_add_executor_job(_read_local, IMAGES / name)
+        return self._bundled[name]
+
+    async def get(self, request: web.Request, domain: str | None = None) -> web.Response:
+        """Return the picture as a PNG."""
+        if domain is None:
+            data = await self._bundled_picture(BLUEPRINT_PICTURE)
+        else:
+            marketplace = self._hass.data.get(DOMAIN)
+            if not is_valid_domain(domain) or marketplace is None or marketplace.store.get(domain) is None:
+                return web.Response(status=HTTPStatus.NOT_FOUND)
+            data = await marketplace.icons.async_local_png(domain)
+            if data is None:
+                data = await self._bundled_picture(INTEGRATION_PICTURE)
+        if data is None:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        # The path changes with the installed version, so a short private
+        # cache is safe.
+        return web.Response(body=data, content_type="image/png", headers={"Cache-Control": "private, max-age=3600"})

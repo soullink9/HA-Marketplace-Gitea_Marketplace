@@ -70,6 +70,14 @@ LEGACY_MARKETPLACE_STORAGE_FILE: Final = ".storage/hacs.repositories"
 # Brand icons: <integration>/brand/icon.png, a PNG of at most this size.
 BRAND_ICON_PATH: Final = "brand/icon.png"
 MAX_ICON_BYTES: Final = 512 * 1024
+# Pictures of the update entities, shown in Settings > Updates (icons.py).
+# An integration shows its own brand icon, or the integration picture when it
+# has none; a blueprint shows the blueprint picture. Both pictures ship in
+# images/.
+PICTURE_URL: Final = f"/api/{DOMAIN}/picture"
+IMAGES_DIRECTORY: Final = "images"
+INTEGRATION_PICTURE: Final = "integration.png"
+BLUEPRINT_PICTURE: Final = "blueprint.png"
 MANIFEST_JSON: Final = "manifest.json"
 HACS_JSON: Final = "hacs.json"
 

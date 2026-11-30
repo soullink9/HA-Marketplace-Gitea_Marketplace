@@ -31,6 +31,7 @@ from .const import (
     PLATFORMS,
 )
 from .coordinator import GiteaMarketplaceCoordinator
+from .icons import PictureView
 from .manager import GiteaMarketplace
 from .panel import async_register_panel
 from .storage import InstalledStore
@@ -53,6 +54,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data[DOMAIN] = GiteaMarketplace(hass, store)
 
     async_register_commands(hass)
+    # Serves the pictures of the update entities (see icons.py).
+    hass.http.register_view(PictureView(hass))
     # The panel needs the frontend, which every normal installation runs.
     if "frontend" in hass.config.components:
         await async_register_panel(hass)

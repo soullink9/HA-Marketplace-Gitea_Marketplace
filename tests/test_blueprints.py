@@ -1,11 +1,12 @@
 """Blueprint updates: versions, sources, update entities and installing."""
 
+from http import HTTPStatus
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from aiohttp import ClientResponseError
 from homeassistant.components.update import ATTR_INSTALLED_VERSION, ATTR_LATEST_VERSION, ATTR_RELEASE_URL
-from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON
+from homeassistant.const import ATTR_ENTITY_ID, ATTR_ENTITY_PICTURE, STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -21,7 +22,8 @@ from custom_components.gitea_marketplace.blueprints import (
     gitea_file,
     update_available,
 )
-from custom_components.gitea_marketplace.const import CONF_TRACK_BLUEPRINTS, DOMAIN
+from custom_components.gitea_marketplace.const import BLUEPRINT_PICTURE, CONF_TRACK_BLUEPRINTS, DOMAIN
+from custom_components.gitea_marketplace.icons import IMAGES
 
 from .conftest import setup_entry
 from .fake_gitea import BASE_URL, FakeGitea, FakeRepo
@@ -191,6 +193,25 @@ async def test_up_to_date(
     assert state.attributes[ATTR_LATEST_VERSION] == "0.15.0"
     assert state.attributes[ATTR_RELEASE_URL] == SOURCE_URL
     assert state.attributes["blueprint_path"] == f"automation/{SAVED_PATH}"
+
+
+async def test_picture_is_the_blueprint_picture(
+    hass: HomeAssistant,
+    hass_client_no_auth,
+    gitea: FakeGitea,
+    blueprints_dir: str,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0"))
+    aioclient_mock.get(RAW_URL, text=blueprint_yaml("0.16.0"))
+    await start(hass)
+
+    picture = hass.states.get(ENTITY_ID).attributes[ATTR_ENTITY_PICTURE]
+    assert picture.startswith(f"/api/{DOMAIN}/picture/{BLUEPRINT_PICTURE}?authSig=")
+    client = await hass_client_no_auth()
+    response = await client.get(picture)
+    assert response.status == HTTPStatus.OK
+    assert await response.read() == (IMAGES / BLUEPRINT_PICTURE).read_bytes()
 
 
 async def test_newer_version_is_offered_and_installed(

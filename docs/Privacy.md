@@ -10,7 +10,7 @@ Gitea Marketplace needs no account anywhere, sends no usage data and has no trac
 | Object storage your Gitea server redirects release attachments to (only if Gitea is set up that way) | The download request, **without** your token | Downloading a release attachment (`zip_release` integrations) | When you install or update such an integration |
 | The `source_url` of each saved blueprint (GitHub, a gist, the community forum, any link you imported from) | A plain download of that link, with no token and nothing about your installation, the same request **Re-import blueprint** makes. A link on your own Gitea server goes through its API with your token instead | Checking for a newer version of the blueprint | On the update interval and once after Home Assistant starts, while **Follow blueprint updates** is on |
 
-Integration icons are fetched by Home Assistant from your Gitea server (or read from `custom_components`) and handed to the panel as image data, so your browser asks no outside icon service, such as Home Assistant's brands server, which would learn which integrations you look at.
+Integration icons are fetched by Home Assistant from your Gitea server (or read from `custom_components`) and handed to the panel as image data, so your browser asks no outside icon service, such as Home Assistant's brands server, which would learn which integrations you look at. The icons of the update entities in **Settings → Updates** come from your Home Assistant too: the installed integration's own `brand/icon.png`, or a picture that ships with Gitea Marketplace, through a signed link that works only while Home Assistant runs. Nothing is asked of Home Assistant's brands server for them.
 
 ## Telemetry
 
