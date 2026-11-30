@@ -1,48 +1,76 @@
-# Gitea Marketplace
+# Disclosure
 
-A Home Assistant integration that discovers, installs and updates custom integrations from your own Gitea server, public or private, the way the Home Assistant Marketplace does it for GitHub.
+> This project was primarily created for personal use and for my family. While I may provide updates, they are not
+> guaranteed. However, if you've stumbled upon this and find it interesting, feel free to download and use it. I
+> had a great time building this and hope you enjoy it.
+>
+> Note: Built with the assistance of Claude.ai. I'm putting it here now so you don't have to hunt for it below.
 
-Integrations that already work with the Home Assistant Marketplace work here unchanged: the same `custom_components/<domain>/` layout, `manifest.json`, `hacs.json`, tags and releases. Maintaining a private integration on Gitea feels like maintaining a public one on GitHub; only the source, the sign-in and self-hosting differ.
+<p align="center">
+  <img src="docs/images/logo.png" alt="soullink9 logo" width="200">
+</p>
 
-## Features
+# Gitea Marketplace (GMP)
 
-- Private and public repositories, signed in with a Gitea personal access token.
-- Automatic discovery of the repositories the account can read and of every public repository on the server (an option), and repositories added by hand.
-- Several integrations in one repository, each managed on its own.
-- Latest stable release by default; pre-releases, specific tags and branches on request.
-- Install, update and remove, with checks, a backup and rollback.
-- Native Home Assistant update entities with release notes.
-- Updates for your blueprints too: every blueprint imported from a link is checked against its source, and a newer version is offered under **Settings → Updates**, from GitHub, a gist, the community forum or (also private) Gitea.
-- A **Gitea Marketplace** panel in the sidebar to browse, search, install, update and remove integrations, with their icons, read release notes and change settings.
-- Integrations the Home Assistant Marketplace already manages are recognised and left to it, with a discreet, not-recommended way to take control.
-- Several Gitea servers side by side.
-- Runs entirely inside Home Assistant 2026.11 or later: no extra containers or services.
-- No telemetry of any kind.
+Gitea Marketplace discovers, installs and updates custom integrations from your own Gitea server, public or private, the way the Home Assistant Marketplace does it for GitHub. It is for people who keep their own (or their family's) integrations on a self-hosted Gitea and want them in Home Assistant with real update entities, without publishing them on GitHub.
+
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=soullink9&repository=HA-Marketplace-Gitea_Marketplace&category=integration)
+
+[![Open your Home Assistant instance and start setting up GMP.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=gitea_marketplace)
+
+- **Works with Home Assistant Marketplace repositories as they are:** the same `custom_components/<domain>/` layout, `manifest.json`, `hacs.json`, tags and releases, so a private integration on Gitea is maintained like a public one on GitHub.
+- **Private and public repositories,** read with a Gitea personal access token that only needs read access.
+- **Automatic discovery** of the repositories the account can read, and optionally every public repository on the server, plus repositories you add by hand.
+- **Several integrations in one repository**, and several Gitea servers side by side.
+- **Latest stable release by default;** pre-releases, a specific tag or a branch when you ask for it.
+- **Safe installs and updates:** every change is confirmed first, archives are checked, and each update keeps a backup and rolls back if it fails.
+- **Native update entities** with release notes under **Settings → Updates**.
+- **Updates for your blueprints too:** every blueprint imported from a link is checked against its source (GitHub, a gist, the community forum or a private Gitea) and a newer version is offered as an update.
+- **A Gitea Marketplace panel** in the sidebar to browse, search, install, update and remove integrations, with their icons and release notes.
+- **Plays well with the Home Assistant Marketplace:** integrations it manages are recognised and left to it.
+- Setup and settings are done entirely in the UI, with no YAML or extra packages.
+
+Each Gitea server you add appears as a device with two status sensors; every integration installed through Gitea Marketplace gets its own update entity. An integration runs inside Home Assistant with full access to it, so only install integrations from repositories you trust, also on your own Gitea.
+
+## Install
+
+**Needs:** Home Assistant 2026.11 or newer.
+
+1. **Download.** Install from the Marketplace (**Settings → Marketplace**, as a custom repository; the first button above does this), or copy `custom_components/gitea_marketplace` into `/config/custom_components/` and restart.
+2. **Add the integration.** Settings → Devices & services → Add integration → **Gitea Marketplace**.
+3. **Configure.** Enter your Gitea address, account and an access token with `read:repository` and `read:user`; then choose discovery, the update interval and pre-releases under **Configure**. [Settings](docs/Settings.md) explains each option.
 
 ## Documentation
 
-- [Installing Gitea Marketplace](docs/installation.md)
-- [Configuration](docs/configuration.md)
-- [Usage](docs/usage.md)
-- [Home Assistant Marketplace conventions](docs/marketplace-conventions.md)
-- [Privacy and Security](docs/privacy-and-security.md)
-- [Development](docs/development.md) and [Contributing](CONTRIBUTING.md), including how to release
+The other pages here cover everything else:
+
+| Page | What's in it |
+|---|---|
+| [Installation](docs/Installation.md) | What you need, installing from the Marketplace or by hand, adding the integration, updating, removing |
+| [Settings](docs/Settings.md) | Connecting a Gitea server, the access token, every option on the Configure form |
+| [Usage](docs/Usage.md) | The panel, what is offered, installing, updates, blueprint updates, backups, removing |
+| [Entities](docs/Entities.md) | The status sensors and update entities, with their IDs and attributes |
+| [Dashboards and Automations](docs/Dashboards-and-Automations.md) | A card for pending updates and an automation that tells you about them |
+| [Troubleshooting](docs/Troubleshooting.md) | Debug logging, diagnostics, common questions, known issues |
+| [Privacy](docs/Privacy.md) | Every request it makes, telemetry (none), and security |
+| [Home Assistant Marketplace conventions](docs/Marketplace-Conventions.md) | The repository conventions Gitea Marketplace follows |
+| [Development](docs/Development.md) | How it is built and tested, the file structure and the release files |
+
+## Privacy and Security
+
+No accounts, API keys from outside services or tracking. Gitea Marketplace talks only to the Gitea servers you add, sending your access token and requests for repositories, releases and files; it never writes to Gitea. With **Follow blueprint updates** on, it also downloads the link each saved blueprint was imported from, without a token. The token is stored only in the config entry and never appears in logs, the panel or diagnostics. There is no telemetry, and the repository's workflows turn off the GitHub CLI's opt-out telemetry; see [Privacy](docs/Privacy.md) and [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Bug reports and pull requests are welcome: [open an issue](https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/issues/new/choose). [Development](docs/Development.md) explains how it is built and tested, and [CONTRIBUTING.md](CONTRIBUTING.md) how changes are made.
 
 ## Credits
 
-Gitea Marketplace builds on the work of these projects, and thanks the people behind them:
+- [Gitea](https://about.gitea.com) (MIT License): the server and REST API that repositories, releases and archives come from.
+- The Home Assistant Marketplace (part of Home Assistant, Apache License 2.0) and [`hacs/integration`](https://github.com/hacs/integration) (MIT License), which it grew out of: the repository layout, `hacs.json` keys and release conventions Gitea Marketplace follows, so integrations made for it work here unchanged. Gitea Marketplace contains none of their code.
 
-- [Home Assistant](https://github.com/home-assistant/core) (Apache License 2.0): the platform this integration runs in, and the helpers, update entities and frontend it uses.
-- The Home Assistant Marketplace (part of Home Assistant, Apache License 2.0) and the community integration it grew out of, [`hacs/integration`](https://github.com/hacs/integration) (MIT License), by Joakim Sørensen ([@ludeeus](https://github.com/ludeeus)) and its contributors: the repository layout, `hacs.json` keys and release conventions that Gitea Marketplace follows, so integrations made for the Home Assistant Marketplace work here unchanged. Gitea Marketplace contains none of their code; [Home Assistant Marketplace conventions](docs/marketplace-conventions.md) records what it follows. It is not affiliated with or endorsed by either.
-- [Gitea](https://github.com/go-gitea/gitea) (MIT License): the server and REST API that repositories, releases and archives come from.
-- [AwesomeVersion](https://github.com/ludeeus/awesomeversion) (MIT License), by Joakim Sørensen: version parsing and comparison, the same library Home Assistant uses.
-- [aiohttp](https://github.com/aio-libs/aiohttp) and [yarl](https://github.com/aio-libs/yarl) (Apache License 2.0), by aio-libs: HTTP requests to Gitea.
-- [voluptuous](https://github.com/alecthomas/voluptuous) (BSD 3-Clause License): validation of settings and panel commands.
-- [pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) (MIT License), by Matthew Flamm: the test framework, and [pytest](https://github.com/pytest-dev/pytest) (MIT License) under it.
-- [Node.js](https://github.com/nodejs/node) (MIT License): its built-in test runner tests the panel.
-
-All of these are used as published, through Home Assistant or the test requirements; none are copied into this repository. The brand icon was drawn for this project (`docs/assets/icon.svg`).
+Gitea Marketplace is not affiliated with or endorsed by Gitea, Home Assistant, the Open Home Foundation or the Home Assistant Marketplace. The icon is original artwork made for this project. Everything else was written for this project, with help from Claude, Anthropic's AI model.
 
 ## License
 
-Gitea Marketplace is released under the [MIT License](LICENSE).
+[MIT License](custom_components/gitea_marketplace/LICENSE). You may use, copy, change and share this integration freely, as long as you keep the copyright notice.

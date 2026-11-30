@@ -1,0 +1,73 @@
+# Privacy
+
+Gitea Marketplace needs no account anywhere, sends no usage data and has no tracking. It talks only to the Gitea servers you configure, and only reads from them; it never writes to Gitea. The one other request is optional: checking the source of your saved blueprints.
+
+## What is sent where
+
+| Sent to | What is sent | Why | How often |
+|---|---|---|---|
+| Your Gitea server (the address you entered) | Your access token, in the `Authorization` header; requests for repositories, releases, tags, files and archives | Listing what can be installed, checking for updates, downloading an integration you chose to install, reading its icon | On the update interval (default once a day), when you press **Check for updates**, and when you install or open an integration in the panel |
+| Object storage your Gitea server redirects release attachments to (only if Gitea is set up that way) | The download request, **without** your token | Downloading a release attachment (`zip_release` integrations) | When you install or update such an integration |
+| The `source_url` of each saved blueprint (GitHub, a gist, the community forum, any link you imported from) | A plain download of that link, with no token and nothing about your installation, the same request **Re-import blueprint** makes. A link on your own Gitea server goes through its API with your token instead | Checking for a newer version of the blueprint | On the update interval and once after Home Assistant starts, while **Follow blueprint updates** is on |
+
+Integration icons are fetched by Home Assistant from your Gitea server (or read from `custom_components`) and handed to the panel as image data, so your browser asks no outside icon service, such as Home Assistant's brands server, which would learn which integrations you look at.
+
+## Telemetry
+
+There is none, in the integration or in the repository's workflows and tools. Every workflow sets `GH_TELEMETRY=false` and `DO_NOT_TRACK=1`, and a test (`tests/test_release.py`) fails if a workflow lacks either. What was checked:
+
+| Source | Status |
+|---|---|
+| GitHub CLI (`gh`), used by the GitHub release workflow | Telemetry on by default; off via `GH_TELEMETRY` and `DO_NOT_TRACK` |
+| `actions/checkout` on pull requests to a public repository | Sends a "stale merge" report that can't be turned off; workflows that run on pull requests fetch with plain `git` instead |
+| hassfest, the Home Assistant Marketplace check (HACS action), `actions/setup-python`, ruff | Checked clean |
+| pip | Its version check is off (`PIP_DISABLE_PIP_VERSION_CHECK`). Installing from PyPI sends pip's User-Agent (OS, Python version), which feeds PyPI's public download statistics; that is PyPI's server log and can't be switched off |
+
+### Related settings outside Gitea Marketplace
+
+These are not part of Gitea Marketplace, but they are in the picture and have automatic outside contact you may want off:
+
+- **Home Assistant analytics** is opt-in. Check that it is off under **Settings → System → Analytics**.
+- **Gitea's update checker** contacts `dl.gitea.com` to look for new Gitea versions. Turn it off in Gitea's `app.ini`:
+
+  ```ini
+  [cron.update_checker]
+  ENABLED = false
+  ```
+
+## Security
+
+### Your access token
+
+- It is stored in the config entry, Home Assistant's storage for credentials (`.storage/core.config_entries`), and nowhere else.
+- It travels only in the `Authorization` header to the configured Gitea server. Release downloads always go to the configured address too, and a blueprint's source is read with the token only when its link is on that same server.
+- It never appears in logs, sensor attributes, the panel or diagnostics. Diagnostics also leave out the server's address and the account name.
+- Use a token with only `read:repository` and `read:user`, best of a dedicated Gitea account that can only read the repositories you want to offer.
+
+### Connections
+
+- HTTPS certificates are verified unless you turn **Verify the SSL certificate** off for a server. Turn it off only for a server with a self-signed certificate you trust: anyone between Home Assistant and that server could then read your token.
+- API requests never follow redirects: an address that redirects (for example `http://` to `https://`) fails with "cannot connect", so the token can't be sent somewhere you didn't enter. Enter the final address.
+- Release attachment downloads do follow redirects, because Gitea can serve attachments from object storage. The token is dropped when the redirect leads to another host.
+- Every request has a timeout, and downloads have size limits.
+
+### Repository code is third-party code
+
+An integration runs inside Home Assistant with full access to it. Gitea Marketplace treats every repository as untrusted, also on your own Gitea:
+
+- Nothing is installed without an explicit confirmation, including newly discovered integrations; nothing is removed without one either.
+- Updates are only offered for newer versions; there are no automatic downgrades.
+- Archives are checked before anything is written: no absolute paths, no `..`, no links, at most 10,000 entries and 250 MB.
+- `manifest.json` must be valid, its `domain` a valid Home Assistant domain matching its directory, and the integration a package.
+- A directory in `custom_components` that Gitea Marketplace didn't install, or installed from another repository, is not replaced without confirmation.
+- An integration the Home Assistant Marketplace manages is not installed over at all, unless you take control of it after a not-recommended warning. The Home Assistant Marketplace's own data (`.storage/marketplace.repositories`) is only read, never changed.
+- Icons are shown only when they are PNG files of at most 512 KB, as data from Home Assistant, never as a link the repository chooses.
+- Updates keep a backup and roll back when they fail.
+- Downloaded code is never imported or run, and no shell commands are used. Home Assistant loads the code only after you restart it.
+- Install records track which repository each integration came from.
+
+Blueprints are YAML, not code, but an automation made from one can do anything an automation can. A blueprint update is never installed by itself: it is only offered, it must be valid and for the same domain (automation, script) as the saved one, and the old file is kept as a backup.
+
+### Reporting a vulnerability
+
+Report it privately through GitHub's **Report a vulnerability** button, as [SECURITY.md](../SECURITY.md) describes, never in a public issue.

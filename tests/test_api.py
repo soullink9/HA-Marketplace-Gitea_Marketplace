@@ -1,13 +1,11 @@
 """Gitea API client: authentication, paging, errors, retries and downloads."""
 
-from __future__ import annotations
-
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
-import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+import pytest
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
     AiohttpClientMockResponse,
@@ -19,6 +17,7 @@ from custom_components.gitea_marketplace.api import (
     GiteaConnectionError,
     GiteaNotFoundError,
     GiteaRateLimitError,
+    GiteaRedirectError,
     GiteaResponseError,
     instance_id,
     normalize_base_url,
@@ -65,9 +64,16 @@ async def test_invalid_credentials(client: GiteaClient, aioclient_mock: AiohttpC
     assert TOKEN not in str(err.value)
 
 
-async def test_repository_discovery_with_pagination(
-    client: GiteaClient, aioclient_mock: AiohttpClientMocker
-) -> None:
+async def test_redirect_is_not_followed(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    """A redirect (http to https, say) fails as a connection problem instead of being followed."""
+    aioclient_mock.get(f"{API}/user", status=301, headers={"Location": "https://elsewhere.example.com/api/v1/user"})
+    with pytest.raises(GiteaRedirectError) as err:
+        await client.get_user()
+    assert isinstance(err.value, GiteaConnectionError)
+    assert len(aioclient_mock.mock_calls) == 1
+
+
+async def test_repository_discovery_with_pagination(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
     first = [{"full_name": f"owner/repo{i}"} for i in range(PAGE_SIZE)]
     second = [{"full_name": "owner/last"}]
     total = {"X-Total-Count": str(PAGE_SIZE + 1)}
@@ -81,9 +87,7 @@ async def test_repository_discovery_with_pagination(
     assert aioclient_mock.call_count == 2
 
 
-async def test_public_repository_discovery(
-    client: GiteaClient, aioclient_mock: AiohttpClientMocker
-) -> None:
+async def test_public_repository_discovery(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
     # /repos/search wraps each page in {"ok": ..., "data": [...]}.
     first = {"ok": True, "data": [{"full_name": f"someone/repo{i}"} for i in range(PAGE_SIZE)]}
     second = {"ok": True, "data": [{"full_name": "someone/last"}]}
@@ -96,9 +100,7 @@ async def test_public_repository_discovery(
     assert repositories[-1]["full_name"] == "someone/last"
 
 
-async def test_pagination_stops_at_total_count(
-    client: GiteaClient, aioclient_mock: AiohttpClientMocker
-) -> None:
+async def test_pagination_stops_at_total_count(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
     page = [{"full_name": f"owner/repo{i}"} for i in range(PAGE_SIZE)]
     aioclient_mock.get(f"{API}/user/repos?page=1", json=page, headers={"X-Total-Count": str(PAGE_SIZE)})
     assert len(await client.list_repositories()) == PAGE_SIZE
@@ -182,9 +184,7 @@ async def test_network_failure_is_retried_then_reported(
     assert TOKEN not in str(err.value)
 
 
-async def test_server_error_is_retried(
-    client: GiteaClient, aioclient_mock: AiohttpClientMocker
-) -> None:
+async def test_server_error_is_retried(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
     aioclient_mock.get(f"{API}/user", status=503)
     with pytest.raises(GiteaConnectionError):
         await client.get_user()

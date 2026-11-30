@@ -4,8 +4,6 @@ AwesomeVersion is the library Home Assistant and the Marketplace use to
 compare versions, so results here match what people see elsewhere.
 """
 
-from __future__ import annotations
-
 from awesomeversion import AwesomeVersion, AwesomeVersionException, AwesomeVersionStrategy
 
 from .models import Release
@@ -94,9 +92,7 @@ def pick_latest(releases: list[Release], include_prereleases: bool) -> Release |
     pre-release newer than the newest stable release is offered instead.
     """
     candidates = [
-        release
-        for release in releases
-        if release.is_release and (include_prereleases or not release.prerelease)
+        release for release in releases if release.is_release and (include_prereleases or not release.prerelease)
     ]
     if not candidates:
         return None

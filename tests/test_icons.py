@@ -1,12 +1,10 @@
 """Brand icons of integrations, served to the panel as data: URLs."""
 
-from __future__ import annotations
-
 import base64
 from pathlib import Path
 
-import pytest
 from homeassistant.core import HomeAssistant
+import pytest
 
 from custom_components.gitea_marketplace.const import DOMAIN, MAX_ICON_BYTES
 from custom_components.gitea_marketplace.icons import PNG_SIGNATURE, png_data_url
@@ -43,9 +41,7 @@ async def setup(hass: HomeAssistant, hass_ws_client, gitea: FakeGitea, config_di
     counter = iter(range(1, 1000))
 
     async def icon(identifier: str):
-        await client.send_json(
-            {"id": next(counter), "type": f"{DOMAIN}/icon", "integration_id": identifier}
-        )
+        await client.send_json({"id": next(counter), "type": f"{DOMAIN}/icon", "integration_id": identifier})
         response = await client.receive_json()
         assert response["success"]
         return response["result"]["icon"]

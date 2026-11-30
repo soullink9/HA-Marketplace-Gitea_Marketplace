@@ -1,9 +1,7 @@
 """Constants and configuration keys for Gitea Marketplace."""
 
-from __future__ import annotations
-
-import re
 from datetime import timedelta
+import re
 from typing import Final
 
 from homeassistant.const import Platform

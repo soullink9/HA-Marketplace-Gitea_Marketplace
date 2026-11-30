@@ -1,12 +1,10 @@
 """Shared fixtures."""
 
-from __future__ import annotations
-
 from collections.abc import Generator
 from unittest.mock import patch
 
-import pytest
 from homeassistant.core import HomeAssistant
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.gitea_marketplace.const import (

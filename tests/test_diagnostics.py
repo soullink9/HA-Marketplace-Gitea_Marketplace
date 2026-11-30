@@ -1,6 +1,4 @@
-"""Diagnostics never contain the access token."""
-
-from __future__ import annotations
+"""Diagnostics never contain the access token, the server's address or the account."""
 
 import json
 
@@ -9,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from custom_components.gitea_marketplace.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import setup_entry
-from .fake_gitea import TOKEN, FakeGitea, FakeRepo, integration_files
+from .fake_gitea import INSTANCE, TOKEN, USERNAME, FakeGitea, FakeRepo, integration_files
 
 
 async def test_token_is_redacted(hass: HomeAssistant, gitea: FakeGitea, config_dir: str) -> None:
@@ -19,5 +17,12 @@ async def test_token_is_redacted(hass: HomeAssistant, gitea: FakeGitea, config_d
 
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
 
-    assert TOKEN not in json.dumps(diagnostics)
+    dumped = json.dumps(diagnostics)
+    for secret in (TOKEN, INSTANCE):
+        assert secret not in dumped
+    # The test account is called "homeassistant", a word hacs.json uses too,
+    # so the username is checked where it would appear.
+    assert diagnostics["entry"]["data"]["username"] == "**REDACTED**"
+    assert USERNAME not in json.dumps(diagnostics["installed"])
+    assert diagnostics["repositories"][0]["repository"] == "owner/example"
     assert diagnostics["repositories"][0]["integrations"] == ["example"]

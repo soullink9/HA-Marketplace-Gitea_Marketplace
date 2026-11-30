@@ -2,7 +2,7 @@
 
 Gitea Marketplace installs integrations that were written for the Home Assistant Marketplace without any change to them. This page records the conventions that the Home Assistant Marketplace uses, as found in the source of the community integration it grew out of (`hacs/integration`, November 2026, built for Home Assistant 2026.10.2 and later) and its publishing documentation, and how Gitea Marketplace follows each one. Since Home Assistant 2026.11 the Home Assistant Marketplace is part of Home Assistant Core (the `marketplace` integration) and keeps the same repository conventions, `hacs.json` included.
 
-Home Assistant Core has no integration-provider API for the Home Assistant Marketplace, so Gitea Marketplace does not talk to it at all: it reads the same files from Gitea and installs the same way, side by side with it. The one link is that it reads the Home Assistant Marketplace's list of installed repositories (`.storage/marketplace.repositories`, never changed) to leave the integrations it manages to it (see [Usage](usage.md#integrations-managed-by-the-home-assistant-marketplace)).
+Home Assistant Core has no integration-provider API for the Home Assistant Marketplace, so Gitea Marketplace does not talk to it at all: it reads the same files from Gitea and installs the same way, side by side with it. The one link is that it reads the Home Assistant Marketplace's list of installed repositories (`.storage/marketplace.repositories`, never changed) to leave the integrations it manages to it (see [Usage](Usage.md#integrations-managed-by-the-home-assistant-marketplace)).
 
 ## Repository structure
 

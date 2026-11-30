@@ -10,8 +10,6 @@ blueprint coordinator (see blueprints.py), which checks the saved blueprints
 for updates.
 """
 
-from __future__ import annotations
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
@@ -21,6 +19,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import GiteaClient, instance_id
 from .blueprints import BlueprintCoordinator
+from .config_flow import GiteaMarketplaceConfigFlow
 from .const import (
     CONF_TOKEN,
     CONF_TRACK_BLUEPRINTS,
@@ -60,17 +59,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigEntry) -> bool:
+    """Bring an entry saved by an older version up to the current format.
+
+    Version 1.1 is the only format so far, so there is nothing to change
+    yet. An entry saved by a newer version (after a downgrade) is refused
+    rather than guessed at.
+    """
+    return entry.version <= GiteaMarketplaceConfigFlow.VERSION
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigEntry) -> bool:
     """Set up one Gitea instance."""
     marketplace: GiteaMarketplace = hass.data[DOMAIN]
 
-    session = async_get_clientsession(
-        hass, verify_ssl=entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)
-    )
+    session = async_get_clientsession(hass, verify_ssl=entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL))
     client = GiteaClient(session, entry.data[CONF_URL], entry.data[CONF_TOKEN])
-    coordinator = GiteaMarketplaceCoordinator(
-        hass, entry, client, instance_id(entry.data[CONF_URL]), marketplace.store
-    )
+    coordinator = GiteaMarketplaceCoordinator(hass, entry, client, instance_id(entry.data[CONF_URL]), marketplace.store)
     # Raises ConfigEntryAuthFailed (starts reauthentication) or
     # ConfigEntryNotReady (Home Assistant retries later) on failure.
     await coordinator.async_config_entry_first_refresh()
@@ -78,9 +83,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigEn
     entry.runtime_data = coordinator
     marketplace.coordinators[entry.entry_id] = coordinator
 
-    if marketplace.blueprints is None and entry.options.get(
-        CONF_TRACK_BLUEPRINTS, DEFAULT_TRACK_BLUEPRINTS
-    ):
+    if marketplace.blueprints is None and entry.options.get(CONF_TRACK_BLUEPRINTS, DEFAULT_TRACK_BLUEPRINTS):
         blueprints = BlueprintCoordinator(hass, entry, marketplace)
         marketplace.blueprints = blueprints
 

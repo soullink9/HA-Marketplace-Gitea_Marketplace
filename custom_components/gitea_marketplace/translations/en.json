@@ -12,7 +12,7 @@
           "verify_ssl": "Verify the SSL certificate"
         },
         "data_description": {
-          "url": "The address of your Gitea server, for example https://gitea.example.com.",
+          "url": "The address of your Gitea server, for example {example_url}. Enter the final address: one that redirects (such as http to https) can't be used.",
           "username": "The Gitea account the access token belongs to.",
           "token": "A Gitea personal access token. It is stored in Home Assistant and never shown again.",
           "update_interval": "How often repositories and releases are checked, in hours.",
@@ -24,6 +24,23 @@
         "description": "Gitea at {url} no longer accepts the access token of {username}. Enter a new one.",
         "data": {
           "token": "Access token"
+        },
+        "data_description": {
+          "token": "A new Gitea personal access token for the same account."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the Gitea connection",
+        "description": "Change the address, the access token or certificate checking of {username} on {url}. The address must still point to the same Gitea server.",
+        "data": {
+          "url": "Gitea URL",
+          "token": "Access token",
+          "verify_ssl": "Verify the SSL certificate"
+        },
+        "data_description": {
+          "url": "The final address of the Gitea server, for example after it moved from http to https.",
+          "token": "A Gitea personal access token of the same account. It is stored in Home Assistant and never shown again.",
+          "verify_ssl": "Turn off only for a server with a self-signed certificate you trust."
         }
       }
     },
@@ -34,7 +51,9 @@
     },
     "abort": {
       "already_configured": "This Gitea account is already set up.",
-      "reauth_successful": "The new access token works."
+      "reauth_successful": "The new access token works.",
+      "reconfigure_successful": "The connection was changed.",
+      "unique_id_mismatch": "That address or token belongs to another Gitea server or account. Add it as a new integration instead."
     }
   },
   "options": {
@@ -73,6 +92,8 @@
           "ref": "Branch or tag (optional)"
         },
         "data_description": {
+          "owner": "The user or organisation the repository belongs to, as in owner/repository.",
+          "name": "The repository's name, as in owner/repository.",
           "ref": "Follow this branch or stay on this tag instead of the latest release."
         }
       },
@@ -80,6 +101,9 @@
         "title": "Remove a repository",
         "data": {
           "repositories": "Repositories to remove"
+        },
+        "data_description": {
+          "repositories": "The repositories added by hand to stop following. Installed integrations stay installed."
         }
       }
     },
@@ -107,6 +131,23 @@
     "restart_required": {
       "title": "Restart required for {name}",
       "description": "Gitea Marketplace changed the integration {name} ({domain}). Restart Home Assistant to load the change."
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "Gitea at {url} rejected the access token."
+    },
+    "update_failed": {
+      "message": "Could not read the repositories from Gitea at {url}: {error}"
+    },
+    "not_managed": {
+      "message": "{domain} is not managed by Gitea Marketplace."
+    },
+    "integration_update_failed": {
+      "message": "Updating {domain} failed: {error}"
+    },
+    "blueprint_update_failed": {
+      "message": "Updating the blueprint {blueprint} failed: {error}"
     }
   }
 }

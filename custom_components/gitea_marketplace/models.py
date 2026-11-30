@@ -5,8 +5,6 @@ discovery, installer and frontend code can share them and tests can build
 them by hand.
 """
 
-from __future__ import annotations
-
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -43,6 +41,7 @@ class Release:
     is_release: bool = True
 
     def as_dict(self) -> dict[str, Any]:
+        """Return a JSON-safe dict, for the panel and diagnostics."""
         return asdict(self)
 
 
@@ -59,6 +58,7 @@ class HacsManifest:
     persistent_directory: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
+        """Return a JSON-safe dict, for the panel and diagnostics."""
         return asdict(self)
 
 
@@ -89,6 +89,7 @@ class Integration:
     documentation: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
+        """Return a JSON-safe dict, for the panel and diagnostics."""
         return asdict(self)
 
 
@@ -117,10 +118,12 @@ class Repository:
 
     @property
     def full_name(self) -> str:
+        """The repository's owner/name."""
         return f"{self.owner}/{self.name}"
 
     @property
     def display_name(self) -> str:
+        """The name shown to people: hacs.json's name, else the repository name."""
         return self.hacs.name or self.name
 
     @property
@@ -155,12 +158,15 @@ class InstallRecord:
 
     @property
     def is_development(self) -> bool:
+        """Whether this was installed from a branch rather than a release or tag."""
         return self.ref_type == REF_TYPE_BRANCH
 
     def as_dict(self) -> dict[str, Any]:
+        """Return the record as stored."""
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> InstallRecord:
+        """Read a stored record."""
         known = {name: data[name] for name in cls.__dataclass_fields__ if name in data}
         return cls(**known)

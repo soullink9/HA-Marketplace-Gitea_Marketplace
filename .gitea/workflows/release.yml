@@ -1,0 +1,101 @@
+# Publish the Gitea release of a pushed version tag (v2026.11.29, V2026.11.29.2).
+#
+# Checks that tag = manifest.json version = CHANGELOG.md heading, runs every
+# check, builds the zip and creates (or updates) the release with it. Can be
+# run again by hand for a version (Run workflow). The push mirror carries the
+# tag to GitHub, whose own release workflow publishes the same release there.
+#
+# Settings (repository > Settings > Actions):
+#   variable GITEA_INTERNAL_URL   optional: how the runner reaches Gitea, e.g.
+#                                 http://gitea-server:3000 (default: the server URL)
+#   secret   RELEASE_TOKEN        optional: a token that can create releases,
+#                                 when the job's own token can't
+
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*", "V*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release again, e.g. 2026.11.29"
+        required: true
+
+env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by test_release.py.
+  GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_NO_INPUT: "1"
+  PUBLIC_REPOSITORY: soullink9/HA-Marketplace-Gitea_Marketplace
+
+# Gitea's runner would otherwise use sh inside the container.
+defaults:
+  run:
+    shell: bash
+
+# Gitea versions without workflow permissions ignore this key. Then set the
+# repository's default Actions token to read-only and give this job a
+# RELEASE_TOKEN secret that can only create releases.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.14-trixie@sha256:40bc16b613d4d54b03d301542b3123b855b167a66436bfdc91004e46d3a64043
+    steps:
+      - name: Work out the tag
+        id: tag
+        env:
+          EVENT: ${{ gitea.event_name }}
+          REF_NAME: ${{ gitea.ref_name }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then tag="v${VERSION}"; else tag="$REF_NAME"; fi
+          # The same pattern as scripts/project.py; checked before the tag reaches git, outputs or APIs.
+          if [[ ! "$tag" =~ ^[vV][0-9]{4}\.(1[0-2]|[1-9])\.(3[01]|[12][0-9]|[1-9])(\.([2-9]|[1-9][0-9]+))?$ ]]; then
+            echo "::error::Not a release tag: $tag"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the tag
+        env:
+          SERVER_URL: ${{ vars.GITEA_INTERNAL_URL || gitea.server_url }}
+          REPOSITORY: ${{ gitea.repository }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          ACTOR: ${{ gitea.actor }}
+          TOKEN: ${{ gitea.token }}
+        run: |
+          # Plain git instead of actions/checkout; the token travels only in a
+          # header from the environment, never on the command line or in .git/config.
+          credentials="$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: Basic ${credentials}"
+          git init -q .
+          git fetch -q --depth 1 "${SERVER_URL%/}/${REPOSITORY}.git" "refs/tags/${TAG}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
+
+      - name: Install the tools
+        run: scripts/install-tools.sh
+
+      - name: Lint, test and build the zip
+        run: scripts/check.sh
+
+      - name: Write the release notes
+        id: notes
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: python3 scripts/release_notes.py "$TAG" "$PUBLIC_REPOSITORY" dist/notes.md >> "$GITHUB_OUTPUT"
+
+      - name: Publish the release on Gitea
+        env:
+          GITEA_API_URL: ${{ vars.GITEA_INTERNAL_URL || gitea.server_url }}/api/v1
+          GITEA_REPOSITORY: ${{ gitea.repository }}
+          GITEA_TOKEN: ${{ secrets.RELEASE_TOKEN || gitea.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          TITLE: ${{ steps.notes.outputs.title }}
+        run: python3 scripts/publish_gitea_release.py "$TAG" "$(git rev-parse HEAD)" "$TITLE" dist/notes.md dist/gitea_marketplace.zip

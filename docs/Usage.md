@@ -26,7 +26,7 @@ To move an integration to Gitea for good, open its details and use the small **T
 
 ## What is offered
 
-Gitea Marketplace reads the repositories of each configured Gitea server and offers every integration in them, following the [Home Assistant Marketplace conventions](marketplace-conventions.md):
+Gitea Marketplace reads the repositories of each configured Gitea server and offers every integration in them, following the [Home Assistant Marketplace conventions](Marketplace-Conventions.md):
 
 - every `custom_components/<domain>/` with a valid `manifest.json` is one integration, so one repository can hold several,
 - with `content_in_root` in `hacs.json`, the repository root is the integration,
@@ -102,12 +102,9 @@ Before a blueprint update, the saved file is copied to `<config>/.gitea_marketpl
 
 Only integrations installed by Gitea Marketplace can be removed by it. Removing deletes `<config>/custom_components/<domain>/` (keeping a backup) and the install record. The integration's config entries stay until you delete them under **Settings → Devices & services**; a restart unloads the code.
 
-## Status sensors
+## Status sensors and update entities
 
-Each Gitea server has two sensors:
-
-- **Integrations**: how many integrations it offers,
-- **Updates**: how many installed integrations from it have an update.
+[Entities](Entities.md) lists every entity Gitea Marketplace creates.
 
 ## Install records
 

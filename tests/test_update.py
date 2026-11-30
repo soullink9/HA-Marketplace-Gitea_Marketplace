@@ -1,16 +1,14 @@
 """Update entities, synchronisation and the restart notice."""
 
-from __future__ import annotations
-
 from datetime import timedelta
 
-import pytest
 from homeassistant.components.update import ATTR_LATEST_VERSION, ATTR_RELEASE_SUMMARY, ATTR_RELEASE_URL
 from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
+import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.gitea_marketplace.api import GiteaConnectionError

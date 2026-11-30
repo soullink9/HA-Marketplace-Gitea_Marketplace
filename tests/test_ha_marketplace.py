@@ -1,13 +1,11 @@
 """Integrations managed by the Home Assistant Marketplace, and taking control of them."""
 
-from __future__ import annotations
-
 import json
 import os
 from pathlib import Path
 
-import pytest
 from homeassistant.core import HomeAssistant
+import pytest
 
 from custom_components.gitea_marketplace.const import DOMAIN
 from custom_components.gitea_marketplace.ha_marketplace import parse_marketplace_repositories

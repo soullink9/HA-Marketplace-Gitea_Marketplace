@@ -1,14 +1,12 @@
 """Config flow, reauthentication and options."""
 
-from __future__ import annotations
-
 from collections.abc import Generator
 from unittest.mock import patch
 
-import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+import pytest
 
 from custom_components.gitea_marketplace.api import GiteaConnectionError
 from custom_components.gitea_marketplace.const import (
@@ -119,9 +117,7 @@ async def test_rejected_token_starts_reauth(
     flows = hass.config_entries.flow.async_progress()
     assert [flow["context"]["source"] for flow in flows] == ["reauth"]
 
-    result = await hass.config_entries.flow.async_configure(
-        flows[0]["flow_id"], {CONF_TOKEN: "rotated-token"}
-    )
+    result = await hass.config_entries.flow.async_configure(flows[0]["flow_id"], {CONF_TOKEN: "rotated-token"})
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
@@ -177,9 +173,7 @@ async def test_add_repository_checks_access(hass: HomeAssistant, gitea: FakeGite
     result = await add("team", "private-thing", "develop")
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options[CONF_REPOSITORIES] == [
-        {CONF_OWNER: "team", CONF_NAME: "private-thing", CONF_REF: "develop"}
-    ]
+    assert entry.options[CONF_REPOSITORIES] == [{CONF_OWNER: "team", CONF_NAME: "private-thing", CONF_REF: "develop"}]
 
     # The manually added repository is now listed, following its branch.
     coordinator = hass.config_entries.async_get_entry(entry.entry_id).runtime_data
@@ -189,15 +183,91 @@ async def test_add_repository_checks_access(hass: HomeAssistant, gitea: FakeGite
 
 
 async def test_remove_repository(hass: HomeAssistant, gitea: FakeGitea, config_dir: str) -> None:
-    entry = await setup_entry(
-        hass, {CONF_REPOSITORIES: [{CONF_OWNER: "team", CONF_NAME: "thing", CONF_REF: None}]}
-    )
+    entry = await setup_entry(hass, {CONF_REPOSITORIES: [{CONF_OWNER: "team", CONF_NAME: "thing", CONF_REF: None}]})
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"next_step_id": "remove_repository"}
-    )
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_REPOSITORIES: ["team/thing"]}
-    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "remove_repository"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_REPOSITORIES: ["team/thing"]})
     await hass.async_block_till_done()
     assert entry.options[CONF_REPOSITORIES] == []
+
+
+async def start_reconfigure(hass: HomeAssistant, entry) -> dict:
+    return await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    )
+
+
+async def test_reconfigure_changes_address_and_token(
+    hass: HomeAssistant, gitea: FakeGitea, flow_gitea: FakeGitea, config_dir: str
+) -> None:
+    """http becoming https keeps the server's identity, so it is accepted."""
+    entry = await setup_entry(hass)
+    result = await start_reconfigure(hass, entry)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+
+    gitea.valid_token = "new-token"
+    new_url = BASE_URL.replace("https://", "http://")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: f"{new_url}/", CONF_TOKEN: "new-token", CONF_VERIFY_SSL: False}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_URL] == new_url
+    assert entry.data[CONF_TOKEN] == "new-token"
+    assert entry.data[CONF_VERIFY_SSL] is False
+
+
+async def test_reconfigure_refuses_another_server(
+    hass: HomeAssistant, gitea: FakeGitea, flow_gitea: FakeGitea, config_dir: str
+) -> None:
+    """Install records are tied to the server, so a different one is a new entry."""
+    entry = await setup_entry(hass)
+    result = await start_reconfigure(hass, entry)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: "https://other.example.com", CONF_TOKEN: TOKEN, CONF_VERIFY_SSL: True}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    assert entry.data[CONF_URL] == BASE_URL
+
+
+@pytest.mark.parametrize(
+    ("failure", "token", "error"),
+    [
+        (None, "wrong-token", "invalid_auth"),
+        (GiteaConnectionError("down"), TOKEN, "cannot_connect"),
+    ],
+)
+async def test_reconfigure_errors(
+    hass: HomeAssistant, gitea: FakeGitea, flow_gitea: FakeGitea, config_dir: str, failure, token, error
+) -> None:
+    entry = await setup_entry(hass)
+    result = await start_reconfigure(hass, entry)
+    gitea.fail_with = failure
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: BASE_URL, CONF_TOKEN: token, CONF_VERIFY_SSL: True}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": error}
+
+    # Fixed, the same form goes through.
+    gitea.fail_with = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: BASE_URL, CONF_TOKEN: TOKEN, CONF_VERIFY_SSL: True}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+
+
+async def test_reconfigure_other_account(
+    hass: HomeAssistant, gitea: FakeGitea, flow_gitea: FakeGitea, config_dir: str
+) -> None:
+    entry = await setup_entry(hass)
+    result = await start_reconfigure(hass, entry)
+    with patch.object(gitea, "get_user", return_value={"login": "someone-else"}):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_URL: BASE_URL, CONF_TOKEN: TOKEN, CONF_VERIFY_SSL: True}
+        )
+    assert result["errors"] == {"base": "username_mismatch"}

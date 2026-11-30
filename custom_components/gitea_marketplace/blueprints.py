@@ -20,21 +20,18 @@ too. Any other link is fetched the way Home Assistant fetches it on a
 re-import (GitHub, gists, the community forum or a plain .yaml link).
 """
 
-from __future__ import annotations
-
 import asyncio
+from dataclasses import dataclass
 import hashlib
 import json
 import logging
+from pathlib import Path
 import re
 import shutil
-from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
-from homeassistant.components.blueprint import BLUEPRINT_SCHEMA, Blueprint, DomainBlueprints
-from homeassistant.components.blueprint import DOMAIN as BLUEPRINT_DOMAIN
+from homeassistant.components.blueprint import BLUEPRINT_SCHEMA, DOMAIN as BLUEPRINT_DOMAIN, Blueprint, DomainBlueprints
 from homeassistant.components.blueprint.importer import fetch_blueprint_from_url
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -148,22 +145,27 @@ class BlueprintCopy:
 
     @property
     def metadata(self) -> dict[str, Any]:
+        """The blueprint's metadata block (name, domain, source_url, ...)."""
         return self.data["blueprint"]
 
     @property
     def name(self) -> str:
+        """The blueprint's name without a version suffix."""
         return display_name(self.metadata)
 
     @property
     def domain(self) -> str:
+        """The blueprint domain: automation or script."""
         return self.metadata["domain"]
 
     @property
     def declared_version(self) -> str | None:
+        """The version the blueprint states in its name or description, if any."""
         return blueprint_version(self.metadata)
 
     @property
     def fingerprint(self) -> str:
+        """A hash of the content, used as the version when none is stated."""
         return fingerprint(self.data)
 
     @property
@@ -173,6 +175,7 @@ class BlueprintCopy:
 
     @property
     def min_version(self) -> str | None:
+        """The minimum Home Assistant version the blueprint asks for, if any."""
         return (self.metadata.get("homeassistant") or {}).get("min_version")
 
 
@@ -198,15 +201,13 @@ class TrackedBlueprint:
 
     @property
     def key(self) -> str:
+        """The blueprint's identifier: its domain and path."""
         return blueprint_key(self.domain, self.path)
 
     @property
     def has_update(self) -> bool:
-        return (
-            self.source is not None
-            and self.problem is None
-            and update_available(self.saved, self.source)
-        )
+        """Whether the source offers a newer version than the saved copy."""
+        return self.source is not None and self.problem is None and update_available(self.saved, self.source)
 
 
 def blueprint_key(domain: str, path: str) -> str:
@@ -249,9 +250,8 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
 
     config_entry: ConfigEntry
 
-    def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, marketplace: GiteaMarketplace
-    ) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, marketplace: GiteaMarketplace) -> None:
+        """Set up the checks; the entry owns the schedule and the session."""
         hours = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS)
         super().__init__(
             hass,

@@ -1,9 +1,7 @@
 """The brand icon ships with the integration, so Home Assistant shows it."""
 
-from __future__ import annotations
-
-import struct
 from pathlib import Path
+import struct
 
 import pytest
 

@@ -1,8 +1,27 @@
 # Changelog
 
-All notable changes to Gitea Marketplace are written down here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
+Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
-## [Unreleased]
+## 2026.11.29
+
+Gitea Marketplace now follows the same rules as the maintainer's other Home Assistant integrations. Versions are dates from now on; Home Assistant and the Marketplace see `2026.11.29` as newer than `0.5.1`, so the update is offered as usual.
+
+- **Your Gitea address must be the final one.** Gitea Marketplace no longer follows redirects when it talks to Gitea's API, so your token can never be sent to an address you didn't enter. If your entry uses an address that redirects (for example `http://` that Gitea sends on to `https://`), it stops connecting with "Could not reach the Gitea server": choose **Reconfigure** on the entry under **Settings → Devices & services** and enter the address it redirects to. Release downloads that Gitea serves from object storage still work.
+- **Reconfigure** on each Gitea server's entry changes its address, access token and certificate check without removing and adding it again.
+- **Diagnostics leave out your Gitea address and account name** as well as the token.
+- Renaming an entity ID of Gitea Marketplace now keeps the entity in place, as Home Assistant 2026.11 allows.
+- Error messages (a rejected token, a failed sync or update) come from the translations and show the server they are about.
+- The status sensors have their own icons.
+
+### Repository
+
+- The release zip `gitea_marketplace.zip` now holds the `gitea_marketplace/` folder, ready to unpack into `custom_components/`, and is built byte for byte the same from the same code. `hacs.json` no longer sets `zip_release`: the Home Assistant Marketplace installs from the tagged source.
+- Releases are cut by pushing a `v<date>` tag: Gitea's `release.yml` checks tag, manifest and changelog agree, runs every check and publishes the release; GitHub's `release.yml` publishes every tag that has no GitHub release yet. New scripts: `release_notes.py`, `build_package.py`, `check_package.py`, `publish_gitea_release.py`, `plan_github_releases.py`.
+- Five workflows: `test.yml` and `release.yml` on Gitea (no actions, Python 3.14 image pinned by digest); `ci.yml` (ruff, hassfest, tests), `validate.yml` (the Home Assistant Marketplace check) and `release.yml` on GitHub, with actions pinned by commit and plain `git` instead of `actions/checkout` where pull requests run. Every workflow turns off `gh` telemetry and sets `DO_NOT_TRACK`, and a test checks it.
+- ruff (pinned by hash in `requirements-ci.txt`) lints and formats the code; every function has a docstring.
+- The integration uses `probatio` instead of `voluptuous`, drops `from __future__ import annotations`, has a base entity (`entity.py`), `icons.json`, translated exceptions, config entry versions with `async_migrate_entry`, and a `LICENSE` of its own.
+- New tests: `test_init.py`, `test_translations.py`, `test_release.py`, reconfigure and redirects; the panel tests are split per module and `frontend/package.json` is gone.
+- Documentation reorganised into `docs/Installation.md`, `Settings.md`, `Usage.md`, `Entities.md`, `Dashboards-and-Automations.md`, `Troubleshooting.md`, `Privacy.md`, `Marketplace-Conventions.md` and `Development.md`; new `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue templates and `tests/README.md`. The licence names soullink9.
 
 ## [0.5.1] - 2026-11-29
 
@@ -82,7 +101,6 @@ All notable changes to Gitea Marketplace are written down here. The format follo
 - Gitea workflow without `uses:` actions that tests every push and pull request and releases new versions with the `gitea_marketplace.zip` attachment; a GitHub workflow runs the same tests through the shared `scripts/`. Releasing is described in `CONTRIBUTING.md`.
 - Documentation of the Marketplace (HACS) repository, metadata, version and installation conventions that Gitea Marketplace follows (`docs/marketplace-conventions.md`).
 
-[Unreleased]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.4.0...HEAD
 [0.4.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace/compare/v0.2.0...v0.3.0

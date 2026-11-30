@@ -101,3 +101,22 @@ export const HA_MARKETPLACE_MANAGED = integration({
   ha_marketplace_repository: "someone/marketplace_thing",
   ha_marketplace_version: "0.9.0",
 });
+
+// Shared helpers for the view tests.
+
+export const ALL = [integration(), INSTALLED, UP_TO_DATE];
+
+export function state(overrides = {}) {
+  return {
+    integrations: ALL,
+    instances: [],
+    details: {},
+    search: "",
+    filter: "all",
+    ...overrides,
+  };
+}
+
+export function count(html, text) {
+  return html.split(text).length - 1;
+}

@@ -1,0 +1,12 @@
+{
+  "entity": {
+    "sensor": {
+      "integrations": {
+        "default": "mdi:puzzle"
+      },
+      "updates": {
+        "default": "mdi:package-up"
+      }
+    }
+  }
+}

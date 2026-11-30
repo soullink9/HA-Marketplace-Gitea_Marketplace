@@ -7,15 +7,13 @@ For one Gitea repository this works out:
   - which integrations it contains (custom_components/<domain>/manifest.json,
     or the root with content_in_root).
 
-It follows the Marketplace conventions in docs/marketplace-conventions.md.
+It follows the Marketplace conventions in docs/Marketplace-Conventions.md.
 Downloaded files are only parsed as JSON here, never executed.
 """
 
-from __future__ import annotations
-
+from dataclasses import dataclass
 import json
 import logging
-from dataclasses import dataclass
 from typing import Any
 
 from .api import GiteaClient, GiteaError, GiteaNotFoundError
@@ -186,6 +184,7 @@ class RepositoryScanner:
     """
 
     def __init__(self, client: GiteaClient, instance: str, entry_id: str) -> None:
+        """Keep the client and the ids that go into every repository and integration id."""
         self._client = client
         self._instance = instance
         self._entry_id = entry_id
@@ -225,9 +224,7 @@ class RepositoryScanner:
 
         default_branch = data.get("default_branch") or "main"
         releases = [
-            release_from_gitea(item)
-            for item in await self._client.list_releases(owner, name)
-            if not item.get("draft")
+            release_from_gitea(item) for item in await self._client.list_releases(owner, name) if not item.get("draft")
         ]
         tags = [item.get("name") for item in await self._client.list_tags(owner, name)]
         tags = [tag for tag in tags if isinstance(tag, str) and tag]
@@ -313,26 +310,20 @@ class RepositoryScanner:
                 if release.tag == ref_preference:
                     return AvailableRef(release.tag, REF_TYPE_RELEASE, release.version)
             if ref_preference in tags:
-                return AvailableRef(
-                    ref_preference, REF_TYPE_TAG, version_from_tag(ref_preference)
-                )
+                return AvailableRef(ref_preference, REF_TYPE_TAG, version_from_tag(ref_preference))
             if ref_preference == default_branch:
                 commit = default_commit
             else:
                 branch = await self._client.get_branch(owner, name, ref_preference)
                 commit = (branch.get("commit") or {}).get("id")
-            return AvailableRef(
-                ref_preference, REF_TYPE_BRANCH, development_version(ref_preference, commit)
-            )
+            return AvailableRef(ref_preference, REF_TYPE_BRANCH, development_version(ref_preference, commit))
 
         latest = pick_latest(releases, include_prereleases)
         if latest is not None:
             return AvailableRef(latest.tag, REF_TYPE_RELEASE, latest.version)
         if default_commit is None:
             return None
-        return AvailableRef(
-            default_branch, REF_TYPE_BRANCH, development_version(default_branch, default_commit)
-        )
+        return AvailableRef(default_branch, REF_TYPE_BRANCH, development_version(default_branch, default_commit))
 
     async def _read_contents(
         self, owner: str, name: str, repo_id: str, ref: str, cache_key: str
@@ -360,9 +351,7 @@ class RepositoryScanner:
                 raw = await self._client.get_file(owner, name, f"{path}/{MANIFEST_JSON}", ref)
                 if raw is None:
                     continue
-                integration = self._integration_from_manifest(
-                    raw, directory, path, f"{owner}/{name}"
-                )
+                integration = self._integration_from_manifest(raw, directory, path, f"{owner}/{name}")
                 if integration is not None:
                     integrations.append(integration)
 
@@ -375,9 +364,7 @@ class RepositoryScanner:
         return content
 
     @staticmethod
-    def _integration_from_manifest(
-        raw: bytes, directory: str | None, path: str, full_name: str
-    ) -> Integration | None:
+    def _integration_from_manifest(raw: bytes, directory: str | None, path: str, full_name: str) -> Integration | None:
         try:
             manifest = parse_manifest(raw, directory)
         except InvalidMetadataError as err:
@@ -393,9 +380,7 @@ class RepositoryScanner:
         )
 
 
-async def async_check_repository_access(
-    client: GiteaClient, owner: str, name: str
-) -> dict[str, Any]:
+async def async_check_repository_access(client: GiteaClient, owner: str, name: str) -> dict[str, Any]:
     """Return a repository's metadata if the account may read it.
 
     Used before a manually added repository is saved. Raises GiteaError

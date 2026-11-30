@@ -8,11 +8,9 @@ The access token is sent in the Authorization header and is never part of a
 URL, a log line or an exception message.
 """
 
-from __future__ import annotations
-
 import asyncio
-import logging
 from collections.abc import AsyncIterator
+import logging
 from typing import Any
 from urllib.parse import quote
 
@@ -20,12 +18,12 @@ import aiohttp
 from yarl import URL
 
 from .const import (
+    DOWNLOAD_TIMEOUT_SECONDS,
     MAX_PAGES,
     MAX_RETRIES,
     MAX_RETRY_WAIT_SECONDS,
     PAGE_SIZE,
     REQUEST_TIMEOUT_SECONDS,
-    DOWNLOAD_TIMEOUT_SECONDS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,6 +54,15 @@ class GiteaRateLimitError(GiteaError):
 
 class GiteaConnectionError(GiteaError):
     """Gitea could not be reached, or kept failing with a server error."""
+
+
+class GiteaRedirectError(GiteaConnectionError):
+    """Gitea answered an API request with a redirect, which is never followed.
+
+    Usually the configured address is not the final one (http instead of
+    https, a missing sub-path). Following it could send the token to another
+    address, so the user is asked to enter the final address instead.
+    """
 
 
 class GiteaResponseError(GiteaError):
@@ -148,6 +155,9 @@ class GiteaClient:
                     params=params,
                     headers=self._headers,
                     timeout=aiohttp.ClientTimeout(total=timeout),
+                    # The API never needs a redirect; one means the address
+                    # is not the final one (see GiteaRedirectError).
+                    allow_redirects=False,
                 )
             except (aiohttp.ClientError, TimeoutError) as err:
                 if attempt >= MAX_RETRIES:
@@ -162,18 +172,14 @@ class GiteaClient:
             if response.status == 429:
                 response.release()
                 if attempt >= MAX_RETRIES:
-                    raise GiteaRateLimitError(
-                        f"Gitea at {self.base_url} is rate limiting requests; try again later"
-                    )
+                    raise GiteaRateLimitError(f"Gitea at {self.base_url} is rate limiting requests; try again later")
                 await self._wait_before_retry(attempt, response.headers.get("Retry-After"))
                 continue
 
             if response.status in RETRYABLE_STATUSES:
                 response.release()
                 if attempt >= MAX_RETRIES:
-                    raise GiteaConnectionError(
-                        f"Gitea at {self.base_url} answered HTTP {response.status}"
-                    )
+                    raise GiteaConnectionError(f"Gitea at {self.base_url} answered HTTP {response.status}")
                 await self._wait_before_retry(attempt, None)
                 continue
 
@@ -184,13 +190,10 @@ class GiteaClient:
     async def _wait_before_retry(attempt: int, retry_after: str | None) -> None:
         """Wait before the next attempt: Retry-After if given, else back off."""
         wait = 2**attempt
-        if retry_after is not None:
-            try:
-                wait = int(retry_after)
-            except ValueError:
-                # Retry-After may also be an HTTP date; the back-off is close
-                # enough in that rare case.
-                pass
+        # Retry-After may also be an HTTP date; the back-off is close enough
+        # in that rare case, so a value that isn't a number is ignored.
+        if retry_after is not None and retry_after.strip().isdigit():
+            wait = int(retry_after)
         wait = max(1, min(wait, MAX_RETRY_WAIT_SECONDS))
         _LOGGER.debug("Retrying Gitea request in %s seconds", wait)
         await asyncio.sleep(wait)
@@ -199,9 +202,11 @@ class GiteaClient:
     def _raise_for_status(response: aiohttp.ClientResponse, path: str) -> None:
         """Turn an error status into the matching GiteaError."""
         status = response.status
-        if status < 400:
+        if status < 300:
             return
         response.release()
+        if status < 400:
+            raise GiteaRedirectError(f"Gitea answered {path} with a redirect (HTTP {status}); enter the final address")
         if status == 401:
             raise GiteaAuthError("Gitea rejected the access token")
         if status == 403:
@@ -217,9 +222,7 @@ class GiteaClient:
         except ValueError as err:
             raise GiteaResponseError(f"Gitea sent invalid JSON for {path}") from err
 
-    async def _get_paged(
-        self, path: str, params: dict[str, Any] | None = None
-    ) -> AsyncIterator[dict[str, Any]]:
+    async def _get_paged(self, path: str, params: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
         """Yield every item of a paged list endpoint.
 
         Gitea pages with ?page=N&limit=M. Paging stops at the first short
@@ -283,9 +286,7 @@ class GiteaClient:
 
     async def get_branch(self, owner: str, name: str, branch: str) -> dict[str, Any]:
         """Return a branch and its latest commit."""
-        return await self._get_json(
-            f"/repos/{_quote(owner)}/{_quote(name)}/branches/{_quote(branch)}"
-        )
+        return await self._get_json(f"/repos/{_quote(owner)}/{_quote(name)}/branches/{_quote(branch)}")
 
     async def list_tags(self, owner: str, name: str) -> list[dict[str, Any]]:
         """Return all tags, newest first."""
@@ -300,9 +301,7 @@ class GiteaClient:
         path = f"/repos/{_quote(owner)}/{_quote(name)}/releases"
         return [item async for item in self._get_paged(path)]
 
-    async def list_directory(
-        self, owner: str, name: str, path: str, ref: str
-    ) -> list[dict[str, Any]]:
+    async def list_directory(self, owner: str, name: str, path: str, ref: str) -> list[dict[str, Any]]:
         """Return the entries of a directory at a ref.
 
         An empty list means the directory does not exist at that ref.
@@ -319,9 +318,7 @@ class GiteaClient:
             return []
         return body
 
-    async def get_file(
-        self, owner: str, name: str, path: str, ref: str, max_bytes: int | None = None
-    ) -> bytes | None:
+    async def get_file(self, owner: str, name: str, path: str, ref: str, max_bytes: int | None = None) -> bytes | None:
         """Return a file's raw content at a ref, or None if it doesn't exist.
 
         With max_bytes, a larger file raises GiteaResponseError instead of
@@ -340,26 +337,20 @@ class GiteaClient:
     # Downloads
     # ------------------------------------------------------------------
 
-    async def download_archive(
-        self, owner: str, name: str, ref: str, max_bytes: int
-    ) -> bytes:
+    async def download_archive(self, owner: str, name: str, ref: str, max_bytes: int) -> bytes:
         """Download the zip archive of a repository at a ref."""
         path = f"/repos/{_quote(owner)}/{_quote(name)}/archive/{_quote(ref)}.zip"
         response = await self._request(path, timeout=DOWNLOAD_TIMEOUT_SECONDS)
         return await self._read_limited(response, max_bytes)
 
-    async def download_release_asset(
-        self, owner: str, name: str, tag: str, filename: str, max_bytes: int
-    ) -> bytes:
+    async def download_release_asset(self, owner: str, name: str, tag: str, filename: str, max_bytes: int) -> bytes:
         """Download a release attachment (hacs.json zip_release).
 
         The release's attachment list is read through the API, and the file
         is fetched from the attachment's download URL with the token, so
         private repositories work too.
         """
-        release = await self._get_json(
-            f"/repos/{_quote(owner)}/{_quote(name)}/releases/tags/{_quote(tag)}"
-        )
+        release = await self._get_json(f"/repos/{_quote(owner)}/{_quote(name)}/releases/tags/{_quote(tag)}")
         download_url = None
         for asset in release.get("assets") or []:
             if asset.get("name") == filename:
@@ -384,6 +375,10 @@ class GiteaClient:
         if base_path and path.startswith(f"{base_path}/"):
             path = path[len(base_path) :]
         download = f"{self.base_url}{path}"
+        # Unlike API requests, attachment downloads follow redirects: a Gitea
+        # that keeps attachments in object storage (SERVE_DIRECT) redirects
+        # to it. aiohttp drops the Authorization header when a redirect leads
+        # to another host, so the token stays on this server.
         try:
             response = await self._session.get(
                 download,
@@ -391,9 +386,7 @@ class GiteaClient:
                 timeout=aiohttp.ClientTimeout(total=DOWNLOAD_TIMEOUT_SECONDS),
             )
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise GiteaConnectionError(
-                f"Could not download from {self.base_url}: {type(err).__name__}"
-            ) from err
+            raise GiteaConnectionError(f"Could not download from {self.base_url}: {type(err).__name__}") from err
         self._raise_for_status(response, path)
         return await self._read_limited(response, max_bytes)
 

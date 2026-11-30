@@ -10,8 +10,6 @@ the saved and the source version and saves the source copy, as "Re-import
 blueprint" does. No restart is needed (see blueprints.py).
 """
 
-from __future__ import annotations
-
 from typing import Any
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
@@ -28,11 +26,14 @@ from . import GiteaMarketplaceConfigEntry
 from .blueprints import BlueprintCoordinator, BlueprintUpdateError, TrackedBlueprint
 from .const import DOMAIN, SIGNAL_INSTALLED_CHANGED
 from .coordinator import GiteaMarketplaceCoordinator
+from .entity import GiteaMarketplaceEntity
 from .installer import InstallError
 from .manager import GiteaMarketplace
 from .models import InstallRecord, Repository, integration_id
 from .repository import pending_update
 
+# One install at a time: installs swap directories in custom_components and
+# write the shared install records, so they must not overlap.
 PARALLEL_UPDATES = 1
 
 # The update entity's release summary may be at most 255 characters.
@@ -40,10 +41,12 @@ SUMMARY_LENGTH = 255
 
 
 def update_unique_id(domain: str) -> str:
+    """Return the unique id of an integration's update entity."""
     return f"{DOMAIN}_{domain}"
 
 
 def blueprint_unique_id(key: str) -> str:
+    """Return the unique id of a blueprint's update entity."""
     return f"{DOMAIN}_blueprint_{key}"
 
 
@@ -81,9 +84,7 @@ async def async_setup_entry(
             if marketplace.store.get(domain) is None:
                 known.discard(domain)
 
-    entry.async_on_unload(
-        async_dispatcher_connect(hass, SIGNAL_INSTALLED_CHANGED, forget_removed)
-    )
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_INSTALLED_CHANGED, forget_removed))
 
     blueprints = marketplace.blueprints
     if blueprints is not None and blueprints.config_entry is entry:
@@ -104,11 +105,7 @@ def _setup_blueprint_entities(
         current = blueprints.data or {}
         # A blueprint deleted and imported again gets its entity back.
         known.intersection_update(current)
-        new = [
-            BlueprintUpdate(hass, blueprints, tracked)
-            for key, tracked in current.items()
-            if key not in known
-        ]
+        new = [BlueprintUpdate(hass, blueprints, tracked) for key, tracked in current.items() if key not in known]
         known.update(current)
         if new:
             async_add_entities(new)
@@ -117,10 +114,11 @@ def _setup_blueprint_entities(
     entry.async_on_unload(blueprints.async_add_listener(add_new))
 
 
-class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], UpdateEntity):
+class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMarketplaceCoordinator], UpdateEntity):
     """The update entity of one installed integration."""
 
     _attr_has_entity_name = False
+    _follows_install_records = True
     _attr_supported_features = (
         UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS | UpdateEntityFeature.RELEASE_NOTES
     )
@@ -131,6 +129,7 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
         marketplace: GiteaMarketplace,
         domain: str,
     ) -> None:
+        """Set up the update entity of one installed integration, as update.<domain>."""
         super().__init__(coordinator)
         self._marketplace = marketplace
         self._domain = domain
@@ -153,10 +152,12 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
 
     @property
     def available(self) -> bool:
+        """Available while the integration is installed and its server answers."""
         return self._record is not None and super().available
 
     @property
     def name(self) -> str:
+        """The integration's name from its repository, else its domain."""
         repository = self._repository
         if repository is not None:
             for integration in repository.integrations:
@@ -166,6 +167,7 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
 
     @property
     def installed_version(self) -> str | None:
+        """The version installed now."""
         record = self._record
         return record.installed_version if record else None
 
@@ -187,6 +189,7 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
 
     @property
     def release_summary(self) -> str | None:
+        """The first lines of the offered release's notes."""
         release = self._pending_release()
         if release is None or not release.body:
             return None
@@ -197,6 +200,7 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
 
     @property
     def release_url(self) -> str | None:
+        """A link to the offered release on Gitea."""
         release = self._pending_release()
         if release is not None:
             return release.url
@@ -205,6 +209,7 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Where the integration came from (repository, ref)."""
         record = self._record
         if record is None:
             return None
@@ -222,6 +227,7 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
         return repository.latest_release
 
     async def async_release_notes(self) -> str | None:
+        """The full release notes of the offered version."""
         release = self._pending_release()
         if release is None:
             return None
@@ -238,7 +244,11 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
         record = self._record
         repository = self._repository
         if record is None or repository is None:
-            raise HomeAssistantError(f"{self._domain} is not managed by Gitea Marketplace")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="not_managed",
+                translation_placeholders={"domain": self._domain},
+            )
 
         self._attr_in_progress = True
         self._attr_update_percentage = 0
@@ -257,20 +267,19 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
                 progress=progress,
             )
         except InstallError as err:
-            raise HomeAssistantError(f"Updating {self._domain} failed: {err}") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="integration_update_failed",
+                translation_placeholders={"domain": self._domain, "error": str(err)},
+            ) from err
         finally:
             self._attr_in_progress = False
             self._attr_update_percentage = None
             self.async_write_ha_state()
 
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        self.async_on_remove(
-            async_dispatcher_connect(self.hass, SIGNAL_INSTALLED_CHANGED, self._installed_changed)
-        )
-
     @callback
-    def _installed_changed(self) -> None:
+    def _async_install_records_changed(self) -> None:
+        """Remove the entity once its integration is uninstalled, else write its state."""
         if self._record is None:
             # Uninstalled: the entity goes away with it.
             registry = er.async_get(self.hass)
@@ -282,24 +291,21 @@ class GiteaIntegrationUpdate(CoordinatorEntity[GiteaMarketplaceCoordinator], Upd
         self.async_write_ha_state()
 
 
-class BlueprintUpdate(CoordinatorEntity[BlueprintCoordinator], UpdateEntity):
+class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordinator], UpdateEntity):
     """The update entity of one saved blueprint that has a source_url."""
 
     _attr_has_entity_name = False
     _attr_supported_features = UpdateEntityFeature.INSTALL | UpdateEntityFeature.RELEASE_NOTES
 
-    def __init__(
-        self, hass: HomeAssistant, coordinator: BlueprintCoordinator, tracked: TrackedBlueprint
-    ) -> None:
+    def __init__(self, hass: HomeAssistant, coordinator: BlueprintCoordinator, tracked: TrackedBlueprint) -> None:
+        """Set up the update entity of one saved blueprint."""
         super().__init__(coordinator)
         self._key = tracked.key
         self._attr_unique_id = blueprint_unique_id(tracked.key)
         # update.blueprint_<file name>, as in update.blueprint_adaptive_light_controller;
         # a second blueprint with the same file name gets _2.
         stem = tracked.path.rsplit("/", 1)[-1].removesuffix(".yaml")
-        self.entity_id = async_generate_entity_id(
-            "update.{}", f"blueprint_{slugify(stem)}", hass=hass
-        )
+        self.entity_id = async_generate_entity_id("update.{}", f"blueprint_{slugify(stem)}", hass=hass)
         self._last_name = tracked.saved.name
 
     @property
@@ -308,10 +314,12 @@ class BlueprintUpdate(CoordinatorEntity[BlueprintCoordinator], UpdateEntity):
 
     @property
     def available(self) -> bool:
+        """Available while the blueprint is saved and tracked."""
         return self._tracked is not None and super().available
 
     @property
     def name(self) -> str:
+        """The blueprint's name followed by 'blueprint'."""
         tracked = self._tracked
         if tracked is not None:
             self._last_name = tracked.saved.name
@@ -319,11 +327,13 @@ class BlueprintUpdate(CoordinatorEntity[BlueprintCoordinator], UpdateEntity):
 
     @property
     def title(self) -> str | None:
+        """The blueprint's name, as the update's title."""
         tracked = self._tracked
         return tracked.saved.name if tracked else None
 
     @property
     def installed_version(self) -> str | None:
+        """The version of the saved copy."""
         tracked = self._tracked
         return tracked.saved.version if tracked else None
 
@@ -340,11 +350,13 @@ class BlueprintUpdate(CoordinatorEntity[BlueprintCoordinator], UpdateEntity):
 
     @property
     def release_url(self) -> str | None:
+        """The blueprint's source_url."""
         tracked = self._tracked
         return tracked.source_url if tracked else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
+        """The blueprint's domain and path."""
         tracked = self._tracked
         if tracked is None:
             return None
@@ -374,7 +386,11 @@ class BlueprintUpdate(CoordinatorEntity[BlueprintCoordinator], UpdateEntity):
         try:
             await self.coordinator.async_install(self._key)
         except BlueprintUpdateError as err:
-            raise HomeAssistantError(f"Updating the blueprint {self._key} failed: {err}") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="blueprint_update_failed",
+                translation_placeholders={"blueprint": self._key, "error": str(err)},
+            ) from err
         finally:
             self._attr_in_progress = False
             self.async_write_ha_state()

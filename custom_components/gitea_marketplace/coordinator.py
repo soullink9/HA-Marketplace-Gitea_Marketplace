@@ -11,8 +11,6 @@ On every sync it reads:
 and keeps those that contain at least one integration.
 """
 
-from __future__ import annotations
-
 import asyncio
 import logging
 from typing import Any
@@ -66,6 +64,7 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
         instance: str,
         store: InstalledStore,
     ) -> None:
+        """Set up the coordinator of one config entry; the interval comes from its options."""
         hours = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS)
         super().__init__(
             hass,
@@ -81,29 +80,35 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
 
     @property
     def include_prereleases(self) -> bool:
+        """Whether pre-releases are offered as updates."""
         return self.config_entry.options.get(CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES)
 
     @property
     def discovery(self) -> bool:
+        """Whether the account's repositories are discovered automatically."""
         return self.config_entry.options.get(CONF_DISCOVERY, DEFAULT_DISCOVERY)
 
     @property
     def include_public_repositories(self) -> bool:
-        return self.config_entry.options.get(
-            CONF_INCLUDE_PUBLIC_REPOSITORIES, DEFAULT_INCLUDE_PUBLIC_REPOSITORIES
-        )
+        """Whether discovery also lists every public repository on the server."""
+        return self.config_entry.options.get(CONF_INCLUDE_PUBLIC_REPOSITORIES, DEFAULT_INCLUDE_PUBLIC_REPOSITORIES)
 
     @property
     def manual_repositories(self) -> list[dict[str, Any]]:
+        """The repositories added by hand, as owner/name/ref dicts."""
         return list(self.config_entry.options.get(CONF_REPOSITORIES, []))
 
     async def _async_update_data(self) -> dict[str, Repository]:
         try:
             listed = await self._async_list_repositories()
         except GiteaAuthError as err:
-            raise ConfigEntryAuthFailed(str(err)) from err
+            raise self._auth_failed() from err
         except GiteaError as err:
-            raise UpdateFailed(str(err)) from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"url": self.client.base_url, "error": str(err)},
+            ) from err
 
         # (repository data, ref preference, manual) for every repository to scan.
         to_scan: dict[str, tuple[dict[str, Any], str | None, bool]] = {}
@@ -113,8 +118,7 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
                 to_scan[repository_id(self.instance, full_name)] = (data, None, False)
 
         wanted: list[tuple[str, str, str | None, bool]] = [
-            (item[CONF_OWNER], item[CONF_NAME], item.get(CONF_REF) or None, True)
-            for item in self.manual_repositories
+            (item[CONF_OWNER], item[CONF_NAME], item.get(CONF_REF) or None, True) for item in self.manual_repositories
         ]
         for record in self._store.all():
             if record.instance == self.instance:
@@ -136,7 +140,7 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
             try:
                 data = await self.client.get_repository(owner, name)
             except GiteaAuthError as err:
-                raise ConfigEntryAuthFailed(str(err)) from err
+                raise self._auth_failed() from err
             except GiteaError as err:
                 _LOGGER.warning("Could not read %s/%s: %s", owner, name, err)
                 unreadable.add(repo_id)
@@ -150,9 +154,7 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
             data, ref, manual = item
             async with semaphore:
                 try:
-                    return await self._scanner.async_scan(
-                        data, self.include_prereleases, ref, manual
-                    )
+                    return await self._scanner.async_scan(data, self.include_prereleases, ref, manual)
                 except GiteaAuthError:
                     raise
                 except GiteaError as err:
@@ -165,15 +167,21 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
         try:
             results = await asyncio.gather(*(scan(repo_id, to_scan[repo_id]) for repo_id in ids))
         except GiteaAuthError as err:
-            raise ConfigEntryAuthFailed(str(err)) from err
+            raise self._auth_failed() from err
 
-        repositories = {
-            repo_id: result for repo_id, result in zip(ids, results, strict=True) if result
-        }
+        repositories = {repo_id: result for repo_id, result in zip(ids, results, strict=True) if result}
         for repo_id in unreadable:
             if repo_id in previous and repo_id not in repositories:
                 repositories[repo_id] = previous[repo_id]
         return repositories
+
+    def _auth_failed(self) -> ConfigEntryAuthFailed:
+        """Return the error that starts reauthentication, with translated text."""
+        return ConfigEntryAuthFailed(
+            translation_domain=DOMAIN,
+            translation_key="auth_failed",
+            translation_placeholders={"url": self.client.base_url},
+        )
 
     async def async_apply_options(self) -> None:
         """Use changed options at once, without reloading the entry.
@@ -201,4 +209,5 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
         return listed
 
     def find_repository(self, repo_id: str) -> Repository | None:
+        """Return a repository of this instance by its id, if known."""
         return (self.data or {}).get(repo_id)

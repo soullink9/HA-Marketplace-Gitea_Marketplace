@@ -28,12 +28,10 @@ Marketplace has no install record for it. Taking control in the panel
 installs over it and writes a record, so from then on it is managed here.
 """
 
-from __future__ import annotations
-
+from dataclasses import dataclass
 import json
 import logging
 import os
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -97,6 +95,7 @@ class HaMarketplaceRegistry:
 
     def __init__(self, hass: HomeAssistant) -> None:
         # Current file first, the one it replaces as the fallback.
+        """Keep the Home Assistant instance; the list is read on demand."""
         self._paths = (
             Path(hass.config.path(HA_MARKETPLACE_STORAGE_FILE)),
             Path(hass.config.path(LEGACY_MARKETPLACE_STORAGE_FILE)),
@@ -105,13 +104,12 @@ class HaMarketplaceRegistry:
         self._entries: dict[str, HaMarketplaceEntry] = {}
 
     def get(self, domain: str) -> HaMarketplaceEntry | None:
+        """Return what the Home Assistant Marketplace knows about a domain, if anything."""
         return self._entries.get(domain)
 
     async def async_refresh(self, hass: HomeAssistant) -> None:
         """Read the storage file again if it changed since the last read."""
-        self._read_state, self._entries = await hass.async_add_executor_job(
-            self._read, self._read_state, self._entries
-        )
+        self._read_state, self._entries = await hass.async_add_executor_job(self._read, self._read_state, self._entries)
 
     def _read(
         self, read_state: tuple[Path, float] | None, entries: dict[str, HaMarketplaceEntry]

@@ -1,13 +1,11 @@
 """The panel's WebSocket commands and the panel registration."""
 
-from __future__ import annotations
-
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
+import pytest
 
 from custom_components.gitea_marketplace.const import (
     CONF_INCLUDE_PUBLIC_REPOSITORIES,
@@ -149,9 +147,7 @@ async def test_add_and_remove_repository(ws, hass: HomeAssistant, gitea: FakeGit
     assert hass.config_entries.async_get_entry(entry_id).options[CONF_REPOSITORIES] == []
 
 
-async def test_repository_changes_answer_without_reloading(
-    ws, hass: HomeAssistant, gitea: FakeGitea
-) -> None:
+async def test_repository_changes_answer_without_reloading(ws, hass: HomeAssistant, gitea: FakeGitea) -> None:
     # Removing a repository used to wait for all of Home Assistant to be
     # idle (and reload the entry), which left the panel busy. Now only this
     # instance syncs, and the answer already reflects the change.

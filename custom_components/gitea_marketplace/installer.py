@@ -17,19 +17,17 @@ Staging and backups live in <config>/.gitea_marketplace, on the same file
 system as custom_components, so the swap is an atomic rename.
 """
 
-from __future__ import annotations
-
+from collections.abc import Callable
+from datetime import UTC, datetime
 import errno
 import io
 import logging
 import os
+from pathlib import Path, PurePosixPath
 import shutil
 import stat
 import uuid
 import zipfile
-from collections.abc import Callable
-from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
 
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
@@ -85,6 +83,7 @@ class NotManagedError(InstallError):
 
 
 def restart_issue_id(domain: str) -> str:
+    """Return the repair issue id asking for a restart after a change to a domain."""
     return f"restart_required_{domain}"
 
 
@@ -92,6 +91,7 @@ class Installer:
     """Installs integrations into <config>/custom_components."""
 
     def __init__(self, hass: HomeAssistant, store: InstalledStore) -> None:
+        """Keep Home Assistant and the install records the installer updates."""
         self._hass = hass
         self._store = store
         self._config_dir = Path(hass.config.path())
@@ -128,9 +128,7 @@ class Installer:
 
         if not is_valid_domain(domain):
             raise InstallError(f"Invalid integration domain: {domain!r}")
-        integration = next(
-            (item for item in repository.integrations if item.domain == domain), None
-        )
+        integration = next((item for item in repository.integrations if item.domain == domain), None)
         if integration is None:
             raise InstallError(f"{repository.full_name} has no integration {domain!r}")
         self._check_existing(repository, domain, overwrite_existing)
@@ -148,9 +146,7 @@ class Installer:
             )
         report(10)
 
-        use_release_asset = (
-            hacs.zip_release and hacs.filename is not None and ref.ref_type == REF_TYPE_RELEASE
-        )
+        use_release_asset = hacs.zip_release and hacs.filename is not None and ref.ref_type == REF_TYPE_RELEASE
         if use_release_asset:
             assert hacs.filename is not None
             archive = await client.download_release_asset(
@@ -159,21 +155,15 @@ class Installer:
             # A zip_release attachment holds the integration's own files.
             candidates = ["", f"{CUSTOM_COMPONENTS}/{domain}"]
         else:
-            archive = await client.download_archive(
-                repository.owner, repository.name, ref.ref, MAX_ARCHIVE_BYTES
-            )
+            archive = await client.download_archive(repository.owner, repository.name, ref.ref, MAX_ARCHIVE_BYTES)
             candidates = [integration.path] if not hacs.content_in_root else [""]
         report(50)
 
         staging = self._work_dir / STAGING_DIRECTORY / uuid.uuid4().hex
         try:
-            staged = await self._hass.async_add_executor_job(
-                self._extract, archive, staging, domain, candidates
-            )
+            staged = await self._hass.async_add_executor_job(self._extract, archive, staging, domain, candidates)
             report(70)
-            await self._hass.async_add_executor_job(
-                self._swap_in, staged, domain, hacs.persistent_directory
-            )
+            await self._hass.async_add_executor_job(self._swap_in, staged, domain, hacs.persistent_directory)
         finally:
             await self._hass.async_add_executor_job(shutil.rmtree, staging, True)
         report(90)
@@ -200,9 +190,7 @@ class Installer:
         )
         return record
 
-    def _check_existing(
-        self, repository: Repository, domain: str, overwrite_existing: bool
-    ) -> None:
+    def _check_existing(self, repository: Repository, domain: str, overwrite_existing: bool) -> None:
         """Refuse to replace a directory this repository didn't install.
 
         Replacing one is only allowed with explicit confirmation
@@ -213,8 +201,7 @@ class Installer:
         record = self._store.get(domain)
         if record is not None and record.repository_id != repository.id:
             raise ExistingInstallationError(
-                f"{domain} is installed from {record.repository}; "
-                f"confirm to replace it with {repository.full_name}"
+                f"{domain} is installed from {record.repository}; confirm to replace it with {repository.full_name}"
             )
         if record is None and self.is_present(domain):
             raise ExistingInstallationError(
@@ -253,9 +240,7 @@ class Installer:
             names = {member.filename for member in files}
             root = _find_integration_root(names, candidates)
             if root is None:
-                raise InstallError(
-                    f"Unexpected archive structure: no {MANIFEST_JSON} for {domain} found"
-                )
+                raise InstallError(f"Unexpected archive structure: no {MANIFEST_JSON} for {domain} found")
 
             target = staging / domain
             target.mkdir(parents=True)

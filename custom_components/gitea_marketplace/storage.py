@@ -6,8 +6,6 @@ can only be installed once in custom_components, whichever server it came
 from.
 """
 
-from __future__ import annotations
-
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
@@ -19,27 +17,31 @@ class InstalledStore:
     """Reads and writes the install records."""
 
     def __init__(self, hass: HomeAssistant) -> None:
+        """Open the store; call async_load before use."""
         self._store: Store[dict[str, dict]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._records: dict[str, InstallRecord] = {}
 
     async def async_load(self) -> None:
+        """Read the install records from storage."""
         data = await self._store.async_load() or {}
         records = data.get("installed", {})
-        self._records = {
-            domain: InstallRecord.from_dict(record) for domain, record in records.items()
-        }
+        self._records = {domain: InstallRecord.from_dict(record) for domain, record in records.items()}
 
     def get(self, domain: str) -> InstallRecord | None:
+        """Return the install record of a domain, if any."""
         return self._records.get(domain)
 
     def all(self) -> list[InstallRecord]:
+        """Return every install record."""
         return sorted(self._records.values(), key=lambda record: record.domain)
 
     async def async_set(self, record: InstallRecord) -> None:
+        """Save an install record, replacing one for the same domain."""
         self._records[record.domain] = record
         await self._async_save()
 
     async def async_remove(self, domain: str) -> None:
+        """Forget the install record of a domain."""
         self._records.pop(domain, None)
         await self._async_save()
 

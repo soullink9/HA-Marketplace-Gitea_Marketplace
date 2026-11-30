@@ -1,7 +1,5 @@
 """Repository discovery, metadata validation and version handling."""
 
-from __future__ import annotations
-
 import json
 
 import pytest

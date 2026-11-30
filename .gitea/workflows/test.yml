@@ -1,0 +1,61 @@
+# Lint, test and build the zip on every push and pull request on Gitea.
+#
+# No `uses:` actions: nothing is downloaded from GitHub, so Gitea keeps testing
+# when GitHub is down. Every step calls the same scripts/ as the GitHub
+# workflows. See CONTRIBUTING.md.
+
+name: Test
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by test_release.py.
+  GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_NO_INPUT: "1"
+
+# Gitea's runner would otherwise use sh inside the container.
+defaults:
+  run:
+    shell: bash
+
+# Gitea versions without workflow permissions ignore this key. Then set the
+# repository's default Actions token to read-only (Settings > Actions).
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # Python 3.14, what Home Assistant 2026.11 runs on, on Debian trixie; pinned by digest.
+    container:
+      image: python:3.14-trixie@sha256:40bc16b613d4d54b03d301542b3123b855b167a66436bfdc91004e46d3a64043
+    steps:
+      - name: Fetch the commit
+        env:
+          SERVER_URL: ${{ vars.GITEA_INTERNAL_URL || gitea.server_url }}
+          REPOSITORY: ${{ gitea.repository }}
+          SHA: ${{ gitea.sha }}
+          REF: ${{ gitea.ref }}
+          ACTOR: ${{ gitea.actor }}
+          TOKEN: ${{ gitea.token }}
+        run: |
+          # Plain git instead of actions/checkout. The token travels only in a
+          # header from the environment, never on the command line or in .git/config.
+          credentials="$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: Basic ${credentials}"
+          git init -q .
+          git fetch -q --depth 1 "${SERVER_URL%/}/${REPOSITORY}.git" "$SHA" || git fetch -q --depth 1 "${SERVER_URL%/}/${REPOSITORY}.git" "$REF"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
+
+      - name: Install the tools
+        run: scripts/install-tools.sh
+
+      - name: Lint, test and build the zip
+        run: scripts/check.sh

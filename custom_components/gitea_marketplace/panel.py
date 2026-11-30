@@ -6,8 +6,6 @@ panel_custom, the supported way for integrations to add a panel. Home
 Assistant Core and the Marketplace's own panel are left untouched.
 """
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 

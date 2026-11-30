@@ -9,12 +9,9 @@ The options flow changes the update interval, discovery and pre-releases,
 and adds or removes repositories by hand.
 """
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import Any
 
-import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryState,
@@ -26,6 +23,7 @@ from homeassistant.config_entries import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+import probatio
 
 from .api import (
     GiteaAuthError,
@@ -64,6 +62,8 @@ from .const import (
 )
 from .repository import async_check_repository_access
 
+EXAMPLE_URL = "https://gitea.example.com"
+
 
 class CannotConnect(Exception):
     """Gitea could not be reached."""
@@ -77,9 +77,7 @@ class UsernameMismatch(Exception):
     """The token belongs to another account than the username given."""
 
 
-async def async_validate_credentials(
-    hass: HomeAssistant, url: str, username: str, token: str, verify_ssl: bool
-) -> str:
+async def async_validate_credentials(hass: HomeAssistant, url: str, username: str, token: str, verify_ssl: bool) -> str:
     """Check the token against Gitea; return the account's login name."""
     session = async_get_clientsession(hass, verify_ssl=verify_ssl)
     client = GiteaClient(session, url, token)
@@ -95,9 +93,7 @@ async def async_validate_credentials(
     return login
 
 
-async def async_validate_repository(
-    client: GiteaClient, owner: str, name: str, ref: str | None
-) -> str | None:
+async def async_validate_repository(client: GiteaClient, owner: str, name: str, ref: str | None) -> str | None:
     """Check a manually added repository; return an error key or None.
 
     The account must be able to read it, and a given branch or tag must
@@ -107,7 +103,7 @@ async def async_validate_repository(
         data = await async_check_repository_access(client, owner, name)
     except GiteaAuthError:
         return "invalid_auth"
-    except (GiteaNotFoundError, GiteaPermissionError):
+    except GiteaNotFoundError, GiteaPermissionError:
         return "repository_not_found"
     except GiteaConnectionError:
         return "cannot_connect"
@@ -139,9 +135,14 @@ def _interval_selector() -> selector.NumberSelector:
 class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
     """Connect Home Assistant to a Gitea server."""
 
+    # Bump MINOR_VERSION (or VERSION, for a change older code can't read)
+    # whenever what is stored in entry.data or entry.options changes, and add
+    # the step to async_migrate_entry in __init__.py.
     VERSION = 1
+    MINOR_VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for the Gitea address, account and token, and check them."""
         errors: dict[str, str] = {}
         if user_input is not None:
             url = normalize_base_url(user_input[CONF_URL])
@@ -179,38 +180,37 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
 
         defaults = user_input or {}
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(CONF_URL, default=defaults.get(CONF_URL, "")): selector.TextSelector(
+                probatio.Required(CONF_URL, default=defaults.get(CONF_URL, "")): selector.TextSelector(
                     selector.TextSelectorConfig(type=selector.TextSelectorType.URL)
                 ),
-                vol.Required(CONF_USERNAME, default=defaults.get(CONF_USERNAME, "")): str,
-                vol.Required(CONF_TOKEN): selector.TextSelector(
+                probatio.Required(CONF_USERNAME, default=defaults.get(CONF_USERNAME, "")): str,
+                probatio.Required(CONF_TOKEN): selector.TextSelector(
                     selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
                 ),
-                vol.Required(
+                probatio.Required(
                     CONF_UPDATE_INTERVAL,
                     default=defaults.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS),
                 ): _interval_selector(),
-                vol.Required(
-                    CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)
-                ): bool,
+                probatio.Required(CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)): bool,
             }
         )
         return self.async_show_form(
             step_id="user",
             data_schema=schema,
             errors=errors,
-            description_placeholders={"name": NAME},
+            # Example addresses go in as placeholders: hassfest refuses URLs
+            # written into translation strings.
+            description_placeholders={"name": NAME, "example_url": EXAMPLE_URL},
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         """Gitea rejected the token: ask for a new one."""
         return await self.async_step_reauth_confirm()
 
-    async def async_step_reauth_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for a new token and check it before saving it."""
         entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -229,15 +229,13 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
             except CannotConnect:
                 errors["base"] = "cannot_connect"
             else:
-                return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_TOKEN: user_input[CONF_TOKEN]}
-                )
+                return self.async_update_reload_and_abort(entry, data_updates={CONF_TOKEN: user_input[CONF_TOKEN]})
 
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_TOKEN): selector.TextSelector(
+                    probatio.Required(CONF_TOKEN): selector.TextSelector(
                         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
                     )
                 }
@@ -249,9 +247,61 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Change the address, token or certificate check of the same account on the same server.
+
+        The address may change only in ways that keep the server's identity
+        (host, port and path), such as http becoming https: every install
+        record and repository id is tied to it.
+        """
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            url = normalize_base_url(user_input[CONF_URL])
+            try:
+                login = await async_validate_credentials(
+                    self.hass, url, entry.data[CONF_USERNAME], user_input[CONF_TOKEN], user_input[CONF_VERIFY_SSL]
+                )
+            except InvalidAuth:
+                errors["base"] = "invalid_auth"
+            except UsernameMismatch:
+                errors["base"] = "username_mismatch"
+            except CannotConnect:
+                errors["base"] = "cannot_connect"
+            else:
+                await self.async_set_unique_id(f"{instance_id(url)}:{login.lower()}")
+                self._abort_if_unique_id_mismatch()
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={
+                        CONF_URL: url,
+                        CONF_TOKEN: user_input[CONF_TOKEN],
+                        CONF_VERIFY_SSL: user_input[CONF_VERIFY_SSL],
+                    },
+                )
+
+        defaults = user_input or entry.data
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required(CONF_URL, default=defaults.get(CONF_URL, "")): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.URL)
+                    ),
+                    probatio.Required(CONF_TOKEN): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    ),
+                    probatio.Required(CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)): bool,
+                }
+            ),
+            errors=errors,
+            description_placeholders={CONF_USERNAME: entry.data[CONF_USERNAME], CONF_URL: entry.data[CONF_URL]},
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the options flow (settings and repositories added by hand)."""
         return GiteaMarketplaceOptionsFlow()
 
 
@@ -262,6 +312,7 @@ class GiteaMarketplaceOptionsFlow(OptionsFlowWithReload):
     """
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Offer the settings and the repository steps."""
         return self.async_show_menu(
             step_id="init",
             menu_options=["settings", "add_repository", "remove_repository"],
@@ -277,9 +328,8 @@ class GiteaMarketplaceOptionsFlow(OptionsFlowWithReload):
         options.setdefault(CONF_REPOSITORIES, [])
         return options
 
-    async def async_step_settings(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Change the update interval, discovery, pre-releases and blueprint checks."""
         options = self._options()
         if user_input is not None:
             options[CONF_UPDATE_INTERVAL] = int(user_input[CONF_UPDATE_INTERVAL])
@@ -291,29 +341,24 @@ class GiteaMarketplaceOptionsFlow(OptionsFlowWithReload):
 
         return self.async_show_form(
             step_id="settings",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(
+                    probatio.Required(
                         CONF_UPDATE_INTERVAL, default=options[CONF_UPDATE_INTERVAL]
                     ): _interval_selector(),
-                    vol.Required(CONF_DISCOVERY, default=options[CONF_DISCOVERY]): bool,
-                    vol.Required(
+                    probatio.Required(CONF_DISCOVERY, default=options[CONF_DISCOVERY]): bool,
+                    probatio.Required(
                         CONF_INCLUDE_PUBLIC_REPOSITORIES,
                         default=options[CONF_INCLUDE_PUBLIC_REPOSITORIES],
                     ): bool,
-                    vol.Required(
-                        CONF_INCLUDE_PRERELEASES, default=options[CONF_INCLUDE_PRERELEASES]
-                    ): bool,
-                    vol.Required(
-                        CONF_TRACK_BLUEPRINTS, default=options[CONF_TRACK_BLUEPRINTS]
-                    ): bool,
+                    probatio.Required(CONF_INCLUDE_PRERELEASES, default=options[CONF_INCLUDE_PRERELEASES]): bool,
+                    probatio.Required(CONF_TRACK_BLUEPRINTS, default=options[CONF_TRACK_BLUEPRINTS]): bool,
                 }
             ),
         )
 
-    async def async_step_add_repository(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_add_repository(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Add a repository by hand, once Gitea confirms the account can read it."""
         errors: dict[str, str] = {}
         if user_input is not None:
             owner = user_input[CONF_OWNER].strip()
@@ -330,26 +375,23 @@ class GiteaMarketplaceOptionsFlow(OptionsFlowWithReload):
                 errors["base"] = error
             else:
                 options = self._options()
-                options[CONF_REPOSITORIES] = add_manual_repository(
-                    options[CONF_REPOSITORIES], owner, name, ref
-                )
+                options[CONF_REPOSITORIES] = add_manual_repository(options[CONF_REPOSITORIES], owner, name, ref)
                 return self.async_create_entry(data=options)
 
         return self.async_show_form(
             step_id="add_repository",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_OWNER): str,
-                    vol.Required(CONF_NAME): str,
-                    vol.Optional(CONF_REF): str,
+                    probatio.Required(CONF_OWNER): str,
+                    probatio.Required(CONF_NAME): str,
+                    probatio.Optional(CONF_REF): str,
                 }
             ),
             errors=errors,
         )
 
-    async def async_step_remove_repository(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_remove_repository(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Remove repositories that were added by hand."""
         options = self._options()
         repositories = options[CONF_REPOSITORIES]
         if not repositories:
@@ -357,18 +399,16 @@ class GiteaMarketplaceOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             remove = set(user_input[CONF_REPOSITORIES])
             options[CONF_REPOSITORIES] = [
-                item
-                for item in repositories
-                if f"{item[CONF_OWNER]}/{item[CONF_NAME]}" not in remove
+                item for item in repositories if f"{item[CONF_OWNER]}/{item[CONF_NAME]}" not in remove
             ]
             return self.async_create_entry(data=options)
 
         choices = [f"{item[CONF_OWNER]}/{item[CONF_NAME]}" for item in repositories]
         return self.async_show_form(
             step_id="remove_repository",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_REPOSITORIES): selector.SelectSelector(
+                    probatio.Required(CONF_REPOSITORIES): selector.SelectSelector(
                         selector.SelectSelectorConfig(options=choices, multiple=True)
                     )
                 }
@@ -381,9 +421,5 @@ def add_manual_repository(
 ) -> list[dict[str, Any]]:
     """Return the list with a repository added, or its ref updated if present."""
     full_name = f"{owner}/{name}".lower()
-    kept = [
-        item
-        for item in repositories
-        if f"{item[CONF_OWNER]}/{item[CONF_NAME]}".lower() != full_name
-    ]
+    kept = [item for item in repositories if f"{item[CONF_OWNER]}/{item[CONF_NAME]}".lower() != full_name]
     return [*kept, {CONF_OWNER: owner, CONF_NAME: name, CONF_REF: ref}]

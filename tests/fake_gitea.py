@@ -5,13 +5,11 @@ in the test, so discovery, installer and update tests run without HTTP.
 The HTTP side of GiteaClient is tested on its own in test_api.py.
 """
 
-from __future__ import annotations
-
+from dataclasses import dataclass, field
 import io
 import json
-import zipfile
-from dataclasses import dataclass, field
 from typing import Any
+import zipfile
 
 from custom_components.gitea_marketplace.api import (
     GiteaAuthError,
@@ -57,7 +55,7 @@ def make_zip(files: dict[str, bytes], top: str | None = None, symlinks: dict[str
             archive.writestr(name, content)
         for path, target in (symlinks or {}).items():
             info = zipfile.ZipInfo(f"{top}/{path}" if top else path)
-            info.external_attr = (0o120777 << 16)
+            info.external_attr = 0o120777 << 16
             archive.writestr(info, target)
     return buffer.getvalue()
 
@@ -203,9 +201,7 @@ class FakeGitea:
                 entries[first] = "dir" if "/" in rest else "file"
         return [{"name": entry, "type": kind} for entry, kind in sorted(entries.items())]
 
-    async def get_file(
-        self, owner: str, name: str, path: str, ref: str, max_bytes: int | None = None
-    ) -> bytes | None:
+    async def get_file(self, owner: str, name: str, path: str, ref: str, max_bytes: int | None = None) -> bytes | None:
         self.calls.append(("get_file", (owner, name, path, ref)))
         data = self._repo(owner, name).files.get(ref, {}).get(path)
         if data is not None and max_bytes is not None and len(data) > max_bytes:
@@ -221,9 +217,7 @@ class FakeGitea:
             raise GiteaNotFoundError(f"No ref {ref}")
         return make_zip(repo.files[ref], top=name.lower())
 
-    async def download_release_asset(
-        self, owner: str, name: str, tag: str, filename: str, max_bytes: int
-    ) -> bytes:
+    async def download_release_asset(self, owner: str, name: str, tag: str, filename: str, max_bytes: int) -> bytes:
         repo = self._repo(owner, name)
         self.calls.append(("download_release_asset", (owner, name, tag, filename)))
         if (tag, filename) not in repo.assets:

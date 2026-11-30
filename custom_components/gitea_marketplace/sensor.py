@@ -6,8 +6,6 @@
 They carry names and versions only, never credentials.
 """
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -17,20 +15,24 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import GiteaMarketplaceConfigEntry
-from .const import CONF_URL, DOMAIN, NAME, SIGNAL_INSTALLED_CHANGED
+from .const import DOMAIN
 from .coordinator import GiteaMarketplaceCoordinator
+from .entity import GiteaMarketplaceEntity, instance_device_info
 from .manager import GiteaMarketplace
+
+# The sensors only read the coordinator's data; it does all the fetching.
+PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
 class GiteaSensorDescription(SensorEntityDescription):
+    """A status sensor: how to read its value and attributes."""
+
     value: Callable[[GiteaMarketplace, GiteaMarketplaceCoordinator], int]
     attributes: Callable[[GiteaMarketplace, GiteaMarketplaceCoordinator], dict[str, Any]]
 
@@ -47,8 +49,7 @@ def _updates(marketplace: GiteaMarketplace, coordinator: GiteaMarketplaceCoordin
     return sorted(
         record.domain
         for record in marketplace.store.all()
-        if marketplace.coordinator_for_record(record) is coordinator
-        and marketplace.has_update(record)
+        if marketplace.coordinator_for_record(record) is coordinator and marketplace.has_update(record)
     )
 
 
@@ -65,9 +66,7 @@ SENSORS = (
         translation_key="updates",
         state_class=SensorStateClass.MEASUREMENT,
         value=lambda marketplace, coordinator: len(_updates(marketplace, coordinator)),
-        attributes=lambda marketplace, coordinator: {
-            "domains": _updates(marketplace, coordinator)
-        },
+        attributes=lambda marketplace, coordinator: {"domains": _updates(marketplace, coordinator)},
     ),
 )
 
@@ -77,16 +76,16 @@ async def async_setup_entry(
     entry: GiteaMarketplaceConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    """Add the status sensors of one Gitea instance."""
     marketplace: GiteaMarketplace = hass.data[DOMAIN]
-    async_add_entities(
-        GiteaStatusSensor(entry.runtime_data, marketplace, description) for description in SENSORS
-    )
+    async_add_entities(GiteaStatusSensor(entry.runtime_data, marketplace, description) for description in SENSORS)
 
 
-class GiteaStatusSensor(CoordinatorEntity[GiteaMarketplaceCoordinator], SensorEntity):
+class GiteaStatusSensor(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMarketplaceCoordinator], SensorEntity):
     """One status number of a Gitea instance."""
 
     _attr_has_entity_name = True
+    _follows_install_records = True
     entity_description: GiteaSensorDescription
 
     def __init__(
@@ -95,33 +94,19 @@ class GiteaStatusSensor(CoordinatorEntity[GiteaMarketplaceCoordinator], SensorEn
         marketplace: GiteaMarketplace,
         description: GiteaSensorDescription,
     ) -> None:
+        """Set up one status sensor on the instance's device."""
         super().__init__(coordinator)
         self._marketplace = marketplace
         self.entity_description = description
-        entry = coordinator.config_entry
-        self._attr_unique_id = f"{entry.entry_id}_{description.key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=f"{NAME} {coordinator.instance}",
-            manufacturer="Gitea",
-            entry_type=DeviceEntryType.SERVICE,
-            configuration_url=entry.data[CONF_URL],
-        )
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{description.key}"
+        self._attr_device_info = instance_device_info(coordinator)
 
     @property
     def native_value(self) -> int:
+        """The number this sensor counts."""
         return self.entity_description.value(self._marketplace, self.coordinator)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        """The domains behind the number."""
         return self.entity_description.attributes(self._marketplace, self.coordinator)
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        self.async_on_remove(
-            async_dispatcher_connect(self.hass, SIGNAL_INSTALLED_CHANGED, self._refresh)
-        )
-
-    @callback
-    def _refresh(self) -> None:
-        self.async_write_ha_state()

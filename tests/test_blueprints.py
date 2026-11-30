@@ -1,11 +1,8 @@
 """Blueprint updates: versions, sources, update entities and installing."""
 
-from __future__ import annotations
-
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import pytest
 from aiohttp import ClientResponseError
 from homeassistant.components.update import ATTR_INSTALLED_VERSION, ATTR_LATEST_VERSION, ATTR_RELEASE_URL
 from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON
@@ -14,6 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import yaml as yaml_util
+import pytest
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.gitea_marketplace.blueprints import (
@@ -154,7 +152,10 @@ def test_content_decides_without_versions() -> None:
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
-        (f"{BASE_URL}/owner/blueprints/src/branch/main/lights/lights.yaml", ("owner", "blueprints", "main", "lights/lights.yaml")),
+        (
+            f"{BASE_URL}/owner/blueprints/src/branch/main/lights/lights.yaml",
+            ("owner", "blueprints", "main", "lights/lights.yaml"),
+        ),
         (f"{BASE_URL}/owner/blueprints/raw/tag/v1.0.0/lights.yaml", ("owner", "blueprints", "v1.0.0", "lights.yaml")),
         (f"{BASE_URL}/owner/blueprints/src/branch/main", None),
         (f"{BASE_URL}/owner/blueprints/blob/main/lights.yaml", None),
@@ -420,9 +421,7 @@ async def test_panel_lists_and_updates_blueprints(
     await client.send_json({"id": 2, "type": f"{DOMAIN}/blueprint/update", "key": row["key"]})
     assert not (await client.receive_json())["success"]
 
-    await client.send_json(
-        {"id": 3, "type": f"{DOMAIN}/blueprint/update", "key": row["key"], "confirm": True}
-    )
+    await client.send_json({"id": 3, "type": f"{DOMAIN}/blueprint/update", "key": row["key"], "confirm": True})
     response = await client.receive_json()
     assert response["success"]
     [row] = response["result"]["blueprints"]

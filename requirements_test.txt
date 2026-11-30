@@ -1,3 +1,3 @@
-# Home Assistant's own test framework for custom integrations. It pins the
-# matching homeassistant release, aiohttp and pytest.
+# Home Assistant's test framework for custom integrations. 0.13.375 brings Home Assistant 2026.10.4 (and its
+# pytest and aiohttp): no release for 2026.11 exists yet. Move it forward as soon as one does.
 pytest-homeassistant-custom-component==0.13.375

@@ -1,0 +1,96 @@
+# Publish on GitHub every version tag that has no GitHub release yet.
+#
+# Gitea is the main copy; its push mirror brings main and the tags here, but
+# not the releases. This runs on every mirror push (main or tags) and by hand,
+# and publishes each missing release, oldest first, with the same zip, title
+# and notes as on Gitea. Why every missing tag: GitHub starts no tag workflow
+# when a push brings more than three tags. Never tag or release on GitHub by
+# hand; GitHub follows Gitea.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*", "V*.*.*"]
+  workflow_dispatch:
+
+env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by test_release.py.
+  GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PUBLIC_REPOSITORY: soullink9/HA-Marketplace-Gitea_Marketplace
+
+defaults:
+  run:
+    shell: bash
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tags: ${{ steps.plan.outputs.tags }}
+      latest: ${{ steps.plan.outputs.latest }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the releases still missing
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 1000 --json tagName,isDraft > "$RUNNER_TEMP/releases.json"
+          python3 scripts/plan_github_releases.py "$RUNNER_TEMP/releases.json" "$GITHUB_OUTPUT"
+
+  release:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        tag: ${{ fromJSON(needs.plan.outputs.tags) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ matrix.tag }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Build the zip
+        run: python3 scripts/build_package.py
+      - name: Write the release notes
+        id: notes
+        env:
+          TAG: ${{ matrix.tag }}
+        run: python3 scripts/release_notes.py "$TAG" "$PUBLIC_REPOSITORY" dist/notes.md >> "$GITHUB_OUTPUT"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.tag }}
+          TITLE: ${{ steps.notes.outputs.title }}
+          LATEST: ${{ matrix.tag == needs.plan.outputs.latest }}
+        run: |
+          # A draft left on the tag (for example after a tag was deleted and pushed
+          # again) is removed and published afresh.
+          if gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null | grep -qx true; then
+            gh release delete "$TAG" --yes
+          fi
+          gh release create "$TAG" --verify-tag --title "$TITLE" --notes-file dist/notes.md \
+            --latest="$LATEST" dist/gitea_marketplace.zip

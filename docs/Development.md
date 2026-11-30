@@ -1,0 +1,132 @@
+# Development
+
+How Gitea Marketplace is built, tested and released. [CONTRIBUTING.md](../CONTRIBUTING.md) has the standards and the release steps.
+
+## File structure
+
+```text
+custom_components/gitea_marketplace/
+  __init__.py        setup, unload and migration of each Gitea server's config entry
+  manifest.json      integration metadata; its "version" is the only version number
+  LICENSE            the MIT licence, shipped with the integration
+  config_flow.py     connecting a Gitea server, reauthentication, reconfigure, the Configure form
+  const.py           constants, option keys and defaults
+  api.py             Gitea REST API client: the only place that talks to Gitea
+  models.py          repository, integration, release and install record data
+  version.py         tag names, version comparison, latest release
+  repository.py      reading a repository: integrations, manifest.json, hacs.json, releases
+  coordinator.py     scheduled sync, one DataUpdateCoordinator per Gitea server
+  manager.py         state shared by all servers: install records, installer, lookups
+  ha_marketplace.py  reads which integrations the Home Assistant Marketplace manages
+  icons.py           integration brand icons for the panel, from disk or Gitea
+  storage.py         install records in Home Assistant storage
+  installer.py       install, update, removal, backup and rollback
+  blueprints.py      blueprint updates: versions, fetching sources, re-saving
+  entity.py          base entity: install-record updates, the server's device, entity ID renames
+  update.py          update entities (integrations and blueprints)
+  sensor.py          status sensors
+  diagnostics.py     diagnostics, with token, address and account redacted
+  websocket.py       WebSocket commands for the panel (administrators only)
+  panel.py           serves frontend/ and brand/, and registers the sidebar panel
+  translations/en.json  all text: forms, entity names, exceptions, repairs (English only)
+  icons.json         entity icons by translation key
+  brand/             icon.png (256 px) and icon@2x.png (512 px)
+  frontend/          the panel: plain JavaScript modules, no framework, no build
+    gitea-marketplace.js   the <gitea-marketplace-panel> element: state, actions
+    lib/                   WebSocket calls, HTML escaping, filters, confirmations, styles
+    views/                 Repositories, Installed, Updates, Settings
+    components/            integration card, icon, details, release list, confirm dialog
+tests/               pytest with Home Assistant's test framework; tests/frontend/ for the panel
+scripts/             checks and release steps shared by every workflow
+.gitea/workflows/    test.yml and release.yml on Gitea (the main copy)
+.github/workflows/   ci.yml, validate.yml and release.yml on the GitHub mirror
+docs/                these pages; docs/images/icon.svg is the source of the icon and logo
+```
+
+## How an update works
+
+1. Each Gitea server's coordinator syncs on the update interval. It lists the repositories (discovery, public repositories, ones added by hand, and those of installed integrations), reads each one with at most four at a time, and keeps those that contain an integration. A repository that can't be read keeps its last known state; a rejected token starts reauthentication.
+2. For each repository, `repository.py` finds the integrations and the version on offer: the newest release (pre-releases only when allowed), else the default branch as a development version.
+3. The update entities and sensors compare the offer with the install records. An update is offered only when it is newer than what is installed.
+4. Installing downloads the archive (or the release attachment with `zip_release`), checks it, unpacks it into `.gitea_marketplace/staging/`, swaps it into `custom_components/` with an atomic rename, keeps the old copy in `.gitea_marketplace/backups/`, writes the install record and raises a repair asking for a restart. On any failure the old copy is put back.
+
+Blueprints follow the same idea in `blueprints.py`, with one coordinator for all servers.
+
+## Data shapes
+
+- **Repository id:** `<server>/<owner>/<name>`, lower case, for example `gitea.example.com/owner/repository`; the server part is host, port and path of the Gitea address.
+- **Integration id:** `<repository id>#<domain>`.
+- **Install record** (in `.storage/gitea_marketplace.installed`): domain, repository, repository id, server, installed version, ref and kind (release, tag, branch), commit and time; see [Usage](Usage.md#install-records).
+- **Config entry:** `data` holds url, username, token and verify_ssl; `options` holds update_interval, discovery, include_public_repositories, include_prereleases, track_blueprints and repositories (owner, name, ref). Format version 1.1; any change bumps it and adds a step to `async_migrate_entry`.
+
+## Entity naming and IDs
+
+The sensors use `has_entity_name` with names from `translations/en.json` and icons from `icons.json`; their unique ids are `<entry id>_integrations` and `<entry id>_updates`. Update entities are named after what they update, with unique ids `gitea_marketplace_<domain>` and `gitea_marketplace_blueprint_<blueprint path>`, and get the entity ids `update.<domain>` and `update.blueprint_<file name>`. Unique ids never change. Every entity defines Home Assistant 2026.11's `async_entity_id_changed` (in `entity.py`), so renaming an entity ID moves it in place.
+
+## Data sources
+
+Only the Gitea REST API (`/api/v1`) of each configured server, through `api.py`, plus each blueprint's `source_url` through Home Assistant's own blueprint importer. [Privacy](Privacy.md) lists every request.
+
+## Security trade-offs
+
+- **Private addresses are allowed.** Gitea usually runs on the local network, so requests to private IP addresses are not blocked.
+- **Attachment downloads follow redirects.** API requests never do, but Gitea can serve release attachments from object storage through a redirect. aiohttp drops the `Authorization` header when a redirect changes the origin, so the token stays with Gitea.
+- **One install at a time.** The update platform sets `PARALLEL_UPDATES = 1` rather than 0: installs swap folders in `custom_components` and write the shared install records, so they must not overlap. The sensors use 0.
+- **Discovery can be large.** With **Include public repositories** on, a big server means many requests per sync; they run four at a time and repositories without an integration are only read again when they change.
+
+## Quality scale
+
+Home Assistant's integration quality scale is the checklist. Rules that don't apply:
+
+- **Discovery (zeroconf, SSDP) and devices from discovery:** Gitea servers don't announce themselves.
+- **Entity categories and disabled-by-default entities:** the two sensors per server are the main entities.
+- **Translations other than English:** the project is English only.
+
+## Testing
+
+With Python 3.14 (what Home Assistant 2026.11 runs on):
+
+```sh
+scripts/install-tools.sh      # .venv with ruff (pinned by hash) and the test requirements; Node.js if missing
+scripts/check.sh              # ruff, pytest, node --test, and building and checking the zip
+```
+
+Without the scripts: `python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt`, `python -m pip install -r requirements_test.txt`, `ruff check && ruff format --check`, `pytest`, `node --test tests/frontend/*.test.mjs`, `python3 scripts/build_package.py`.
+
+`requirements_test.txt` pins `pytest-homeassistant-custom-component`, which brings the matching Home Assistant release. Its newest release is built on Home Assistant 2026.10.4 and none exists for 2026.11 yet, so the tests run on 2026.10.4 while the integration targets 2026.11; move the pin forward as soon as one is out.
+
+Tests set the integration up the way Home Assistant does and replace the Gitea client with an in-memory Gitea (`tests/fake_gitea.py`); `tests/test_api.py` tests the client itself against mocked HTTP responses. Nothing reaches the network. The panel's views are pure functions from state to HTML, tested with Node's built-in runner and no packages. [tests/README.md](../tests/README.md) lists what each file checks.
+
+### Test and release files
+
+| File | What it does |
+|---|---|
+| `scripts/install-tools.sh` | Creates `.venv` with ruff and/or the test requirements; installs Node.js from Debian when missing |
+| `scripts/lint.sh` | `ruff check` and `ruff format --check` |
+| `scripts/test.sh` | pytest and the panel tests |
+| `scripts/check.sh` | All of the above, then `build_package.py` |
+| `scripts/project.py` | What the release scripts share: paths, the tag pattern, version sorting, the changelog section |
+| `scripts/build_package.py` | Builds `dist/gitea_marketplace.zip`, byte for byte the same for the same code, then checks it |
+| `scripts/check_package.py` | Checks the zip: one `gitea_marketplace/` folder, exactly the integration's files, manifest version, licence, icon sizes |
+| `scripts/release_notes.py` | Checks tag = manifest = CHANGELOG and writes the release notes and title |
+| `scripts/publish_gitea_release.py` | Creates or updates the Gitea release and replaces its zip |
+| `scripts/plan_github_releases.py` | Lists the tags that still need a GitHub release, oldest first |
+| `.gitea/workflows/test.yml` | Every push and pull request on Gitea: `check.sh` |
+| `.gitea/workflows/release.yml` | A pushed version tag on Gitea: checks, notes, Gitea release |
+| `.github/workflows/ci.yml` | GitHub: ruff, hassfest, tests and zip; weekly too |
+| `.github/workflows/validate.yml` | GitHub: the Home Assistant Marketplace check; daily too |
+| `.github/workflows/release.yml` | GitHub: publishes every version tag that has no GitHub release yet |
+
+## The panel
+
+The panel is served from `custom_components/gitea_marketplace/frontend/` as it is: no build step, no framework, no packages. It uses Home Assistant's theme variables for its colours, and talks to Home Assistant only through the WebSocket commands in `websocket.py`. The module URL carries `?v=<version>`, so browsers load the new panel after an update.
+
+All text that comes from a repository (names, descriptions, release notes) is escaped before it is shown, and only http and https links are made clickable. Release notes are shown as plain text.
+
+## The icon and logo
+
+`docs/images/icon.svg` is the source. After changing it, export transparent PNGs of 256 and 512 pixels to `custom_components/gitea_marketplace/brand/icon.png` and `icon@2x.png`, and a 512-pixel PNG to `docs/images/logo.png` (for example with `rsvg-convert -w 512 -h 512`). `check_package.py` and `tests/test_brand.py` check the sizes.
+
+## Translations
+
+All text is in `translations/en.json`, the only translation file. Translation strings never contain URLs (hassfest refuses them); example addresses come in through placeholders. `tests/test_translations.py` checks this.

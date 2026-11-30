@@ -8,11 +8,9 @@ per config entry (one per Gitea server) and the blueprint coordinator
 the sensors and the panel all go through it.
 """
 
-from __future__ import annotations
-
 import asyncio
-import logging
 from dataclasses import dataclass
+import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant
@@ -22,7 +20,7 @@ from .const import REF_TYPE_BRANCH, REF_TYPE_RELEASE, REF_TYPE_TAG, SIGNAL_INSTA
 from .coordinator import GiteaMarketplaceCoordinator
 from .ha_marketplace import HaMarketplaceEntry, HaMarketplaceRegistry
 from .icons import IconCache
-from .installer import HaMarketplaceManagedError, InstallError, Installer, ProgressCallback
+from .installer import HaMarketplaceManagedError, Installer, InstallError, ProgressCallback
 from .models import AvailableRef, InstallRecord, Integration, Repository
 from .repository import development_version, pending_update
 from .storage import InstalledStore
@@ -47,6 +45,7 @@ class GiteaMarketplace:
     """Shared state: install records, installer and coordinators."""
 
     def __init__(self, hass: HomeAssistant, store: InstalledStore) -> None:
+        """Hold the install records; coordinators register themselves as entries load."""
         self.hass = hass
         self.store = store
         self.installer = Installer(hass, store)
@@ -98,12 +97,14 @@ class GiteaMarketplace:
         return None
 
     def repository_for_record(self, record: InstallRecord) -> Repository | None:
+        """Return the repository an install record came from, if its instance is loaded."""
         coordinator = self.coordinator_for_record(record)
         if coordinator is None:
             return None
         return coordinator.find_repository(record.repository_id)
 
     def has_update(self, record: InstallRecord) -> bool:
+        """Whether a newer version is offered for an install record."""
         return pending_update(record, self.repository_for_record(record))
 
     def ha_marketplace_entry(self, domain: str) -> HaMarketplaceEntry | None:

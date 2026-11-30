@@ -1,21 +1,19 @@
 """Installer: install, update, removal, safety checks and rollback."""
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+import pytest
 
 from custom_components.gitea_marketplace.const import DOMAIN, REF_TYPE_BRANCH, REF_TYPE_RELEASE
 from custom_components.gitea_marketplace.installer import (
     ExistingInstallationError,
     IncompatibleError,
-    InstallError,
     Installer,
+    InstallError,
     NotManagedError,
     UnsafeArchiveError,
     restart_issue_id,
@@ -85,9 +83,7 @@ async def test_successful_installation(
     assert not any((Path(config_dir) / ".gitea_marketplace" / "staging").iterdir())
 
 
-async def test_successful_update_keeps_a_backup(
-    installer: Installer, gitea: FakeGitea, config_dir: str
-) -> None:
+async def test_successful_update_keeps_a_backup(installer: Installer, gitea: FakeGitea, config_dir: str) -> None:
     repo = example_repo(gitea)
     repository = await scan(gitea, repo)
     await installer.async_install(gitea, repository, "example", V1)
@@ -101,9 +97,7 @@ async def test_successful_update_keeps_a_backup(
     assert json.loads((backups[0] / "manifest.json").read_text())["version"] == "1.0.0"
 
 
-async def test_persistent_directory_survives_updates(
-    installer: Installer, gitea: FakeGitea, config_dir: str
-) -> None:
+async def test_persistent_directory_survives_updates(installer: Installer, gitea: FakeGitea, config_dir: str) -> None:
     repo = example_repo(gitea)
     for ref in ("v1.0.0", "v2.0.0"):
         repo.files[ref]["hacs.json"] = b'{"persistent_directory": "userfiles"}'
@@ -117,9 +111,7 @@ async def test_persistent_directory_survives_updates(
     assert (target(config_dir) / "userfiles" / "settings.yaml").read_text() == "keep: me"
 
 
-async def test_successful_removal(
-    hass: HomeAssistant, installer: Installer, gitea: FakeGitea, config_dir: str
-) -> None:
+async def test_successful_removal(hass: HomeAssistant, installer: Installer, gitea: FakeGitea, config_dir: str) -> None:
     repo = example_repo(gitea)
     await installer.async_install(gitea, await scan(gitea, repo), "example", V1)
 
@@ -236,9 +228,7 @@ async def test_existing_unmanaged_integration_is_protected(
     assert record.installed_version == "1.0.0"
 
 
-async def test_unrelated_repository_cannot_take_over(
-    installer: Installer, gitea: FakeGitea, config_dir: str
-) -> None:
+async def test_unrelated_repository_cannot_take_over(installer: Installer, gitea: FakeGitea, config_dir: str) -> None:
     first = await scan(gitea, example_repo(gitea, name="example"))
     impostor = await scan(gitea, example_repo(gitea, name="impostor", domain="example"))
     await installer.async_install(gitea, first, "example", V1)
@@ -248,9 +238,7 @@ async def test_unrelated_repository_cannot_take_over(
     assert installer._store.get("example").repository == "owner/example"
 
 
-async def test_failed_update_rolls_back(
-    installer: Installer, gitea: FakeGitea, config_dir: str
-) -> None:
+async def test_failed_update_rolls_back(installer: Installer, gitea: FakeGitea, config_dir: str) -> None:
     repository = await scan(gitea, example_repo(gitea))
     await installer.async_install(gitea, repository, "example", V1)
 
@@ -273,9 +261,7 @@ async def test_failed_update_rolls_back(
     assert installer._store.get("example").installed_version == "1.0.0"
 
 
-async def test_multiple_integrations_in_one_repository(
-    installer: Installer, gitea: FakeGitea, config_dir: str
-) -> None:
+async def test_multiple_integrations_in_one_repository(installer: Installer, gitea: FakeGitea, config_dir: str) -> None:
     repo = gitea.add(FakeRepo("owner", "bundle"))
     files = {**integration_files("integration_one"), **integration_files("integration_two")}
     repo.set_branch("main", files, "a" * 40)
@@ -326,9 +312,7 @@ async def test_home_assistant_too_old(installer: Installer, gitea: FakeGitea, co
     assert not target(config_dir).exists()
 
 
-async def test_downloaded_code_is_never_imported(
-    installer: Installer, gitea: FakeGitea, config_dir: str
-) -> None:
+async def test_downloaded_code_is_never_imported(installer: Installer, gitea: FakeGitea, config_dir: str) -> None:
     repo = example_repo(gitea)
     files = integration_files("example")
     files["custom_components/example/__init__.py"] = b"raise SystemExit('executed')\n"

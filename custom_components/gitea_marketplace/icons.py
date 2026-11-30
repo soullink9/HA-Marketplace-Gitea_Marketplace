@@ -13,8 +13,6 @@ icon", are kept in memory per integration and ref, so each icon is fetched
 from Gitea at most once per version.
 """
 
-from __future__ import annotations
-
 import base64
 import logging
 from pathlib import Path, PurePosixPath
@@ -54,6 +52,7 @@ class IconCache:
     """Finds and remembers integration icons."""
 
     def __init__(self, hass: HomeAssistant) -> None:
+        """Start with an empty cache; icons are fetched on first request."""
         self._hass = hass
         self._custom_components = Path(hass.config.path(CUSTOM_COMPONENTS))
         self._cache: dict[tuple[str, str], str | None] = {}
@@ -62,9 +61,7 @@ class IconCache:
         """The icon in custom_components/<domain>/brand, if it is there."""
         if not is_valid_domain(domain):
             return None
-        local = await self._hass.async_add_executor_job(
-            _read_local, self._custom_components / domain / BRAND_ICON_PATH
-        )
+        local = await self._hass.async_add_executor_job(_read_local, self._custom_components / domain / BRAND_ICON_PATH)
         # Not cached: the file changes whenever the integration is updated.
         return png_data_url(local)
 

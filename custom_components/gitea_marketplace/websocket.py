@@ -4,14 +4,12 @@ All commands are for administrators only. Responses carry names, versions,
 release notes and settings, never an access token.
 """
 
-from __future__ import annotations
-
 import asyncio
 from typing import Any
 
-import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+import probatio
 
 from .blueprints import BlueprintUpdateError, TrackedBlueprint
 from .config_flow import add_manual_repository, async_validate_repository
@@ -44,6 +42,7 @@ PREFIX = DOMAIN
 
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
+    """Register the panel's WebSocket commands."""
     for command in (
         ws_integrations,
         ws_integration,
@@ -145,9 +144,7 @@ def _all_integrations(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
             record = marketplace.store.get(integration.domain)
             if record is not None and record.repository_id == repository.id:
                 seen_records.add(integration.domain)
-            rows.append(
-                _integration_summary(marketplace, repository, integration, record, integration.domain)
-            )
+            rows.append(_integration_summary(marketplace, repository, integration, record, integration.domain))
     # Installed integrations whose repository isn't listed right now (gone,
     # unreachable, or the integration was removed from it) still show up.
     for record in marketplace.store.all():
@@ -163,7 +160,7 @@ def _all_integrations(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required("type"): f"{PREFIX}/integrations"})
+@websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/integrations"})
 @websocket_api.async_response
 async def ws_integrations(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """List every integration of every Gitea instance, installed or not."""
@@ -174,7 +171,7 @@ async def ws_integrations(hass: HomeAssistant, connection, msg: dict[str, Any]) 
 
 @websocket_api.require_admin
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{PREFIX}/integration", vol.Required("integration_id"): str}
+    {probatio.Required("type"): f"{PREFIX}/integration", probatio.Required("integration_id"): str}
 )
 @websocket_api.async_response
 async def ws_integration(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
@@ -207,15 +204,15 @@ async def ws_integration(hass: HomeAssistant, connection, msg: dict[str, Any]) -
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): f"{PREFIX}/install",
-        vol.Required("integration_id"): str,
-        vol.Optional("ref"): vol.Any(str, None),
+        probatio.Required("type"): f"{PREFIX}/install",
+        probatio.Required("integration_id"): str,
+        probatio.Optional("ref"): probatio.Any(str, None),
         # The panel asks before every install; the backend insists on it.
-        vol.Required("confirm"): True,
-        vol.Optional("overwrite_existing", default=False): bool,
+        probatio.Required("confirm"): True,
+        probatio.Optional("overwrite_existing", default=False): bool,
         # Install over an integration the Home Assistant Marketplace manages
         # (the panel warns first).
-        vol.Optional("take_over_from_ha_marketplace", default=False): bool,
+        probatio.Optional("take_over_from_ha_marketplace", default=False): bool,
     }
 )
 @websocket_api.async_response
@@ -246,9 +243,9 @@ async def ws_install(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): f"{PREFIX}/uninstall",
-        vol.Required("domain"): str,
-        vol.Required("confirm"): True,
+        probatio.Required("type"): f"{PREFIX}/uninstall",
+        probatio.Required("domain"): str,
+        probatio.Required("confirm"): True,
     }
 )
 @websocket_api.async_response
@@ -272,7 +269,7 @@ async def ws_uninstall(hass: HomeAssistant, connection, msg: dict[str, Any]) -> 
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required("type"): f"{PREFIX}/refresh"})
+@websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/refresh"})
 @websocket_api.async_response
 async def ws_refresh(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """Read every Gitea instance again now."""
@@ -287,7 +284,7 @@ async def ws_refresh(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
 
 @websocket_api.require_admin
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{PREFIX}/icon", vol.Required("integration_id"): str}
+    {probatio.Required("type"): f"{PREFIX}/icon", probatio.Required("integration_id"): str}
 )
 @websocket_api.async_response
 async def ws_icon(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
@@ -332,7 +329,7 @@ def _all_blueprints(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required("type"): f"{PREFIX}/blueprints"})
+@websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/blueprints"})
 @callback
 def ws_blueprints(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """The followed blueprints (none while "Follow blueprint updates" is off)."""
@@ -346,10 +343,10 @@ def ws_blueprints(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): f"{PREFIX}/blueprint/update",
-        vol.Required("key"): str,
+        probatio.Required("type"): f"{PREFIX}/blueprint/update",
+        probatio.Required("key"): str,
         # The panel asks first, as for integrations.
-        vol.Required("confirm"): True,
+        probatio.Required("confirm"): True,
     }
 )
 @websocket_api.async_response
@@ -383,9 +380,7 @@ def _instance_settings(hass: HomeAssistant) -> list[dict[str, Any]]:
                 "include_public_repositories": entry.options.get(
                     CONF_INCLUDE_PUBLIC_REPOSITORIES, DEFAULT_INCLUDE_PUBLIC_REPOSITORIES
                 ),
-                "include_prereleases": entry.options.get(
-                    CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES
-                ),
+                "include_prereleases": entry.options.get(CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES),
                 "repositories": list(entry.options.get(CONF_REPOSITORIES, [])),
                 "last_update_success": coordinator.last_update_success,
             }
@@ -394,7 +389,7 @@ def _instance_settings(hass: HomeAssistant) -> list[dict[str, Any]]:
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required("type"): f"{PREFIX}/settings"})
+@websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/settings"})
 @callback
 def ws_settings(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """Settings of every Gitea instance (without tokens)."""
@@ -423,14 +418,14 @@ async def _async_save_options(hass: HomeAssistant, coordinator, options: dict[st
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): f"{PREFIX}/settings/update",
-        vol.Required("entry_id"): str,
-        vol.Optional(CONF_UPDATE_INTERVAL): vol.All(
-            int, vol.Range(min=MIN_UPDATE_INTERVAL_HOURS, max=MAX_UPDATE_INTERVAL_HOURS)
+        probatio.Required("type"): f"{PREFIX}/settings/update",
+        probatio.Required("entry_id"): str,
+        probatio.Optional(CONF_UPDATE_INTERVAL): probatio.All(
+            int, probatio.Range(min=MIN_UPDATE_INTERVAL_HOURS, max=MAX_UPDATE_INTERVAL_HOURS)
         ),
-        vol.Optional(CONF_DISCOVERY): bool,
-        vol.Optional(CONF_INCLUDE_PUBLIC_REPOSITORIES): bool,
-        vol.Optional(CONF_INCLUDE_PRERELEASES): bool,
+        probatio.Optional(CONF_DISCOVERY): bool,
+        probatio.Optional(CONF_INCLUDE_PUBLIC_REPOSITORIES): bool,
+        probatio.Optional(CONF_INCLUDE_PRERELEASES): bool,
     }
 )
 @websocket_api.async_response
@@ -456,11 +451,11 @@ async def ws_settings_update(hass: HomeAssistant, connection, msg: dict[str, Any
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): f"{PREFIX}/repository/add",
-        vol.Required("entry_id"): str,
-        vol.Required(CONF_OWNER): vol.All(str, vol.Strip, vol.Length(min=1)),
-        vol.Required(CONF_NAME): vol.All(str, vol.Strip, vol.Length(min=1)),
-        vol.Optional(CONF_REF): vol.Any(None, vol.All(str, vol.Strip)),
+        probatio.Required("type"): f"{PREFIX}/repository/add",
+        probatio.Required("entry_id"): str,
+        probatio.Required(CONF_OWNER): probatio.All(str, probatio.Strip, probatio.Length(min=1)),
+        probatio.Required(CONF_NAME): probatio.All(str, probatio.Strip, probatio.Length(min=1)),
+        probatio.Optional(CONF_REF): probatio.Any(None, probatio.All(str, probatio.Strip)),
     }
 )
 @websocket_api.async_response
@@ -486,10 +481,10 @@ async def ws_repository_add(hass: HomeAssistant, connection, msg: dict[str, Any]
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): f"{PREFIX}/repository/remove",
-        vol.Required("entry_id"): str,
-        vol.Required(CONF_OWNER): str,
-        vol.Required(CONF_NAME): str,
+        probatio.Required("type"): f"{PREFIX}/repository/remove",
+        probatio.Required("entry_id"): str,
+        probatio.Required(CONF_OWNER): str,
+        probatio.Required(CONF_NAME): str,
     }
 )
 @websocket_api.async_response
