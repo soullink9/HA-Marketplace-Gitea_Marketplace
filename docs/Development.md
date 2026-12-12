@@ -94,7 +94,7 @@ scripts/check.sh              # ruff, pytest, node --test, and building and chec
 
 Without the scripts: `python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt`, `python -m pip install -r requirements_test.txt`, `ruff check && ruff format --check`, `pytest`, `node --test tests/frontend/*.test.mjs`, `python3 scripts/build_package.py`.
 
-`requirements_test.txt` pins `pytest-homeassistant-custom-component`, which brings the matching Home Assistant release. Its newest release is built on Home Assistant 2026.10.4 and none exists for 2026.11 yet, so the tests run on 2026.10.4 while the integration targets 2026.11; move the pin forward as soon as one is out.
+`requirements_test.txt` pins `pytest-homeassistant-custom-component`, which brings the matching Home Assistant release. Its newest release is built on Home Assistant 2026.10.4 and none exists for 2026.11 yet, so the tests run on 2026.10.4 while the integration targets 2026.11; move the pin forward as soon as one is out. A vulnerability scan of the test environment (for example `pip-audit`) reports old Pillow and orjson from Home Assistant 2026.10.4; they only run in the tests, never in the integration, and go away with the next pin.
 
 Tests set the integration up the way Home Assistant does and replace the Gitea client with an in-memory Gitea (`tests/fake_gitea.py`); `tests/test_api.py` tests the client itself against mocked HTTP responses. Nothing reaches the network. The panel's views are pure functions from state to HTML, tested with Node's built-in runner and no packages. [tests/README.md](../tests/README.md) lists what each file checks.
 

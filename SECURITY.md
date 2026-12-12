@@ -12,6 +12,13 @@ Say what you found, how to reproduce it, and which version of Gitea Marketplace 
 
 Only the latest release gets fixes; Gitea Marketplace supports only the latest Home Assistant release.
 
+## Dependencies
+
+Gitea Marketplace installs no Python packages of its own (`requirements` in `manifest.json` is empty): at run time it
+uses only the libraries that come with Home Assistant, such as aiohttp, so keeping Home Assistant up to date keeps those
+patched. The panel loads no npm packages. The tools for the checks are pinned (see
+[CONTRIBUTING.md](CONTRIBUTING.md#releasing)) and moved forward in a release when a new version is out.
+
 ## Fixes
 
 A fix ships as a normal release. Its changelog credits the reporter, if they wish.

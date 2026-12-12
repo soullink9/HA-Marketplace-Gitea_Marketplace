@@ -2,6 +2,17 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.12
+
+Security maintenance: every tool and image the checks use is on its newest version. Nothing changes in how Gitea Marketplace works, and it still installs no Python packages of its own, so there is nothing to update besides Home Assistant itself.
+
+### Repository
+
+- ruff 0.17.6 → 0.17.7 (`requirements-ci.txt`, with the hashes of the new wheels).
+- The Gitea jobs' `python:3.14-trixie` image moves to a new digest: Python 3.14.10 → 3.14.11, which fixes more than a dozen CVEs in Python (cookie handling, archive extraction, IMAP, XML parsing through a newer libexpat), and newer Debian trixie packages, including the Node.js the panel tests install.
+- Checked and already current: `actions/checkout` v7.0.1, `actions/setup-python` v7.1.0, `home-assistant/actions/hassfest` 2026.11.0 and `hacs/action` at `1ebf01c`.
+- `pytest-homeassistant-custom-component` stays at 0.13.375 (Home Assistant 2026.10.4), its newest release. `pip-audit` reports Pillow 12.3.0 and orjson 3.11.9 from that Home Assistant in the test environment only; `SECURITY.md` and `docs/Development.md` now say how dependencies are handled.
+
 ## 2026.11.30
 
 - **Updates show the right icon.** In **Settings → Updates**, an update of an integration installed by Gitea Marketplace showed Gitea Marketplace's icon. It now shows that integration's own icon (its `brand/icon.png`), or a plain puzzle piece when it has none; a blueprint update shows a blueprint picture. The icons come from your Home Assistant, never from Home Assistant's brands server.
