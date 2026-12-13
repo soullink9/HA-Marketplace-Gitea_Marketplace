@@ -267,3 +267,32 @@ async def test_no_picture_for_other_integrations(
     for domain in ("example", "Not_A_Domain"):
         response = await client.get(f"/api/{DOMAIN}/picture/integration/{domain}.png")
         assert response.status == HTTPStatus.NOT_FOUND
+
+
+async def test_long_release_notes(hass: HomeAssistant, gitea: FakeGitea, config_dir: str, hass_ws_client) -> None:
+    repo = example_repo(gitea)
+    await setup_entry(hass)
+    await install(hass)
+    notes = "Fixed things. " * 40
+    repo.add_release("v1.3.0", integration_files("example", "1.3.0"), body=notes)
+    await refresh(hass)
+
+    summary = hass.states.get("update.example").attributes[ATTR_RELEASE_SUMMARY]
+    assert len(summary) == 255
+    assert summary.endswith("…")
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "update/release_notes", "entity_id": "update.example"})
+    assert (await client.receive_json())["result"] == notes
+
+
+async def test_no_release_notes_without_an_update(
+    hass: HomeAssistant, gitea: FakeGitea, config_dir: str, hass_ws_client
+) -> None:
+    example_repo(gitea)
+    await setup_entry(hass)
+    await install(hass)
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "update/release_notes", "entity_id": "update.example"})
+    assert (await client.receive_json())["result"] is None

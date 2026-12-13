@@ -27,3 +27,15 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.mypy]
+# Strict typing, as the quality scale's strict-typing rule asks: Home Assistant core's own mypy settings for its
+# strictly typed integrations. Home Assistant's modules re-export names without __all__, hence implicit_reexport.
+python_version = "3.14"
+files = ["custom_components/gitea_marketplace"]
+strict = true
+implicit_reexport = true
+warn_unreachable = true
+strict_equality = true
+enable_error_code = ["deprecated", "ignore-without-code", "redundant-self", "truthy-iterable"]
+disable_error_code = ["annotation-unchecked", "import-not-found", "import-untyped"]

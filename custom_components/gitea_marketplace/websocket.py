@@ -32,6 +32,7 @@ from .const import (
     MAX_UPDATE_INTERVAL_HOURS,
     MIN_UPDATE_INTERVAL_HOURS,
 )
+from .coordinator import GiteaMarketplaceCoordinator
 from .installer import ExistingInstallationError, HaMarketplaceManagedError, InstallError
 from .manager import GiteaMarketplace
 from .models import InstallRecord, Integration, Repository, integration_id
@@ -61,7 +62,8 @@ def async_register_commands(hass: HomeAssistant) -> None:
 
 
 def _marketplace(hass: HomeAssistant) -> GiteaMarketplace:
-    return hass.data[DOMAIN]
+    marketplace: GiteaMarketplace = hass.data[DOMAIN]
+    return marketplace
 
 
 # ----------------------------------------------------------------------
@@ -81,6 +83,7 @@ def _integration_summary(
     repository is None for an installed integration whose repository can't
     be read right now; the row is then built from its install record.
     """
+    source: dict[str, Any]
     if repository is not None:
         source = {
             "id": integration_id(repository.id, domain),
@@ -162,7 +165,7 @@ def _all_integrations(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/integrations"})
 @websocket_api.async_response
-async def ws_integrations(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+async def ws_integrations(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """List every integration of every Gitea instance, installed or not."""
     marketplace = _marketplace(hass)
     await marketplace.ha_marketplace.async_refresh(hass)
@@ -174,7 +177,7 @@ async def ws_integrations(hass: HomeAssistant, connection, msg: dict[str, Any]) 
     {probatio.Required("type"): f"{PREFIX}/integration", probatio.Required("integration_id"): str}
 )
 @websocket_api.async_response
-async def ws_integration(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+async def ws_integration(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Details of one integration: versions, release history and notes."""
     marketplace = _marketplace(hass)
     await marketplace.ha_marketplace.async_refresh(hass)
@@ -216,7 +219,7 @@ async def ws_integration(hass: HomeAssistant, connection, msg: dict[str, Any]) -
     }
 )
 @websocket_api.async_response
-async def ws_install(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+async def ws_install(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Install or update an integration (explicitly confirmed)."""
     try:
         record = await _marketplace(hass).async_install(
@@ -249,7 +252,7 @@ async def ws_install(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
     }
 )
 @websocket_api.async_response
-async def ws_uninstall(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+async def ws_uninstall(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Remove an integration installed by Gitea Marketplace (explicitly confirmed)."""
     domain = msg["domain"]
     try:
@@ -271,7 +274,7 @@ async def ws_uninstall(hass: HomeAssistant, connection, msg: dict[str, Any]) -> 
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/refresh"})
 @websocket_api.async_response
-async def ws_refresh(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+async def ws_refresh(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Read every Gitea instance again now."""
     marketplace = _marketplace(hass)
     coordinators = list(marketplace.coordinators.values())
@@ -287,7 +290,7 @@ async def ws_refresh(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
     {probatio.Required("type"): f"{PREFIX}/icon", probatio.Required("integration_id"): str}
 )
 @websocket_api.async_response
-async def ws_icon(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+async def ws_icon(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """An integration's brand icon as a data: URL, or null when it has none."""
     marketplace = _marketplace(hass)
     location = marketplace.find_integration(msg["integration_id"])
@@ -331,7 +334,7 @@ def _all_blueprints(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/blueprints"})
 @callback
-def ws_blueprints(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+def ws_blueprints(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The followed blueprints (none while "Follow blueprint updates" is off)."""
     marketplace = _marketplace(hass)
     connection.send_result(
@@ -350,7 +353,9 @@ def ws_blueprints(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     }
 )
 @websocket_api.async_response
-async def ws_blueprint_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+async def ws_blueprint_update(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Save a blueprint's source copy over the saved one (explicitly confirmed)."""
     marketplace = _marketplace(hass)
     if marketplace.blueprints is None:
@@ -391,19 +396,23 @@ def _instance_settings(hass: HomeAssistant) -> list[dict[str, Any]]:
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/settings"})
 @callback
-def ws_settings(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+def ws_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Settings of every Gitea instance (without tokens)."""
     connection.send_result(msg["id"], {"instances": _instance_settings(hass)})
 
 
-def _coordinator(hass: HomeAssistant, connection, msg: dict[str, Any]):
+def _coordinator(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> GiteaMarketplaceCoordinator | None:
     coordinator = _marketplace(hass).coordinators.get(msg["entry_id"])
     if coordinator is None:
         connection.send_error(msg["id"], "not_found", "Unknown Gitea instance")
     return coordinator
 
 
-async def _async_save_options(hass: HomeAssistant, coordinator, options: dict[str, Any]) -> None:
+async def _async_save_options(
+    hass: HomeAssistant, coordinator: GiteaMarketplaceCoordinator, options: dict[str, Any]
+) -> None:
     """Save an instance's options and sync with them before answering.
 
     The entry is not reloaded and nothing waits for Home Assistant as a
@@ -429,7 +438,9 @@ async def _async_save_options(hass: HomeAssistant, coordinator, options: dict[st
     }
 )
 @websocket_api.async_response
-async def ws_settings_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+async def ws_settings_update(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Change an instance's settings; it syncs with them at once."""
     coordinator = _coordinator(hass, connection, msg)
     if coordinator is None:
@@ -459,7 +470,9 @@ async def ws_settings_update(hass: HomeAssistant, connection, msg: dict[str, Any
     }
 )
 @websocket_api.async_response
-async def ws_repository_add(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+async def ws_repository_add(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Add a repository by hand, after checking the account can read it."""
     coordinator = _coordinator(hass, connection, msg)
     if coordinator is None:
@@ -488,7 +501,9 @@ async def ws_repository_add(hass: HomeAssistant, connection, msg: dict[str, Any]
     }
 )
 @websocket_api.async_response
-async def ws_repository_remove(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+async def ws_repository_remove(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Remove a repository added by hand. Installed integrations stay."""
     coordinator = _coordinator(hass, connection, msg)
     if coordinator is None:

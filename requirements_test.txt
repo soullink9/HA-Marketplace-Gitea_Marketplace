@@ -1,4 +1,7 @@
 # Home Assistant's test framework for custom integrations. 0.13.375 brings Home Assistant 2026.10.4 (and its
-# pytest and aiohttp): no release for 2026.11 or 2026.12 exists yet (checked 2026-12-12). Move it forward as soon as
-# one does.
+# pytest, pytest-cov and aiohttp): no release for 2026.11 or 2026.12 exists yet (checked 2026-12-13). Move it forward
+# as soon as one does.
 pytest-homeassistant-custom-component==0.13.375
+# The type checker for the quality scale's strict-typing rule (settings in pyproject.toml). It checks against the
+# Home Assistant installed above, so it lives here rather than in requirements-ci.txt.
+mypy==2.4.1

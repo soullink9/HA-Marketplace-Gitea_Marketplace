@@ -102,6 +102,17 @@ Before a blueprint update, the saved file is copied to `<config>/.gitea_marketpl
 
 Only integrations installed by Gitea Marketplace can be removed by it. Removing deletes `<config>/custom_components/<domain>/` (keeping a backup) and the install record. The integration's config entries stay until you delete them under **Settings → Devices & services**; a restart unloads the code.
 
+## How data is updated
+
+Gitea Marketplace asks Gitea; Gitea never contacts Home Assistant.
+
+- **Repositories and releases** of each Gitea server are read once when the integration starts and then on the server's **Update interval** (24 hours by default, 1 to 168 hours; see [Settings](Settings.md#settings)). Each sync lists the repositories, then reads the releases, tags and integration folders of each, four at a time; a repository whose integration folders were already read at the same version is not read again.
+- **Right away** after you install, update or remove an integration, change a setting or add or remove a repository, and when you choose **Check for updates** on an update entity or in the panel.
+- **Blueprint sources** are fetched once after Home Assistant has started, then on the update interval of the Gitea server that follows them.
+- **The status sensors and update entities** change after every sync and right after an install, update or removal.
+
+If a Gitea server can't be reached, its entities become unavailable until the next successful sync, and Home Assistant logs it once (and once more when it is back). One repository that can't be read keeps its last known state and doesn't stop the others.
+
 ## Status sensors and update entities
 
 [Entities](Entities.md) lists every entity Gitea Marketplace creates.

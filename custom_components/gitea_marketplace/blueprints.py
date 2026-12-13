@@ -146,7 +146,8 @@ class BlueprintCopy:
     @property
     def metadata(self) -> dict[str, Any]:
         """The blueprint's metadata block (name, domain, source_url, ...)."""
-        return self.data["blueprint"]
+        metadata: dict[str, Any] = self.data["blueprint"]
+        return metadata
 
     @property
     def name(self) -> str:
@@ -156,7 +157,8 @@ class BlueprintCopy:
     @property
     def domain(self) -> str:
         """The blueprint domain: automation or script."""
-        return self.metadata["domain"]
+        domain: str = self.metadata["domain"]
+        return domain
 
     @property
     def declared_version(self) -> str | None:

@@ -222,6 +222,13 @@ class GiteaClient:
         except ValueError as err:
             raise GiteaResponseError(f"Gitea sent invalid JSON for {path}") from err
 
+    async def _get_object(self, path: str) -> dict[str, Any]:
+        """Return a JSON object (not a list or a bare value) from the API."""
+        data = await self._get_json(path)
+        if not isinstance(data, dict):
+            raise GiteaResponseError(f"Gitea sent no JSON object for {path}")
+        return data
+
     async def _get_paged(self, path: str, params: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
         """Yield every item of a paged list endpoint.
 
@@ -260,7 +267,7 @@ class GiteaClient:
 
     async def get_user(self) -> dict[str, Any]:
         """Return the account the token belongs to (checks the token)."""
-        return await self._get_json("/user")
+        return await self._get_object("/user")
 
     async def list_repositories(self) -> list[dict[str, Any]]:
         """Return the repositories of the account, private ones too.
@@ -282,11 +289,11 @@ class GiteaClient:
 
     async def get_repository(self, owner: str, name: str) -> dict[str, Any]:
         """Return a repository's metadata, including its permissions."""
-        return await self._get_json(f"/repos/{_quote(owner)}/{_quote(name)}")
+        return await self._get_object(f"/repos/{_quote(owner)}/{_quote(name)}")
 
     async def get_branch(self, owner: str, name: str, branch: str) -> dict[str, Any]:
         """Return a branch and its latest commit."""
-        return await self._get_json(f"/repos/{_quote(owner)}/{_quote(name)}/branches/{_quote(branch)}")
+        return await self._get_object(f"/repos/{_quote(owner)}/{_quote(name)}/branches/{_quote(branch)}")
 
     async def list_tags(self, owner: str, name: str) -> list[dict[str, Any]]:
         """Return all tags, newest first."""
@@ -350,7 +357,7 @@ class GiteaClient:
         is fetched from the attachment's download URL with the token, so
         private repositories work too.
         """
-        release = await self._get_json(f"/repos/{_quote(owner)}/{_quote(name)}/releases/tags/{_quote(tag)}")
+        release = await self._get_object(f"/repos/{_quote(owner)}/{_quote(name)}/releases/tags/{_quote(tag)}")
         download_url = None
         for asset in release.get("assets") or []:
             if asset.get("name") == filename:

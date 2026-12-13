@@ -62,7 +62,7 @@ Blueprints follow the same idea in `blueprints.py`, with one coordinator for all
 
 ## Entity naming and IDs
 
-The sensors use `has_entity_name` with names from `translations/en.json` and icons from `icons.json`; their unique ids are `<entry id>_integrations` and `<entry id>_updates`. Update entities are named after what they update, with unique ids `gitea_marketplace_<domain>` and `gitea_marketplace_blueprint_<blueprint path>`, and get the entity ids `update.<domain>` and `update.blueprint_<file name>`. Unique ids never change. Every entity defines Home Assistant 2026.11's `async_entity_id_changed` (in `entity.py`), so renaming an entity ID moves it in place.
+The sensors use `has_entity_name` with names from `translations/en.json` and icons from `icons.json`; their unique ids are `<entry id>_integrations` and `<entry id>_updates`. Update entities also use `has_entity_name`: an integration's is named after that integration (a proper name from its manifest), a blueprint's through the translation key `blueprint` ("<name> blueprint"); neither has a device, so the name is shown as it is. Their unique ids are `gitea_marketplace_<domain>` and `gitea_marketplace_blueprint_<blueprint path>`, and get the entity ids `update.<domain>` and `update.blueprint_<file name>`. Unique ids never change. Every entity defines Home Assistant 2026.11's `async_entity_id_changed` (in `entity.py`), so renaming an entity ID moves it in place.
 
 ## Data sources
 
@@ -77,11 +77,23 @@ Only the Gitea REST API (`/api/v1`) of each configured server, through `api.py`,
 
 ## Quality scale
 
-Home Assistant's integration quality scale is the checklist. Rules that don't apply:
+Gitea Marketplace meets every rule of Home Assistant's [integration quality scale](https://www.home-assistant.io/docs/quality_scale/) up to **Platinum**. `custom_components/gitea_marketplace/quality_scale.yaml` lists all 54 rules (Bronze, Silver, Gold, Platinum) as `done` or `exempt`, with a reason for each exemption, in the format Home Assistant core uses; `tests/test_quality_scale.py` checks that the list is complete, because hassfest checks the file only for core integrations. Home Assistant shows quality badges only for core integrations, so `manifest.json` has no `quality_scale` key.
 
-- **Discovery (zeroconf, SSDP) and devices from discovery:** Gitea servers don't announce themselves.
-- **Entity categories and disabled-by-default entities:** the two sensors per server are the main entities.
-- **Translations other than English:** the project is English only.
+How the rules that need tooling are kept:
+
+- **strict-typing:** `mypy --strict` with Home Assistant core's extra checks (`[tool.mypy]` in `pyproject.toml`); `scripts/test.sh` runs it. `implicit_reexport` is on because Home Assistant's modules re-export names without `__all__`.
+- **test-coverage:** `scripts/test.sh` fails below 95 % line coverage of the integration; `config_flow.py` is fully covered.
+- **exception-translations / entity-translations:** every error raised to the user and every fixed entity name comes from `translations/en.json`; `tests/test_translations.py` checks the keys.
+
+Rules marked exempt, and why:
+
+- **action-setup, docs-actions, docs-conditions, docs-triggers:** no service actions, conditions or triggers of its own; the panel uses WebSocket commands and updates go through `update.install`.
+- **discovery, discovery-update-info:** Gitea servers don't announce themselves, and need a token anyway.
+- **docs-supported-devices, dynamic-devices, stale-devices:** a service integration; its only device is the Gitea server of each config entry, which comes and goes with the entry.
+- **entity-category, entity-disabled-by-default:** the two sensors per server are the main entities, and there are no noisy ones.
+- **entity-device-class:** no device class fits a count of integrations, and update entities update software, not firmware.
+
+Translations other than English are not part of the scale; the project is English only.
 
 ## Testing
 
@@ -89,10 +101,10 @@ With Python 3.14 (what Home Assistant 2026.11 runs on):
 
 ```sh
 scripts/install-tools.sh      # .venv with ruff (pinned by hash) and the test requirements; Node.js if missing
-scripts/check.sh              # ruff, pytest, node --test, and building and checking the zip
+scripts/check.sh              # ruff, mypy, pytest with coverage, node --test, and building and checking the zip
 ```
 
-Without the scripts: `python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt`, `python -m pip install -r requirements_test.txt`, `ruff check && ruff format --check`, `pytest`, `node --test tests/frontend/*.test.mjs`, `python3 scripts/build_package.py`.
+Without the scripts: `python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt`, `python -m pip install -r requirements_test.txt`, `ruff check && ruff format --check`, `mypy`, `pytest --cov=custom_components/gitea_marketplace --cov-fail-under=95`, `node --test tests/frontend/*.test.mjs`, `python3 scripts/build_package.py`.
 
 `requirements_test.txt` pins `pytest-homeassistant-custom-component`, which brings the matching Home Assistant release. Its newest release is built on Home Assistant 2026.10.4 and none exists for 2026.11 yet, so the tests run on 2026.10.4 while the integration targets 2026.11; move the pin forward as soon as one is out. A vulnerability scan of the test environment (for example `pip-audit`) reports old Pillow and orjson from Home Assistant 2026.10.4; they only run in the tests, never in the integration, and go away with the next pin.
 
@@ -104,7 +116,7 @@ Tests set the integration up the way Home Assistant does and replace the Gitea c
 |---|---|
 | `scripts/install-tools.sh` | Creates `.venv` with ruff and/or the test requirements; installs Node.js from Debian when missing |
 | `scripts/lint.sh` | `ruff check` and `ruff format --check` |
-| `scripts/test.sh` | pytest and the panel tests |
+| `scripts/test.sh` | mypy (strict), pytest with at least 95 % coverage, and the panel tests |
 | `scripts/check.sh` | All of the above, then `build_package.py` |
 | `scripts/project.py` | What the release scripts share: paths, the tag pattern, version sorting, the changelog section |
 | `scripts/build_package.py` | Builds `dist/gitea_marketplace.zip`, byte for byte the same for the same code, then checks it |

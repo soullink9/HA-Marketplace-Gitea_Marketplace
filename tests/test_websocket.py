@@ -12,6 +12,7 @@ from custom_components.gitea_marketplace.const import (
     CONF_REPOSITORIES,
     DOMAIN,
 )
+from custom_components.gitea_marketplace.installer import InstallError
 from custom_components.gitea_marketplace.models import integration_id
 
 from .conftest import setup_entry
@@ -234,3 +235,61 @@ async def test_panel_is_registered(hass: HomeAssistant, config_dir: str) -> None
     assert kwargs["webcomponent_name"] == "gitea-marketplace-panel"
     assert kwargs["require_admin"] is True
     assert kwargs["module_url"].startswith("/gitea_marketplace_static/gitea-marketplace.js?v=")
+
+
+async def test_unknown_integration_and_instance(ws) -> None:
+    assert (await ws("integration", integration_id="nowhere/owner/repo/none"))["error"]["code"] == "not_found"
+    for command, data in (
+        ("settings/update", {"update_interval": 6}),
+        ("repository/add", {"owner": "team", "name": "extra"}),
+        ("repository/remove", {"owner": "team", "name": "extra"}),
+    ):
+        response = await ws(command, entry_id="not-an-entry", **data)
+        assert response["error"]["code"] == "not_found", command
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (InstallError("The archive is broken"), "The archive is broken"),
+        (RuntimeError("Something unexpected"), "RuntimeError: Something unexpected"),
+    ],
+)
+async def test_failed_install_is_reported_to_the_panel(ws, hass: HomeAssistant, error: Exception, message: str) -> None:
+    with patch.object(hass.data[DOMAIN], "async_install", side_effect=error):
+        response = await ws("install", integration_id=EXAMPLE_ID, confirm=True)
+    assert response["error"] == {"code": "install_failed", "message": message}
+
+
+async def test_integration_whose_repository_is_gone_after_a_restart(ws, hass: HomeAssistant, gitea: FakeGitea) -> None:
+    await ws("install", integration_id=EXAMPLE_ID, confirm=True)
+    del gitea.repos["owner/example"]
+    # A reload starts without the last known state, like a restart.
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    [row] = (await ws("integrations"))["result"]["integrations"]
+    assert row["installed"] is True
+    assert row["repository"] == "owner/example"
+    assert row["repository_url"] is None
+    # Its update entity is still there, named after the domain.
+    assert hass.states.get("update.example").name == "example"
+
+
+async def test_install_a_chosen_release_or_tag(ws, gitea: FakeGitea) -> None:
+    repo = gitea.repos["owner/example"]
+    repo.files["v1.0.0"] = integration_files("example", "1.0.0")
+    repo.tags.append("v1.0.0")
+    await ws("refresh")
+
+    response = await ws("install", integration_id=EXAMPLE_ID, ref="v1.2.0", confirm=True)
+    assert response["result"]["record"]["ref_type"] == "release"
+    response = await ws("install", integration_id=EXAMPLE_ID, ref="v1.0.0", confirm=True)
+    assert response["result"]["record"]["ref_type"] == "tag"
+    assert response["result"]["record"]["installed_version"] == "1.0.0"
+
+
+async def test_install_an_unknown_integration(ws) -> None:
+    response = await ws("install", integration_id="nowhere/owner/repo/none", confirm=True)
+    assert response["error"] == {"code": "install_failed", "message": "Unknown integration: nowhere/owner/repo/none"}

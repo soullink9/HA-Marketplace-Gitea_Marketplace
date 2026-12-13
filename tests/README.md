@@ -8,19 +8,20 @@ without a browser or npm packages. See [CONTRIBUTING.md](../CONTRIBUTING.md#chec
 |---|---|
 | `conftest.py` | Fixtures: custom integrations enabled, an empty config folder per test, the fake Gitea, a config entry |
 | `fake_gitea.py` | The in-memory Gitea: repositories, releases, tags, branches, files and archives, and failures on demand |
-| `test_init.py` | Setup and unload, a server that can't be reached (retry), a rejected token (reauthentication), entry versions |
+| `test_init.py` | Setup and unload, a server that can't be reached (retry), a rejected token during setup or a sync (reauthentication), one unreadable repository, entry versions |
 | `test_config_flow.py` | Setup, reauthentication, reconfigure and the Configure form, with every error and duplicate entries |
 | `test_api.py` | The Gitea client against mocked HTTP: sign-in, paging, errors, retries, redirects, download limits |
 | `test_repository.py` | Finding integrations in a repository, `hacs.json`, versions on offer, malformed metadata |
 | `test_installer.py` | Install, update, removal, unsafe archives, backups and rollback |
 | `test_update.py` | Update entities for integrations: versions, release notes, installing, removal |
-| `test_blueprints.py` | Blueprint versions, fetching sources, update entities and re-saving |
+| `test_blueprints.py` | Blueprint versions, fetching sources (and every way they fail), update entities, renames and re-saving |
 | `test_ha_marketplace.py` | Recognising integrations the Home Assistant Marketplace manages |
 | `test_icons.py` | Integration icons for the panel, from disk or Gitea, with size limits |
 | `test_websocket.py` | The panel's WebSocket commands, confirmations and that no token is ever sent |
 | `test_diagnostics.py` | Diagnostics leave out the token, the server's address and the account |
 | `test_translations.py` | No URLs in translations, every field explained, entity names and icons, every message key |
 | `test_brand.py` | The brand icons' sizes |
+| `test_quality_scale.py` | `quality_scale.yaml` lists every quality scale rule up to Platinum, each done or exempt with a reason |
 | `test_release.py` | Release scripts (tag rules, notes, the zip, planning GitHub releases, publishing against a fake Gitea), version and minimum Home Assistant agreement, and the workflows' rules: no telemetry, bash, no actions on Gitea, pinned actions |
 | `frontend/*.test.mjs` | One file per panel module: Repositories, filters, Installed, Updates, details, confirmations, release list, Settings, icons |
 | `frontend/fixtures.mjs` | Integration data and helpers shared by the panel tests |

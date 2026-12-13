@@ -16,6 +16,7 @@ from custom_components.gitea_marketplace.api import (
     GiteaClient,
     GiteaConnectionError,
     GiteaNotFoundError,
+    GiteaPermissionError,
     GiteaRateLimitError,
     GiteaRedirectError,
     GiteaResponseError,
@@ -216,3 +217,83 @@ async def test_rate_limit_recovers(
     user = await client.get_user()
     assert user["login"] == "homeassistant"
     assert aioclient_mock.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [(403, GiteaPermissionError), (404, GiteaNotFoundError), (418, GiteaResponseError)],
+)
+async def test_error_statuses(
+    client: GiteaClient, aioclient_mock: AiohttpClientMocker, status: int, error: type[Exception]
+) -> None:
+    aioclient_mock.get(f"{API}/repos/owner/repo", status=status)
+    with pytest.raises(error):
+        await client.get_repository("owner", "repo")
+
+
+async def test_invalid_json(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{API}/user", text="<html>not json</html>")
+    with pytest.raises(GiteaResponseError, match="invalid JSON"):
+        await client.get_user()
+
+
+async def test_json_that_is_not_an_object(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{API}/user", json=["not", "an", "object"])
+    with pytest.raises(GiteaResponseError, match="no JSON object"):
+        await client.get_user()
+
+
+async def test_paged_list_with_invalid_json(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{API}/user/repos?page=1", text="<html>not json</html>")
+    with pytest.raises(GiteaResponseError, match="invalid JSON"):
+        await client.list_repositories()
+
+
+async def test_paged_list_that_is_not_a_list(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{API}/user/repos?page=1", json={"ok": True, "data": "nothing"})
+    with pytest.raises(GiteaResponseError, match="unexpected list"):
+        await client.list_repositories()
+
+
+async def test_directory_that_is_a_file(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{API}/repos/owner/repo/contents/hacs.json?ref=main", json={"type": "file"})
+    assert await client.list_directory("owner", "repo", "hacs.json", "main") == []
+
+
+async def test_file_larger_than_allowed(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{API}/repos/owner/repo/raw/hacs.json?ref=main", content=b"x" * 100)
+    with pytest.raises(GiteaResponseError, match="larger than allowed"):
+        await client.get_file("owner", "repo", "hacs.json", "main", max_bytes=10)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/repos/owner/repo/raw/hacs.json?ref=main", content=b"{}")
+    assert await client.get_file("owner", "repo", "hacs.json", "main") == b"{}"
+
+
+async def test_declared_length_larger_than_allowed(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(
+        f"{API}/repos/owner/repo/archive/main.zip", content=b"x" * 100, headers={"Content-Length": "100"}
+    )
+    with pytest.raises(GiteaResponseError, match="larger than allowed"):
+        await client.download_archive("owner", "repo", "main", 10)
+
+
+async def test_release_without_the_attachment(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{API}/repos/owner/repo/releases/tags/v1.0.0", json={"assets": [{"name": "other.zip"}]})
+    with pytest.raises(GiteaNotFoundError, match="no attachment named thing.zip"):
+        await client.download_release_asset("owner", "repo", "v1.0.0", "thing.zip", 1024)
+
+
+async def test_attachment_without_a_download_url(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{API}/repos/owner/repo/releases/tags/v1.0.0", json={"assets": [{"name": "thing.zip"}]})
+    with pytest.raises(GiteaResponseError, match="no download URL"):
+        await client.download_release_asset("owner", "repo", "v1.0.0", "thing.zip", 1024)
+
+
+async def test_attachment_download_fails(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(
+        f"{API}/repos/owner/repo/releases/tags/v1.0.0",
+        json={"assets": [{"name": "thing.zip", "browser_download_url": f"{BASE_URL}/owner/repo/thing.zip"}]},
+    )
+    aioclient_mock.get(f"{BASE_URL}/owner/repo/thing.zip", exc=aiohttp.ClientConnectionError("down"))
+    with pytest.raises(GiteaConnectionError, match="Could not download"):
+        await client.download_release_asset("owner", "repo", "v1.0.0", "thing.zip", 1024)

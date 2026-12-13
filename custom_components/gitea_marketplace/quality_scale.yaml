@@ -1,0 +1,174 @@
+# Home Assistant's Integration Quality Scale, rule by rule, up to Platinum.
+#
+# The rules and the file format are those of Home Assistant core
+# (script/hassfest/quality_scale.py; https://www.home-assistant.io/docs/quality_scale/).
+# hassfest checks this file only for core integrations, so tests/test_quality_scale.py
+# checks it here: every rule is listed once, as done or exempt, and an exempt rule
+# says why. docs/Development.md#quality-scale explains how the rules are met.
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: |
+      Registers no service actions of its own. The panel talks to it through
+      WebSocket commands (registered once, in async_setup), and updates are
+      installed with Home Assistant's own update.install.
+  appropriate-polling:
+    status: done
+    comment: |
+      One sync per Gitea server, every 24 hours by default (1 to 168, set by the
+      user); blueprint sources on the same interval.
+  brands:
+    status: done
+    comment: brand/icon.png and brand/icon@2x.png, served by Home Assistant from the integration itself.
+  common-modules:
+    status: done
+    comment: The coordinator is in coordinator.py and blueprints.py, the base entity in entity.py.
+  config-flow-test-coverage: done
+  config-flow:
+    status: done
+    comment: Every field of every step has a data_description.
+  dependency-transparency:
+    status: done
+    comment: No requirements; it uses only Home Assistant and the Python standard library.
+  docs-actions:
+    status: exempt
+    comment: Registers no service actions (see action-setup).
+  docs-conditions:
+    status: exempt
+    comment: Provides no conditions of its own.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: Provides no triggers of its own.
+  entity-event-setup:
+    status: done
+    comment: |
+      Listeners for the install records are added in async_added_to_hass and
+      removed with async_on_remove; coordinator listeners by CoordinatorEntity.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup:
+    status: done
+    comment: async_config_entry_first_refresh raises ConfigEntryNotReady or ConfigEntryAuthFailed.
+  unique-config-entry:
+    status: done
+    comment: The unique ID is the Gitea server plus the account.
+
+  # Silver
+  action-exceptions:
+    status: done
+    comment: |
+      No service actions of its own; installing an update (update.install) raises
+      a translated HomeAssistantError when it fails, and panel commands answer
+      with an error code.
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: done
+    comment: docs/Settings.md, every option of the Configure form.
+  docs-installation-parameters:
+    status: done
+    comment: docs/Settings.md, every field of the setup form and the token's scopes.
+  entity-unavailable:
+    status: done
+    comment: CoordinatorEntity marks entities unavailable while a sync fails.
+  integration-owner: done
+  log-when-unavailable:
+    status: done
+    comment: DataUpdateCoordinator logs once when Gitea becomes unreachable and once when it is back.
+  parallel-updates:
+    status: done
+    comment: Sensors 0 (they only read the coordinator); update entities 1 (installs must not overlap).
+  reauthentication-flow: done
+  test-coverage:
+    status: done
+    comment: scripts/test.sh fails below 95 % line coverage.
+
+  # Gold
+  devices:
+    status: done
+    comment: Each Gitea server is a service device that holds its status sensors.
+  diagnostics:
+    status: done
+    comment: Leaves out the token, the server's address and the account.
+  discovery-update-info:
+    status: exempt
+    comment: Gitea servers can't be discovered (see discovery).
+  discovery:
+    status: exempt
+    comment: |
+      Gitea doesn't announce itself over zeroconf, SSDP, DHCP or any other
+      discovery protocol Home Assistant supports, and needs an access token anyway.
+  docs-data-update:
+    status: done
+    comment: docs/Usage.md#how-data-is-updated.
+  docs-examples:
+    status: done
+    comment: docs/Dashboards-and-Automations.md.
+  docs-known-limitations:
+    status: done
+    comment: docs/Troubleshooting.md#known-limitations.
+  docs-supported-devices:
+    status: exempt
+    comment: |
+      A service integration: it works with any Gitea server through its REST API
+      and supports no devices. docs/Installation.md says what it needs.
+  docs-supported-functions:
+    status: done
+    comment: docs/Entities.md and docs/Usage.md.
+  docs-troubleshooting:
+    status: done
+    comment: docs/Troubleshooting.md.
+  docs-use-cases:
+    status: done
+    comment: README.md#use-cases.
+  dynamic-devices:
+    status: exempt
+    comment: |
+      The only device is the Gitea server of the config entry, created with it.
+      Update entities do come and go with installs and saved blueprints.
+  entity-category:
+    status: exempt
+    comment: |
+      The two status sensors per server are the integration's main entities, used
+      on dashboards and in automations, and update entities get no category.
+  entity-device-class:
+    status: exempt
+    comment: |
+      No device class fits a count of integrations, and the update entities update
+      software, not firmware (UpdateDeviceClass has only firmware).
+  entity-disabled-by-default:
+    status: exempt
+    comment: There are no noisy or rarely used entities; each one is wanted when it exists.
+  entity-translations:
+    status: done
+    comment: |
+      Sensors and blueprint updates have translated names. An integration's update
+      entity is named after that integration, a proper name from its manifest.
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues:
+    status: done
+    comment: A repair asks for a restart after an integration was installed, updated or removed.
+  stale-devices:
+    status: exempt
+    comment: |
+      The only device belongs to its config entry and goes when the entry is
+      deleted; update entities are removed as soon as their integration or
+      blueprint is gone.
+
+  # Platinum
+  async-dependency:
+    status: done
+    comment: No dependency; the Gitea client in api.py is asynchronous (aiohttp).
+  inject-websession:
+    status: done
+    comment: The Gitea client gets Home Assistant's shared aiohttp session (async_get_clientsession).
+  strict-typing:
+    status: done
+    comment: mypy --strict (pyproject.toml) passes; scripts/test.sh runs it.

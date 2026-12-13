@@ -32,6 +32,14 @@ Gitea Marketplace discovers, installs and updates custom integrations from your 
 
 Each Gitea server you add appears as a device with two status sensors; every integration installed through Gitea Marketplace gets its own update entity. An integration runs inside Home Assistant with full access to it, so only install integrations from repositories you trust, also on your own Gitea.
 
+## Use cases
+
+- **Your own integrations, private:** keep the integrations you write for your home on your own Gitea and install and update them like any from the Home Assistant Marketplace, without publishing them.
+- **A family or a club:** share integrations among a few Home Assistant installations through one Gitea server, each with its own read-only token.
+- **Testing before a release:** follow a development branch, or offer pre-releases, on a test Home Assistant while everyone else stays on stable releases.
+- **A mirror of public repositories:** mirror the GitHub repositories you rely on to your Gitea and install from there, for example on a network without internet access.
+- **Blueprint updates:** be told when a blueprint you imported from GitHub, a gist, the community forum or your Gitea has a new version, and update it in one step.
+
 ## Install
 
 **Needs:** Home Assistant 2026.11 or newer.

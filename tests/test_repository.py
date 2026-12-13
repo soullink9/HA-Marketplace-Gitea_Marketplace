@@ -1,9 +1,12 @@
 """Repository discovery, metadata validation and version handling."""
 
 import json
+from unittest.mock import patch
 
+from awesomeversion import AwesomeVersionException
 import pytest
 
+from custom_components.gitea_marketplace.api import GiteaError
 from custom_components.gitea_marketplace.const import (
     REF_TYPE_BRANCH,
     REF_TYPE_RELEASE,
@@ -17,6 +20,8 @@ from custom_components.gitea_marketplace.models import (
 from custom_components.gitea_marketplace.repository import (
     InvalidMetadataError,
     RepositoryScanner,
+    async_check_repository_access,
+    development_version,
     is_valid_domain,
     parse_hacs_json,
     parse_manifest,
@@ -26,6 +31,7 @@ from custom_components.gitea_marketplace.version import (
     is_at_least,
     is_newer,
     pick_latest,
+    sort_newest_first,
     version_from_tag,
 )
 
@@ -341,3 +347,97 @@ async def test_branch_install_sees_new_commits() -> None:
 
     assert pending_update(record("main@aaaaaaa", "main", REF_TYPE_BRANCH), scanned)
     assert not pending_update(record(f"main@{'b' * 7}", "main", REF_TYPE_BRANCH), scanned)
+
+
+# ----------------------------------------------------------------------
+# Edge cases
+# ----------------------------------------------------------------------
+
+
+class _Unorderable:
+    """A parsed version that refuses every comparison, as mixed version schemes can."""
+
+    def _refuse(self, other: object) -> bool:
+        raise AwesomeVersionException("can't compare")
+
+    __gt__ = __ge__ = __lt__ = __le__ = _refuse
+
+
+def test_versions_that_cannot_be_compared() -> None:
+    with patch("custom_components.gitea_marketplace.version._parse", return_value=_Unorderable()):
+        # Never an update, never a block, and Gitea's order is kept.
+        assert not is_newer("2.0.0", "1.0.0")
+        assert is_at_least("2026.11.0", "2026.12.0")
+        releases = [release("v1.0.0"), release("v2.0.0")]
+        assert sort_newest_first(releases) == releases
+
+
+def test_version_that_cannot_be_parsed() -> None:
+    with patch(
+        "custom_components.gitea_marketplace.version.AwesomeVersion", side_effect=AwesomeVersionException("bad")
+    ):
+        assert not is_newer("2.0.0", "1.0.0")
+
+
+def test_more_invalid_metadata() -> None:
+    with pytest.raises(InvalidMetadataError, match="invalid domain"):
+        parse_manifest(json.dumps({"domain": "Not-Valid", "name": "X", "version": "1.0.0"}).encode(), None)
+    with pytest.raises(InvalidMetadataError, match="not valid JSON"):
+        parse_hacs_json(b"{not json")
+    with pytest.raises(InvalidMetadataError, match="not a JSON object"):
+        parse_hacs_json(b"[]")
+    with pytest.raises(InvalidMetadataError, match="must be text"):
+        parse_hacs_json(json.dumps({"name": 3}).encode())
+
+
+def test_development_version_without_a_commit() -> None:
+    assert development_version("main", None) == "main"
+    assert development_version("main", "abcdef0123") == "main@abcdef0"
+
+
+def test_pending_update_without_a_repository() -> None:
+    assert not pending_update(record("1.0.0", "v1.0.0"), None)
+
+
+async def test_empty_repository_is_not_listed() -> None:
+    gitea = FakeGitea()
+    repo = gitea.add(FakeRepo("owner", "empty"))
+    assert await scanner(gitea).async_scan({**repo.as_json(), "empty": True}, False) is None
+
+
+async def test_ref_preference_for_a_release_and_a_repository_without_commits() -> None:
+    gitea = FakeGitea()
+    repo = gitea.add(FakeRepo("owner", "example"))
+    repo.set_branch("main", integration_files("example"), "a" * 40)
+    repo.add_release("v1.0.0", integration_files("example"))
+    repo.add_release("v1.1.0", integration_files("example", "1.1.0"))
+
+    pinned = await scanner(gitea).async_scan(repo.as_json(), False, ref_preference="v1.0.0", manual=True)
+    assert pinned.available == AvailableRef("v1.0.0", REF_TYPE_RELEASE, "1.0.0")
+
+    # No releases and no commit on the default branch: nothing to install, nothing listed.
+    bare = gitea.add(FakeRepo("owner", "bare"))
+    assert await scanner(gitea).async_scan(bare.as_json(), False) is None
+
+
+async def test_files_and_folders_without_a_manifest_are_skipped() -> None:
+    gitea = FakeGitea()
+    repo = gitea.add(FakeRepo("owner", "example"))
+    files = integration_files("example")
+    files["custom_components/README.md"] = b"Not an integration"
+    files["custom_components/empty/__init__.py"] = b""
+    repo.set_branch("main", files, "a" * 40)
+
+    scanned = await scanner(gitea).async_scan(repo.as_json(), False)
+
+    assert [integration.domain for integration in scanned.integrations] == ["example"]
+
+
+async def test_repository_the_account_may_not_read() -> None:
+    gitea = FakeGitea()
+    repo = gitea.add(FakeRepo("owner", "secret"))
+    with (
+        patch.object(gitea, "get_repository", return_value={**repo.as_json(), "permissions": {"pull": False}}),
+        pytest.raises(GiteaError, match="may not read"),
+    ):
+        await async_check_repository_access(gitea, "owner", "secret")  # type: ignore[arg-type]

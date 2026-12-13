@@ -31,7 +31,7 @@ from .entity import GiteaMarketplaceEntity
 from .icons import SignedPicture, blueprint_picture_path, integration_picture_path
 from .installer import InstallError
 from .manager import GiteaMarketplace
-from .models import InstallRecord, Repository, integration_id
+from .models import InstallRecord, Release, Repository, integration_id
 from .repository import pending_update
 
 # One install at a time: installs swap directories in custom_components and
@@ -119,7 +119,10 @@ def _setup_blueprint_entities(
 class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMarketplaceCoordinator], UpdateEntity):
     """The update entity of one installed integration."""
 
-    _attr_has_entity_name = False
+    # Named after the integration it updates: a proper name from its
+    # manifest, so there is nothing to translate. The entity has no device,
+    # so Home Assistant shows that name as it is.
+    _attr_has_entity_name = True
     _follows_install_records = True
     _attr_supported_features = (
         UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS | UpdateEntityFeature.RELEASE_NOTES
@@ -235,7 +238,8 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
             "development": record.is_development,
         }
 
-    def _pending_release(self):
+    def _pending_release(self) -> Release | None:
+        """The release offered as the update, if there is one."""
         record = self._record
         repository = self._repository
         if record is None or repository is None or not pending_update(record, repository):
@@ -310,7 +314,10 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
 class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordinator], UpdateEntity):
     """The update entity of one saved blueprint that has a source_url."""
 
-    _attr_has_entity_name = False
+    # Named "<blueprint name> blueprint" through translations/en.json; the
+    # entity has no device, so Home Assistant shows that name as it is.
+    _attr_has_entity_name = True
+    _attr_translation_key = "blueprint"
     _attr_supported_features = UpdateEntityFeature.INSTALL | UpdateEntityFeature.RELEASE_NOTES
 
     def __init__(self, hass: HomeAssistant, coordinator: BlueprintCoordinator, tracked: TrackedBlueprint) -> None:
@@ -322,7 +329,7 @@ class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordin
         # a second blueprint with the same file name gets _2.
         stem = tracked.path.rsplit("/", 1)[-1].removesuffix(".yaml")
         self.entity_id = async_generate_entity_id("update.{}", f"blueprint_{slugify(stem)}", hass=hass)
-        self._last_name = tracked.saved.name
+        self._attr_translation_placeholders = {"name": tracked.saved.name}
         self._picture = SignedPicture()
 
     @property
@@ -333,14 +340,6 @@ class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordin
     def available(self) -> bool:
         """Available while the blueprint is saved and tracked."""
         return self._tracked is not None and super().available
-
-    @property
-    def name(self) -> str:
-        """The blueprint's name followed by 'blueprint'."""
-        tracked = self._tracked
-        if tracked is not None:
-            self._last_name = tracked.saved.name
-        return f"{self._last_name} blueprint"
 
     @property
     def title(self) -> str | None:
@@ -419,7 +418,9 @@ class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordin
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        if self._tracked is None:
+        """Follow the blueprint: remove the entity once it is deleted, else write its state."""
+        tracked = self._tracked
+        if tracked is None:
             # The blueprint was deleted: the entity goes away with it.
             registry = er.async_get(self.hass)
             if self.registry_entry is not None:
@@ -427,4 +428,17 @@ class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordin
             else:
                 self.hass.async_create_task(self.async_remove())
             return
+        self._follow_blueprint_name(tracked.saved.name)
         super()._handle_coordinator_update()
+
+    def _follow_blueprint_name(self, name: str) -> None:
+        """Use the blueprint's new name after its author renamed it.
+
+        Home Assistant caches an entity's translated name; setting the
+        placeholder refreshes the placeholder only, so the cached name is
+        dropped as well and worked out again from the translation.
+        """
+        if self.translation_placeholders.get("name") == name:
+            return
+        self._attr_translation_placeholders = {"name": name}
+        self.__dict__.pop("name", None)

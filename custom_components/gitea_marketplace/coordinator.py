@@ -81,17 +81,19 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
     @property
     def include_prereleases(self) -> bool:
         """Whether pre-releases are offered as updates."""
-        return self.config_entry.options.get(CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES)
+        return bool(self.config_entry.options.get(CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES))
 
     @property
     def discovery(self) -> bool:
         """Whether the account's repositories are discovered automatically."""
-        return self.config_entry.options.get(CONF_DISCOVERY, DEFAULT_DISCOVERY)
+        return bool(self.config_entry.options.get(CONF_DISCOVERY, DEFAULT_DISCOVERY))
 
     @property
     def include_public_repositories(self) -> bool:
         """Whether discovery also lists every public repository on the server."""
-        return self.config_entry.options.get(CONF_INCLUDE_PUBLIC_REPOSITORIES, DEFAULT_INCLUDE_PUBLIC_REPOSITORIES)
+        return bool(
+            self.config_entry.options.get(CONF_INCLUDE_PUBLIC_REPOSITORIES, DEFAULT_INCLUDE_PUBLIC_REPOSITORIES)
+        )
 
     @property
     def manual_repositories(self) -> list[dict[str, Any]]:
@@ -150,7 +152,7 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
         semaphore = asyncio.Semaphore(PARALLEL_SCANS)
         previous = self.data or {}
 
-        async def scan(repo_id: str, item: tuple[dict[str, Any], str | None, bool]):
+        async def scan(repo_id: str, item: tuple[dict[str, Any], str | None, bool]) -> Repository | None:
             data, ref, manual = item
             async with semaphore:
                 try:

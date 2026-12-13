@@ -6,6 +6,8 @@ can only be installed once in custom_components, whichever server it came
 from.
 """
 
+from typing import Any
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
@@ -18,7 +20,7 @@ class InstalledStore:
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Open the store; call async_load before use."""
-        self._store: Store[dict[str, dict]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._store: Store[dict[str, dict[str, Any]]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._records: dict[str, InstallRecord] = {}
 
     async def async_load(self) -> None:

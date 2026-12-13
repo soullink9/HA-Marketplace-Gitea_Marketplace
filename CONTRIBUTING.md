@@ -11,7 +11,8 @@ With Python 3.14 (what Home Assistant 2026.11 runs on) and Node.js 20 or newer:
 python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
 python -m pip install -r requirements_test.txt
 ruff check && ruff format --check
-pytest
+mypy
+pytest --cov=custom_components/gitea_marketplace --cov-fail-under=95
 node --test tests/frontend/*.test.mjs
 python3 scripts/build_package.py
 ```
@@ -31,6 +32,9 @@ the Home Assistant Marketplace check run only on GitHub, after a push.
 - **Docs in step.** The README, `docs/`, docstrings, comments and `CHANGELOG.md` change in the same commit as the code
   they describe.
 - **Tests green**, existing behaviour kept. Every bug fix adds the situation that caused it as a test.
+- **Platinum stays Platinum.** Code is fully typed (`mypy --strict` passes), coverage stays above 95 %, and a change
+  that touches a quality scale rule updates `custom_components/gitea_marketplace/quality_scale.yaml` (see
+  [Development](docs/Development.md#quality-scale)).
 - **No new dependencies** (integration requirements, CI tools, actions) without the maintainer's approval. The
   integration has `"requirements": []`.
 - **No telemetry, ever**, in the integration, the workflows or their tools (see [Privacy](docs/Privacy.md#telemetry)).

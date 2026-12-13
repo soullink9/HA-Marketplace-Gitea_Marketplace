@@ -226,8 +226,8 @@ class RepositoryScanner:
         releases = [
             release_from_gitea(item) for item in await self._client.list_releases(owner, name) if not item.get("draft")
         ]
-        tags = [item.get("name") for item in await self._client.list_tags(owner, name)]
-        tags = [tag for tag in tags if isinstance(tag, str) and tag]
+        tag_names = [item.get("name") for item in await self._client.list_tags(owner, name)]
+        tags = [tag for tag in tag_names if isinstance(tag, str) and tag]
 
         default_commit = None
         try:

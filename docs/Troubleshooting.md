@@ -37,6 +37,16 @@ Integrations load when Home Assistant starts. Restart; the repair under **Settin
 **A sensor I just enabled shows Unknown.**
 Home Assistant fills in newly enabled entities when it reloads the integration, about 30 seconds later. That is normal.
 
+## Known limitations
+
+- **Integrations only.** Gitea Marketplace installs integrations (`custom_components/<domain>/`). Dashboard cards, themes, Python scripts, AppDaemon apps and templates from the Home Assistant Marketplace's other categories are not supported.
+- **A restart after every install, update or removal.** Home Assistant loads integration code only when it starts; Gitea Marketplace never reloads an integration in place.
+- **Gitea only.** Other forges (GitHub, GitLab, Forgejo) are not supported or tested; the Home Assistant Marketplace covers GitHub.
+- **One copy of each integration.** `custom_components` holds one folder per domain, so the same integration can't be installed from two servers or repositories at once.
+- **Blueprints need a link.** Only blueprints imported from a link (with a `source_url`) are checked for updates, and only automation and script blueprints that Home Assistant has loaded.
+- **English only.** The integration, the panel and the docs are in English.
+- **No downgrades from an update entity.** An update entity only ever offers a newer version; to go back, pick an older release in the panel.
+
 ## Known issues
 
 - On Gitea servers that keep release attachments in object storage, attachment downloads are redirected there. Gitea Marketplace follows that one kind of redirect, without the token (see [Privacy](Privacy.md#security)).

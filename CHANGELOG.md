@@ -2,6 +2,22 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.13
+
+Gitea Marketplace now meets every rule of Home Assistant's integration quality scale up to **Platinum**: Bronze, Silver, Gold and Platinum. How it installs and updates integrations doesn't change.
+
+- **Blueprint update entities follow a renamed blueprint.** When a new version of a blueprint has a new name, its update entity takes the new name ("<name> blueprint", now from the translations).
+- **A clearer error when Gitea sends something unexpected.** If the server answers a request for an account, repository, branch or release with something that isn't a JSON object (for example a proxy's error page), the sync fails with "Gitea sent no JSON object" instead of an internal error.
+- The docs have new sections: [use cases](README.md#use-cases), [how data is updated](docs/Usage.md#how-data-is-updated) and [known limitations](docs/Troubleshooting.md#known-limitations).
+
+### Repository
+
+- New `custom_components/gitea_marketplace/quality_scale.yaml`: all 54 quality scale rules, each `done` or `exempt` with a reason, in Home Assistant core's format; `tests/test_quality_scale.py` checks it. Exempt, because they don't apply: action-setup, docs-actions, docs-conditions and docs-triggers (no service actions, conditions or triggers of its own), discovery and discovery-update-info (Gitea doesn't announce itself), docs-supported-devices, dynamic-devices and stale-devices (a service with one device per entry), entity-category, entity-disabled-by-default and entity-device-class. [Development](docs/Development.md#quality-scale) explains each.
+- **Strict typing:** the code passes `mypy --strict` with Home Assistant core's extra checks (`[tool.mypy]` in `pyproject.toml`). New test requirement `mypy` 2.4.1 in `requirements_test.txt`.
+- **Test coverage 93 % → 97 %**, and `scripts/test.sh` now runs mypy and fails below 95 %; `config_flow.py`, `coordinator.py`, `websocket.py` and `version.py` are fully covered. New tests for the Gitea client's error answers, metadata edge cases, reauthentication during a sync, panel commands for unknown servers and failed installs, long release notes and broken blueprint sources.
+- Update entities use `has_entity_name`, as the quality scale asks; entity IDs and names stay the same.
+- `pytest-homeassistant-custom-component` stays at 0.13.375 (Home Assistant 2026.10.4), still its newest release.
+
 ## 2026.12.12
 
 Security maintenance: every tool and image the checks use is on its newest version. Nothing changes in how Gitea Marketplace works, and it still installs no Python packages of its own, so there is nothing to update besides Home Assistant itself.

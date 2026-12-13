@@ -30,7 +30,8 @@ ENTRY_MODULE = "gitea-marketplace.js"
 
 def _version() -> str:
     manifest = json.loads((Path(__file__).parent / MANIFEST_JSON).read_text(encoding="utf-8"))
-    return manifest["version"]
+    version: str = manifest["version"]
+    return version
 
 
 async def async_register_panel(hass: HomeAssistant) -> None:

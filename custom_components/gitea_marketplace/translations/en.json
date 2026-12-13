@@ -125,6 +125,11 @@
       "updates": {
         "name": "Updates"
       }
+    },
+    "update": {
+      "blueprint": {
+        "name": "{name} blueprint"
+      }
     }
   },
   "issues": {

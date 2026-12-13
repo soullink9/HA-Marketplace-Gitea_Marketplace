@@ -4,7 +4,7 @@ from http import HTTPStatus
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from aiohttp import ClientResponseError
+from aiohttp import ClientConnectionError, ClientResponseError
 from homeassistant.components.update import ATTR_INSTALLED_VERSION, ATTR_LATEST_VERSION, ATTR_RELEASE_URL
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_ENTITY_PICTURE, STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
@@ -468,3 +468,75 @@ async def test_panel_without_blueprint_updates(
         {"id": 2, "type": f"{DOMAIN}/blueprint/update", "key": f"automation/{SAVED_PATH}", "confirm": True}
     )
     assert (await client.receive_json())["error"]["code"] == "not_found"
+
+
+async def test_renamed_blueprint_renames_its_entity(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, aioclient_mock: AiohttpClientMocker
+) -> None:
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0"))
+    aioclient_mock.get(RAW_URL, text=blueprint_yaml("0.16.0").replace("Adaptive Lights", "Adaptive Lamps"))
+    await start(hass)
+
+    await hass.services.async_call("update", "install", {ATTR_ENTITY_ID: ENTITY_ID}, blocking=True)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(ENTITY_ID).name == "Adaptive Lamps – Automatic Room Lighting blueprint"
+
+
+async def test_short_outage_keeps_the_last_known_source(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, aioclient_mock: AiohttpClientMocker
+) -> None:
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0"))
+    aioclient_mock.get(RAW_URL, text=blueprint_yaml("0.16.0"))
+    await start(hass)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(RAW_URL, exc=TimeoutError())
+    await hass.data[DOMAIN].blueprints.async_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get(ENTITY_ID).attributes["problem"] == "The source did not answer in time"
+    tracked = hass.data[DOMAIN].blueprints.data[f"automation/{SAVED_PATH}"]
+    assert tracked.source.version == "0.16.0"
+
+
+async def test_source_that_changed_its_domain(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, aioclient_mock: AiohttpClientMocker
+) -> None:
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0"))
+    aioclient_mock.get(RAW_URL, text=blueprint_yaml("0.16.0").replace("domain: automation", "domain: script"))
+    await start(hass)
+
+    assert hass.states.get(ENTITY_ID).attributes["problem"] == (
+        "The source is now a script blueprint, not a automation blueprint"
+    )
+
+
+@pytest.mark.parametrize(
+    ("files", "error"),
+    [
+        ({}, "lights/lights.yaml is not in owner/blueprints at main"),
+        ({"lights/lights.yaml": b"- just a list"}, "The source is not a blueprint"),
+        ({"lights/lights.yaml": b"\xff\xfe not text"}, "codec can't decode"),
+    ],
+)
+async def test_broken_sources_on_a_gitea_server(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, files: dict[str, bytes], error: str
+) -> None:
+    url = f"{BASE_URL}/owner/blueprints/src/branch/main/lights/lights.yaml"
+    repo = gitea.add(FakeRepo("owner", "blueprints"))
+    repo.set_branch("main", files, "b" * 40)
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0", source_url=url))
+    await start(hass)
+
+    assert error in hass.states.get(ENTITY_ID).attributes["problem"]
+
+
+async def test_unreachable_web_source(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, aioclient_mock: AiohttpClientMocker
+) -> None:
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0"))
+    aioclient_mock.get(RAW_URL, exc=ClientConnectionError("down"))
+    await start(hass)
+
+    assert hass.states.get(ENTITY_ID).attributes["problem"] == "Could not reach the source: ClientConnectionError"

@@ -57,4 +57,6 @@ class GiteaMarketplaceEntity(Entity):
         install-records signal), so there is nothing to move. Defining the
         hook is the opt-in; it becomes mandatory in Home Assistant 2027.11.
         """
-        super().async_entity_id_changed(old_entity_id)
+        # The tests still run on Home Assistant 2026.10.4, which lacks the hook; drop the
+        # ignore once requirements_test.txt reaches 2026.11.
+        super().async_entity_id_changed(old_entity_id)  # type: ignore[misc]
