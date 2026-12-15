@@ -1,5 +1,6 @@
 """The panel's WebSocket commands and the panel registration."""
 
+import json
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -162,13 +163,17 @@ async def test_commands_need_an_administrator(
 
 async def test_panel_is_registered(hass: HomeAssistant, config_dir: str) -> None:
     hass.config.components.add("frontend")
-    # The real frontend isn't installed in tests: the web server and
-    # panel_custom are stand-ins, and the call to them is checked.
-    hass.http = type("FakeHttp", (), {"async_register_static_paths": AsyncMock()})()
-    with patch(
-        "custom_components.gitea_marketplace.panel.panel_custom.async_register_panel",
-        new=AsyncMock(),
-    ) as register:
+    # The real frontend isn't installed in tests: panel_custom and the static
+    # path registration are stand-ins, and the calls to them are checked.
+    with (
+        patch(
+            "custom_components.gitea_marketplace.panel.panel_custom.async_register_panel",
+            new=AsyncMock(),
+        ) as register,
+        patch(
+            "homeassistant.components.http.HomeAssistantHTTP.async_register_static_paths", new=AsyncMock()
+        ) as register_static_paths,
+    ):
         assert await async_setup_component(hass, DOMAIN, {})
 
     kwargs = register.await_args.kwargs
@@ -176,7 +181,14 @@ async def test_panel_is_registered(hass: HomeAssistant, config_dir: str) -> None
     assert kwargs["sidebar_title"] == "Gitea Marketplace"
     assert kwargs["webcomponent_name"] == "gitea-marketplace-panel"
     assert kwargs["require_admin"] is True
-    assert kwargs["module_url"].startswith("/gitea_marketplace_static/gitea-marketplace.js?v=")
+    version = json.loads(
+        (Path(__file__).parent.parent / "custom_components/gitea_marketplace/manifest.json").read_text()
+    )["version"]
+    # Every panel file is under a versioned path, so an update never mixes cached old modules with new ones.
+    assert kwargs["module_url"] == f"/gitea_marketplace_static/{version}/gitea-marketplace.js"
+    [paths] = register_static_paths.await_args.args[-1:]
+    assert paths[0].url_path == f"/gitea_marketplace_static/{version}"
+    assert paths[0].cache_headers is True
 
 
 async def test_unknown_integration(ws) -> None:

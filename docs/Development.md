@@ -134,7 +134,7 @@ Tests set the integration up the way Home Assistant does and replace the Gitea c
 
 ## The panel
 
-The panel is served from `custom_components/gitea_marketplace/frontend/` as it is: no build step, no framework, no packages. It uses Home Assistant's theme variables for its colours, and talks to Home Assistant only through the WebSocket commands in `websocket.py`. The module URL carries `?v=<version>`, so browsers load the new panel after an update.
+The panel is served from `custom_components/gitea_marketplace/frontend/` as it is: no build step, no framework, no packages. It uses Home Assistant's theme variables for its colours, and talks to Home Assistant only through the WebSocket commands in `websocket.py`. Every file of it is served under `/gitea_marketplace_static/<version>/`, so after an update every module (not only the entry module) has a new URL: a browser never mixes cached files of two versions, and the files may be cached as long as the browser likes.
 
 All text that comes from a repository (names, descriptions, release notes) is escaped before it is shown, and only http and https links are made clickable. Release notes are shown as plain text.
 

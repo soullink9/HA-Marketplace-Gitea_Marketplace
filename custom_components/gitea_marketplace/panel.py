@@ -37,9 +37,15 @@ def _version() -> str:
 async def async_register_panel(hass: HomeAssistant) -> None:
     """Serve frontend/ and brand/, and add the panel to the sidebar (administrators only)."""
     version = await hass.async_add_executor_job(_version)
+    # frontend/ is served under a path with the version in it, so every
+    # module the panel imports (lib/filter.js, views/..., not only the entry
+    # module) has a new URL after an update. A browser can then never mix
+    # cached files of the old version with new ones, and the files can be
+    # cached for as long as the browser likes.
+    frontend_url = f"{STATIC_URL}/{version}"
     await hass.http.async_register_static_paths(
         [
-            StaticPathConfig(STATIC_URL, str(FRONTEND_DIRECTORY), cache_headers=False),
+            StaticPathConfig(frontend_url, str(FRONTEND_DIRECTORY), cache_headers=True),
             StaticPathConfig(BRAND_URL, str(BRAND_DIRECTORY), cache_headers=False),
         ]
     )
@@ -49,9 +55,7 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         webcomponent_name=PANEL_COMPONENT,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        # The version in the URL makes browsers load the new panel after an
-        # update instead of a cached copy.
-        module_url=f"{STATIC_URL}/{ENTRY_MODULE}?v={version}",
+        module_url=f"{frontend_url}/{ENTRY_MODULE}",
         require_admin=True,
         config={},
     )
