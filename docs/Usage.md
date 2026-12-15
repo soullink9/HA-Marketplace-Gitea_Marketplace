@@ -8,10 +8,10 @@
   1. **Installed**: installed by Gitea Marketplace. Those with an update come first, with an **Update** button and the version on offer.
   2. **Available**: everything else: not installed, or installed by hand (outside any marketplace).
   3. **Managed by the Home Assistant Marketplace**: left to it (see below).
-- **Blueprints**: every saved blueprint Gitea Marketplace follows (see [Blueprint updates](#blueprint-updates)), those with an update first, with **Update** and **Details** (the file, the saved and the new version, the source link and what's new).
+- **Blueprints**: every saved blueprint Gitea Marketplace follows (see [Blueprint updates](#blueprint-updates)), in a section per kind (automation, script, template), those with an update first. Each row says where the blueprint comes from, as in "Script blueprint · soullink9 · Gitea" or "Automation blueprint · Home Assistant Core · GitHub", with **Update** and **Details** (the file, the source, the saved and the new version, the source link and what's new).
 - **Details** of an integration: description, repository, server, current version, every release with its notes, other tags and the default branch, **Install**, **Update**, **Remove** and **Install a specific version**.
 
-Search filters both tabs, and **Check for updates** syncs every server and blueprint at once. There is no Settings tab: settings are under **Settings → Devices & services → Gitea Marketplace → Configure** (see [Settings](Settings.md)).
+Search filters both tabs (blueprints also by where they come from), and **Check for updates** syncs every server and blueprint at once. The address bar follows the panel (`?tab=blueprints`, `?integration=…`, `&blueprint=…`), so the browser's Back and Forward buttons move between tabs and details inside the panel, and a reload or a bookmark opens the same view. There is no Settings tab: settings are under **Settings → Devices & services → Gitea Marketplace → Configure** (see [Settings](Settings.md)).
 
 Every install, update and removal asks for confirmation first, and says what will be replaced, when a version is older than the installed one, or when it is a development version.
 

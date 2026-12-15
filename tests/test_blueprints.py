@@ -20,7 +20,9 @@ from custom_components.gitea_marketplace.blueprints import (
     BlueprintCopy,
     blueprint_icon_paths,
     blueprint_version,
+    describe_source,
     display_name,
+    read_at_most,
     update_available,
 )
 from custom_components.gitea_marketplace.const import BLUEPRINT_PICTURE, CONF_TRACK_BLUEPRINTS, DOMAIN
@@ -636,3 +638,50 @@ async def test_unusable_icons_are_ignored(
 async def test_no_icon_for_other_links(hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str) -> None:
     await start(hass)
     assert await hass.data[DOMAIN].blueprints.async_fetch_icon("https://community.example.com/t/1.yaml") is None
+
+
+@pytest.mark.parametrize(
+    ("url", "server", "expected"),
+    [
+        (SOURCE_URL, None, ("soullink9", "GitHub")),
+        (RAW_URL, None, ("soullink9", "GitHub")),
+        (
+            "https://github.com/home-assistant/core/blob/dev/homeassistant/components/automation/blueprints/motion_light.yaml",
+            None,
+            ("Home Assistant Core", "GitHub"),
+        ),
+        ("https://gist.github.com/someone/abc123", None, ("someone", "GitHub Gist")),
+        ("https://community.home-assistant.io/t/some-blueprint/1234", None, (None, "Home Assistant Community")),
+        ("https://example.com/a.yaml", None, (None, "example.com")),
+        (f"{BASE_URL}/soul/blueprints/src/branch/main/a.yaml", ("Gitea", "soul", "blueprints"), ("soul", "Gitea")),
+    ],
+)
+def test_describe_source(url: str, server: tuple | None, expected: tuple) -> None:
+    assert describe_source(url, server) == expected
+
+
+async def test_source_of_a_gitea_blueprint_in_the_panel(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, hass_ws_client
+) -> None:
+    url = f"{BASE_URL}/owner/blueprints/src/branch/main/lights/lights.yaml"
+    repo = gitea.add(FakeRepo("owner", "blueprints"))
+    repo.set_branch("main", {"lights/lights.yaml": blueprint_yaml("0.16.0", source_url=url).encode()}, "b" * 40)
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0", source_url=url))
+    await start(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/blueprints"})
+    [row] = (await client.receive_json())["result"]["blueprints"]
+    assert (row["source_owner"], row["source_site"]) == ("owner", "Gitea")
+
+
+async def test_icons_are_read_to_the_end() -> None:
+    """An icon arriving in several pieces is read whole (it was cut after the first piece)."""
+
+    class Content:
+        async def iter_chunked(self, size):
+            for piece in (b"\x89PNG", b"\r\n\x1a\n", b"rest"):
+                yield piece
+
+    response = Mock(content=Content())
+    assert await read_at_most(response, 100) == b"\x89PNG\r\n\x1a\nrest"
+    assert await read_at_most(response, 5) is None

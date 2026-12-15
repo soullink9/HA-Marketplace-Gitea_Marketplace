@@ -25,5 +25,5 @@ without a browser or npm packages. See [CONTRIBUTING.md](../CONTRIBUTING.md#chec
 | `test_brand.py` | The brand icons' sizes |
 | `test_quality_scale.py` | `quality_scale.yaml` lists every quality scale rule up to Platinum, each done or exempt with a reason |
 | `test_release.py` | Release scripts (tag rules, notes, the zip, planning GitHub releases, publishing against a fake Gitea), version and minimum Home Assistant agreement, and the workflows' rules: no telemetry, bash, no actions on Gitea, pinned actions |
-| `frontend/*.test.mjs` | One file per panel module: the Integrations and Blueprints tabs, sections and search, details, confirmations, release list, icons |
+| `frontend/*.test.mjs` | One file per panel module: the Integrations and Blueprints tabs, sections and search, the address bar route for Back and Forward, details, confirmations, release list, icons |
 | `frontend/fixtures.mjs` | Integration and blueprint data and helpers shared by the panel tests |

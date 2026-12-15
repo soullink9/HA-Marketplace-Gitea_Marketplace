@@ -1,5 +1,6 @@
 // Blueprints: every saved blueprint Gitea Marketplace follows (one with a
-// source link), those with an update first, and the details of one.
+// source link), in a section per kind (automation, script, template), those
+// with an update first; and the details of one.
 
 import { actionButton, escapeHtml, link } from "../lib/html.js";
 import { isIconUrl } from "../components/icon.js";
@@ -8,7 +9,9 @@ import { listSection } from "../components/integration-list.js";
 import { releaseNotes } from "../components/release-list.js";
 import { toolbar } from "./integrations.js";
 
-const DOMAIN_NAMES = { automation: "Automation", script: "Script" };
+const DOMAIN_NAMES = { automation: "Automation", script: "Script", template: "Template" };
+// The order of the sections; any other kind comes after these.
+const DOMAIN_ORDER = ["automation", "script", "template"];
 
 /** "Automation blueprint", "Script blueprint", or the domain as it is. */
 export function blueprintKind(blueprint) {
@@ -26,19 +29,45 @@ export function blueprintIcon(blueprint, size = "small") {
   return `<div class="icon ${size} placeholder blueprint-icon" aria-hidden="true">B</div>`;
 }
 
+/**
+ * Where a blueprint comes from, as in "soullink9 · Gitea" or
+ * "Home Assistant Core · GitHub"; just the site when the owner is unknown.
+ */
+export function sourceText(blueprint) {
+  return [blueprint.source_owner, blueprint.source_site].filter(Boolean).join(" · ");
+}
+
 /** True if the blueprint matches every word of the search. */
 function matches(blueprint, search) {
   const words = String(search || "").toLowerCase().split(/\s+/).filter(Boolean);
-  const text = [blueprint.name, blueprint.domain, blueprint.path].join(" ").toLowerCase();
+  const text = [blueprint.name, blueprint.domain, blueprint.path, sourceText(blueprint)].join(" ").toLowerCase();
   return words.every((word) => text.includes(word));
+}
+
+/** The blueprints grouped by kind, in DOMAIN_ORDER, each group updates first. */
+export function blueprintGroups(blueprints) {
+  const groups = new Map();
+  for (const blueprint of sortBlueprints(blueprints)) {
+    if (!groups.has(blueprint.domain)) {
+      groups.set(blueprint.domain, []);
+    }
+    groups.get(blueprint.domain).push(blueprint);
+  }
+  const rank = (domain) => {
+    const index = DOMAIN_ORDER.indexOf(domain);
+    return index === -1 ? DOMAIN_ORDER.length : index;
+  };
+  return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
 export function blueprintRow(blueprint) {
   const data = { key: blueprint.key };
   const update = blueprint.update_available ? actionButton("update-blueprint", "Update", data, "primary") : "";
-  const label = blueprint.update_available
-    ? `Gitea Marketplace · ${blueprint.available_version} available`
-    : `Gitea Marketplace · ${blueprintKind(blueprint)}`;
+  const parts = [blueprintKind(blueprint), sourceText(blueprint)];
+  if (blueprint.update_available) {
+    parts.push(`${blueprint.available_version} available`);
+  }
+  const label = parts.filter(Boolean).join(" · ");
   const problem = blueprint.problem
     ? ` <span class="badge warning" title="${escapeHtml(blueprint.problem)}">Source unavailable</span>`
     : "";
@@ -66,18 +95,22 @@ export function blueprintsView(state) {
         : "No blueprints match the search.";
     return `${toolbar(state.search)}<div class="empty-state"><p>${empty}</p></div>`;
   }
-  return `${toolbar(state.search)}${listSection("Followed blueprints", shown.map(blueprintRow))}`;
+  const sections = blueprintGroups(shown).map(([domain, items]) =>
+    listSection(`${DOMAIN_NAMES[domain] || domain} blueprints`, items.map(blueprintRow)),
+  );
+  return `${toolbar(state.search)}${sections.join("")}`;
 }
 
 export function blueprintDetails(blueprint) {
   const facts = [
     ["Kind", escapeHtml(blueprintKind(blueprint))],
     ["File", `<code>blueprints/${escapeHtml(blueprint.domain)}/${escapeHtml(blueprint.path)}</code>`],
+    ["From", escapeHtml(sourceText(blueprint))],
     ["Installed", escapeHtml(blueprint.installed_version)],
     ["Source", link(blueprint.source_url, blueprint.source_url)],
   ];
   if (blueprint.update_available) {
-    facts.splice(3, 0, ["Available", `<strong>${escapeHtml(blueprint.available_version)}</strong>`]);
+    facts.splice(4, 0, ["Available", `<strong>${escapeHtml(blueprint.available_version)}</strong>`]);
   }
   if (blueprint.problem) {
     facts.push(["Problem", escapeHtml(blueprint.problem)]);
@@ -96,7 +129,7 @@ export function blueprintDetails(blueprint) {
         ${blueprintIcon(blueprint, "large")}
         <div class="title">
           <h2>${escapeHtml(blueprint.name)}</h2>
-          <p class="description">Followed by Gitea Marketplace</p>
+          <p class="description">${escapeHtml(blueprintKind(blueprint))} · ${escapeHtml(sourceText(blueprint))}</p>
         </div>
         <div class="actions">${update}</div>
       </header>

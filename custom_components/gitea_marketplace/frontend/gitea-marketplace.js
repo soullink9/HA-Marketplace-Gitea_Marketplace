@@ -14,6 +14,11 @@ import { confirmDialog } from "./components/confirm-dialog.js";
 import { integrationDetails } from "./components/integration-details.js";
 import { integrationsView } from "./views/integrations.js";
 import { blueprintDetails, blueprintsView } from "./views/blueprints.js";
+import { queryFromView, viewFromQuery } from "./lib/route.js";
+
+// Marks the history entries the panel adds (see _go), so its Back button
+// can step back through them instead of leaving the panel.
+const HISTORY_MARK = "giteaMarketplace";
 
 // Settings are not here: they live in the integration's options
 // (Settings > Devices & services > Gitea Marketplace > Configure).
@@ -66,6 +71,7 @@ class GiteaMarketplacePanel extends HTMLElement {
     this.shadowRoot.addEventListener("submit", (event) => this._onSubmit(event));
     this.shadowRoot.addEventListener("input", (event) => this._onInput(event));
     this.shadowRoot.addEventListener("change", (event) => this._onInput(event));
+    this._onPopState = () => this._applyView(viewFromQuery(window.location.search));
   }
 
   set hass(hass) {
@@ -73,7 +79,8 @@ class GiteaMarketplacePanel extends HTMLElement {
     this._updateMenuButton();
     if (!this.state.loaded) {
       this.state.loaded = true;
-      this._load();
+      // Open the view the address names (after a reload, or from a link).
+      this._load().then(() => this._applyView(viewFromQuery(window.location.search)));
     }
   }
 
@@ -263,8 +270,9 @@ class GiteaMarketplacePanel extends HTMLElement {
       run: () =>
         this._run(async () => {
           await api.uninstall(this._hass, integration.domain);
-          this.state.selected = null;
           await this._reload();
+          // Its details are gone: back to the list, in place of the details' history entry.
+          await this._go({ tab: this.state.tab }, { replace: true });
         }, `${integration.name} is removed. ${RESTART_NOTE}`),
     };
     this._render();
@@ -284,6 +292,56 @@ class GiteaMarketplacePanel extends HTMLElement {
     this._loadIcons();
   }
 
+  // ------------------------------------------------------------------
+  // Navigation: every change of view is a browser history entry
+  // ------------------------------------------------------------------
+
+  _view() {
+    return {
+      tab: this.state.tab,
+      integration: this.state.selected,
+      blueprint: this.state.selectedBlueprint,
+    };
+  }
+
+  /** Go to a view and add it to the browser history (or replace the current entry). */
+  async _go(view, { replace = false } = {}) {
+    const url = `${window.location.pathname}${queryFromView(view)}`;
+    const state = { [HISTORY_MARK]: true };
+    if (replace) {
+      window.history.replaceState(state, "", url);
+    } else if (`${window.location.pathname}${window.location.search}` !== url) {
+      window.history.pushState(state, "", url);
+    }
+    await this._applyView(view);
+  }
+
+  /** Show a view: on a tab change, Back or Forward, or after a reload. */
+  async _applyView(view) {
+    if (this.state.tab !== view.tab) {
+      this.state.message = null;
+    }
+    this.state.tab = view.tab;
+    this.state.selectedBlueprint = view.blueprint;
+    if (view.integration && !this.state.details[view.integration]) {
+      await this._run(async () => {
+        await this._loadDetails(view.integration);
+      });
+    }
+    // An integration that can't be loaded (gone, or the load failed) shows the list.
+    this.state.selected = view.integration && this.state.details[view.integration] ? view.integration : null;
+    this._render();
+  }
+
+  /** The details' Back button: the browser's Back when the panel added the entry. */
+  _back() {
+    if (window.history.state && window.history.state[HISTORY_MARK]) {
+      window.history.back();
+    } else {
+      this._go({ tab: this.state.tab }, { replace: true });
+    }
+  }
+
   async _onClick(event) {
     const target = event.target.closest("[data-action]");
     if (!target || target.tagName === "FORM" || this.state.busy) {
@@ -292,21 +350,13 @@ class GiteaMarketplacePanel extends HTMLElement {
     const { action, id, ref, domain, key } = target.dataset;
     switch (action) {
       case "tab":
-        this.state.tab = target.dataset.tab;
-        this.state.selected = null;
-        this.state.selectedBlueprint = null;
-        this.state.message = null;
-        this._render();
+        await this._go({ tab: target.dataset.tab });
         break;
       case "details":
-        await this._run(async () => {
-          await this._loadDetails(id);
-          this.state.selected = id;
-        });
+        await this._go({ tab: this.state.tab, integration: id });
         break;
       case "blueprint-details":
-        this.state.selectedBlueprint = key;
-        this._render();
+        await this._go({ tab: this.state.tab, blueprint: key });
         break;
       case "update-blueprint": {
         const blueprint = this.state.blueprints.find((item) => item.key === key);
@@ -319,9 +369,7 @@ class GiteaMarketplacePanel extends HTMLElement {
         this._askToTakeOver(this._integration(id));
         break;
       case "back":
-        this.state.selected = null;
-        this.state.selectedBlueprint = null;
-        this._render();
+        this._back();
         break;
       case "install": {
         const integration = this._integration(id);
@@ -449,7 +497,12 @@ class GiteaMarketplacePanel extends HTMLElement {
   }
 
   connectedCallback() {
+    window.addEventListener("popstate", this._onPopState);
     this._render();
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener("popstate", this._onPopState);
   }
 }
 

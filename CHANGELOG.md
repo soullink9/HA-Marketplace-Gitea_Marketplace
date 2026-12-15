@@ -2,6 +2,18 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.14.4
+
+- **Blueprint icons load whole.** Icons read from a public GitHub link could show only their top part: the download stopped after the first piece that arrived. They are now read to the end.
+- **Where a blueprint comes from.** Each blueprint row says its kind, owner and site, as in "Script blueprint · soullink9 · Gitea" or "Automation blueprint · Home Assistant Core · GitHub", instead of "Gitea Marketplace". The details page shows it too, and search finds blueprints by it.
+- **Blueprints by kind.** The Blueprints tab has a section each for automation, script and template blueprints, those with an update first.
+- **The Back button works in the panel.** Tabs and details pages are now browser history entries, so Back returns to the list instead of leaving the panel, Forward works too, and a reload or bookmark opens the same view. The details' own **← Back** does the same.
+
+### Repository
+
+- `blueprints.py`: `read_at_most` reads a response chunk by chunk (it used `content.read(n)`, which returns only what has arrived so far); `describe_source` and `BlueprintCoordinator.source_of` name a source's owner and site; the `blueprints` WebSocket command sends `source_owner` and `source_site`.
+- Panel: new `lib/route.js` (the view in the address bar's query) and `_go`/`_applyView` in `gitea-marketplace.js`; `views/blueprints.js` groups by kind. New tests in `test_blueprints.py`, `frontend/blueprints.test.mjs` and `frontend/route.test.mjs`.
+
 ## 2026.12.14.3
 
 - **Blueprint icons.** A blueprint shows its own icon in the panel's Blueprints tab and in **Settings → Updates** when a PNG sits next to its file at the source: `<blueprint file name>.png` (as `motion_light.png` beside `motion_light.yaml`) or `icon.png` in the same folder. It is read like the blueprint itself, with the token of a Gitea server or GitHub account set up here (private repositories work) or from a public GitHub link. PNG only, at most 512 KB; without one the generic picture stays. [Blueprint icons](docs/Usage.md#blueprint-icons) shows the repository layout.

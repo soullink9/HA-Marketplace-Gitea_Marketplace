@@ -284,16 +284,20 @@ async def ws_icon(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     connection.send_result(msg["id"], {"icon": icon})
 
 
-def _blueprint_summary(tracked: TrackedBlueprint) -> dict[str, Any]:
+def _blueprint_summary(tracked: TrackedBlueprint, source_of: tuple[str | None, str]) -> dict[str, Any]:
     """One followed blueprint, as the Blueprints view shows it."""
     source = tracked.source
     has_update = tracked.has_update
+    owner, site = source_of
     return {
         "key": tracked.key,
         "name": tracked.saved.name,
         "domain": tracked.domain,
         "path": tracked.path,
         "source_url": tracked.source_url,
+        # Where it comes from, as in "soullink9" on "Gitea" or "Home Assistant Core" on "GitHub".
+        "source_owner": owner,
+        "source_site": site,
         "installed_version": tracked.saved.version,
         "available_version": source.version if has_update and source else tracked.saved.version,
         "update_available": has_update,
@@ -308,7 +312,11 @@ def _blueprint_summary(tracked: TrackedBlueprint) -> dict[str, Any]:
 def _all_blueprints(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
     if marketplace.blueprints is None:
         return []
-    rows = [_blueprint_summary(tracked) for tracked in (marketplace.blueprints.data or {}).values()]
+    blueprints = marketplace.blueprints
+    rows = [
+        _blueprint_summary(tracked, blueprints.source_of(tracked.source_url))
+        for tracked in (blueprints.data or {}).values()
+    ]
     rows.sort(key=lambda row: row["name"].lower())
     return rows
 

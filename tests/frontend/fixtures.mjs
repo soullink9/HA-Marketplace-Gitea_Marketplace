@@ -126,6 +126,8 @@ export function blueprint(overrides = {}) {
     domain: "automation",
     path: "soullink9/motion_light.yaml",
     source_url: "https://github.com/soullink9/blueprints/blob/main/motion_light.yaml",
+    source_owner: "soullink9",
+    source_site: "GitHub",
     installed_version: "1.0.0",
     available_version: "1.0.0",
     update_available: false,

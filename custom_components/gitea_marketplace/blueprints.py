@@ -48,6 +48,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import yaml as yaml_util
+from yarl import URL
 
 from .api import GiteaClient, GiteaError
 from .const import (
@@ -222,6 +223,23 @@ class TrackedBlueprint:
         return self.source is not None and self.problem is None and update_available(self.saved, self.source)
 
 
+async def read_at_most(response: aiohttp.ClientResponse, max_bytes: int) -> bytes | None:
+    """Read a whole response body, or return None once it is larger than max_bytes.
+
+    content.read(n) returns whatever has arrived so far, up to n bytes, not
+    n bytes: reading an icon that way cut it off after the first network
+    packets. This reads chunk by chunk until the end.
+    """
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in response.content.iter_chunked(64 * 1024):
+        size += len(chunk)
+        if size > max_bytes:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def blueprint_icon_paths(path: str) -> list[str]:
     """Where a blueprint's icon may be, next to its file, in the order they are tried.
 
@@ -230,6 +248,42 @@ def blueprint_icon_paths(path: str) -> list[str]:
     """
     file = PurePosixPath(path)
     return [str(file.with_suffix(".png")), str(file.parent / "icon.png")]
+
+
+# Owners shown by a friendlier name: (owner, repository) -> name. Home
+# Assistant's own example blueprints link to its core repository.
+KNOWN_SOURCES = {("home-assistant", "core"): "Home Assistant Core"}
+# Sites shown by name, by host.
+SITE_NAMES = {
+    "github.com": "GitHub",
+    GITHUB_RAW_HOST: "GitHub",
+    "gist.github.com": "GitHub Gist",
+    "gist.githubusercontent.com": "GitHub Gist",
+    "community.home-assistant.io": "Home Assistant Community",
+}
+
+
+def describe_source(url: str, server: tuple[str, str, str] | None = None) -> tuple[str | None, str]:
+    """Return (owner, site) of a blueprint's source_url, to show where it comes from.
+
+    server is (site name, owner, repository) when the link is on a Gitea
+    server or GitHub account set up here. Otherwise the link itself is read:
+    GitHub and gist links name their owner; any other site is named by its
+    host, without an owner.
+    """
+    if server is not None:
+        site, owner, repository = server
+        return KNOWN_SOURCES.get((owner.lower(), repository.lower()), owner), site
+    link = URL(url)
+    host = (link.host or "").lower()
+    site = SITE_NAMES.get(host, host or url)
+    if (found := github_file(url)) is not None:
+        owner, repository = found[0], found[1]
+        return KNOWN_SOURCES.get((owner.lower(), repository.lower()), owner), site
+    parts = [part for part in link.path.split("/") if part]
+    if host in ("gist.github.com", "gist.githubusercontent.com") and parts:
+        return parts[0], site
+    return None, site
 
 
 def blueprint_key(domain: str, path: str) -> str:
@@ -394,7 +448,7 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
                 async with session.get(raw, allow_redirects=False) as response:
                     if response.status != 200:
                         return None
-                    return await response.content.read(MAX_ICON_BYTES + 1)
+                    return await read_at_most(response, MAX_ICON_BYTES)
 
         else:
             return None
@@ -409,6 +463,13 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
             if (icon := accepted_png(data)) is not None:
                 return icon
         return None
+
+    def source_of(self, url: str) -> tuple[str | None, str]:
+        """(owner, site) of a source_url, for the panel; see describe_source."""
+        if (found := self._server_source(url)) is not None:
+            client, owner, name, _ref, _path = found
+            return describe_source(url, (client.forge, owner, name))
+        return describe_source(url)
 
     def _server_source(self, url: str) -> tuple[GiteaClient, str, str, str, str] | None:
         """The server (Gitea or GitHub) and file a source_url points at, if it is one set up here."""
