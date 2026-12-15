@@ -222,6 +222,20 @@ export const styles = `
   .version-picker label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--gm-muted); }
   .section-title { margin: 8px 0 12px; font-size: 18px; font-weight: 500; }
   .sources-hint { margin: 0 0 8px; }
+  .source-pick {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .source-pick:hover .row-name { color: var(--primary-color); }
+  .row.source.selected { box-shadow: inset 4px 0 0 var(--primary-color); background: var(--secondary-background-color, rgba(0, 0, 0, 0.03)); }
+  .badge.shown { background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .rows.sources { margin-bottom: 16px; }
   .group-title {
     margin: 24px 0 4px;

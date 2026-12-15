@@ -17,6 +17,11 @@ export function statusText(integration) {
     }
     return integration.development ? `${installed} (development)` : installed;
   }
+  if (integration.managed_from) {
+    // Another repository of the same integration (see Sources) installed it.
+    const here = integration.available_version ? `; ${integration.available_version} here` : "";
+    return `Installed from ${integration.managed_from}${here}`;
+  }
   if (!integration.available_version) {
     return "Nothing to install";
   }
@@ -62,7 +67,9 @@ export function badges(integration) {
   if (integration.update_available) {
     found.push('<span class="badge update">Update</span>');
   }
-  if (integration.existing_unmanaged && !integration.ha_marketplace_managed) {
+  if (integration.managed_from && !integration.ha_marketplace_managed) {
+    found.push('<span class="badge installed">Installed from another source</span>');
+  } else if (integration.existing_unmanaged && !integration.ha_marketplace_managed) {
     found.push('<span class="badge warning">Not managed</span>');
   }
   if (integration.development) {

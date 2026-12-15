@@ -116,3 +116,21 @@ test("download counts: this release and all releases, per release, per source", 
   );
   assert.ok(sources.includes("· 7 downloads in all"));
 });
+
+test("each source can be shown below, and the one shown is marked", () => {
+  const html = integrationDetails(integration({ ...GITHUB, sources: [GITEA, GITHUB], releases: [] }));
+  assert.equal(count(html, 'data-action="view-source"'), 2);
+  assert.equal(count(html, "Shown below</span>"), 1);
+  assert.equal(count(html, 'aria-pressed="true"'), 1);
+  assert.ok(html.includes('class="row source selected" data-source="github.com/soul/example#example"'));
+  assert.ok(html.includes('class="row source" data-source="git.home.lan/soul/example#example"'));
+});
+
+test("a source shown while another one is installed says so", () => {
+  const html = integrationDetails(
+    integration({ ...GITHUB, existing_unmanaged: true, managed_from: "soul/example", sources: [GITEA, GITHUB], releases: [] }),
+  );
+  assert.ok(html.includes("Installed from another source"));
+  assert.ok(html.includes("Installed from soul/example; 1.2.0 here"));
+  assert.ok(!html.includes("Not managed"));
+});

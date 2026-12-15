@@ -2,6 +2,14 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.14.8
+
+- **See each source of a merged integration.** Clicking a repository under **Sources** now shows that repository's details below it (status, versions, releases and their notes, download counts), so a changelog that differs between your Gitea and its GitHub mirror can be read. The one shown is marked **Shown below**. A source viewed while another one is installed says "Installed from another source" (it said "Not managed").
+
+### Repository
+
+- Panel: source rows in `sourcesCard` are buttons (`view-source` action, which replaces the details' history entry); `statusText` and `badges` in `components/status.js` handle `managed_from`. New tests in `frontend/integrations.test.mjs`.
+
 ## 2026.12.14.7
 
 - **Download counts.** An integration's details show **Downloads**: the downloads of the release on offer and the total across all releases, as Gitea or GitHub count them. Each release shows its own count, and each repository under **Sources** its total. Only release attachments are counted by the servers (not source archives), so releases without attachments show "Not counted". The numbers come with the release list Gitea Marketplace already reads; nothing new is sent anywhere. See [Download counts](docs/Usage.md#the-gitea-marketplace-panel).

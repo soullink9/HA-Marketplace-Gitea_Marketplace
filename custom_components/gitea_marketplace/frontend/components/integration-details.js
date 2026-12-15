@@ -66,6 +66,8 @@ export function haMarketplaceNotice(details) {
  * Every repository the integration is in, when there is more than one
  * (a Gitea repository and its GitHub mirror, say): where it is installed
  * from, and a button to install from, or switch to, each other one.
+ * Clicking a source shows its own details (versions, releases, notes,
+ * downloads) below; the one shown is marked.
  */
 export function sourcesCard(details) {
   const sources = details.sources || [];
@@ -88,18 +90,20 @@ export function sourcesCard(details) {
         installedAnywhere ? "secondary" : "primary",
       );
     }
+    const shown = source.id === details.id;
     return `
-      <li class="row" data-source="${escapeHtml(source.id)}">
-        <div class="row-text">
-          <span class="row-name">${escapeHtml(source.instance)}</span>
-          <span class="row-managed">${link(source.repository_url, source.repository)} · ${version}${source.downloads_total != null ? ` · ${escapeHtml(downloadsText(source.downloads_total))} in all` : ""}</span>
-        </div>
+      <li class="row source${shown ? " selected" : ""}" data-source="${escapeHtml(source.id)}">
+        <button type="button" class="row-text source-pick" data-action="view-source" data-id="${escapeHtml(source.id)}"
+          aria-pressed="${shown}" title="${shown ? "Shown below" : "Show this source's details below"}">
+          <span class="row-name">${escapeHtml(source.instance)}${shown ? ' <span class="badge shown">Shown below</span>' : ""}</span>
+          <span class="row-managed">${escapeHtml(source.repository)} · ${version}${source.downloads_total != null ? ` · ${escapeHtml(downloadsText(source.downloads_total))} in all` : ""}</span>
+        </button>
         <div class="actions">${action}</div>
       </li>`;
   });
   const intro = installedAnywhere
-    ? "It is in more than one repository. Updates come from the one it is installed from."
-    : "It is in more than one repository. Pick the one to install from; updates come from that one.";
+    ? "It is in more than one repository. Updates come from the one it is installed from. Click a source to see its details below."
+    : "It is in more than one repository. Pick the one to install from; updates come from that one. Click a source to see its details below.";
   return `
     <h3 class="section-title">Sources</h3>
     <p class="hint sources-hint">${intro}</p>

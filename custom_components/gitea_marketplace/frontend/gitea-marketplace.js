@@ -414,6 +414,10 @@ class GiteaMarketplacePanel extends HTMLElement {
         this._askToInstall(integration, integration.available_version, null, integration.development);
         break;
       }
+      case "view-source":
+        // Another repository of the same integration: its details in place of these.
+        await this._go({ tab: this.state.tab, integration: id }, { replace: true });
+        break;
       case "install-source": {
         // One of several repositories the integration is in (see sourcesCard).
         const source = this.state.details[id] || (await this._loadDetails(id));
