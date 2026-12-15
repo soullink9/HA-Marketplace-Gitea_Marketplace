@@ -34,3 +34,20 @@ export function integrationIcon(integration, icon, size = "") {
   const letter = (integration.name || integration.domain || "?").trim().charAt(0).toUpperCase();
   return `<div class="${className} placeholder" style="--hue: ${hueFor(integration.domain)}" aria-hidden="true">${escapeHtml(letter)}</div>`;
 }
+
+/**
+ * The icon for an integration's details: its own source's, else that of
+ * another repository it is in (a GitHub mirror without one shows the
+ * Gitea repository's), else null for the letter tile.
+ */
+export function iconForDetails(icons, details) {
+  if (icons[details.id]) {
+    return icons[details.id];
+  }
+  for (const source of details.sources || []) {
+    if (icons[source.id]) {
+      return icons[source.id];
+    }
+  }
+  return null;
+}

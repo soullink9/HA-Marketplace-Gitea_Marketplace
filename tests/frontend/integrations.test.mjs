@@ -134,3 +134,13 @@ test("a source shown while another one is installed says so", () => {
   assert.ok(html.includes("Installed from soul/example; 1.2.0 here"));
   assert.ok(!html.includes("Not managed"));
 });
+
+test("a source without its own icon shows the other source's", async () => {
+  const { iconForDetails } = await import("../../custom_components/gitea_marketplace/frontend/components/icon.js");
+  const png = "data:image/png;base64,AAAA";
+  const details = { ...GITHUB, sources: [GITEA, GITHUB] };
+  assert.equal(iconForDetails({ [GITEA.id]: png, [GITHUB.id]: null }, details), png);
+  assert.equal(iconForDetails({ [GITHUB.id]: "data:image/png;base64,BBBB", [GITEA.id]: png }, details), "data:image/png;base64,BBBB");
+  assert.equal(iconForDetails({}, details), null);
+  assert.equal(iconForDetails({}, { id: "x" }), null);
+});

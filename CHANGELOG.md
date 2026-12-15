@@ -2,6 +2,14 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.14.9
+
+- **The icon stays when you switch sources.** Showing another source of a merged integration (GitHub instead of Gitea, say) lost the icon: the panel had only loaded icons for the rows of the list. It now loads the icon of the source shown, and when that repository has none, shows the icon of another source of the same integration.
+
+### Repository
+
+- Panel: `iconForDetails` in `components/icon.js`; `_loadIcons` takes extra ids (the details' sources) and adds them to the queue still waiting instead of replacing it. New test in `frontend/integrations.test.mjs`.
+
 ## 2026.12.14.8
 
 - **See each source of a merged integration.** Clicking a repository under **Sources** now shows that repository's details below it (status, versions, releases and their notes, download counts), so a changelog that differs between your Gitea and its GitHub mirror can be read. The one shown is marked **Shown below**. A source viewed while another one is installed says "Installed from another source" (it said "Not managed").

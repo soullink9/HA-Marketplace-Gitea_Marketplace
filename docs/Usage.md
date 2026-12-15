@@ -45,7 +45,7 @@ Tags may be named `1.2.0` or `v1.2.0`; both are version `1.2.0`.
 - Not installed yet: pick one with **Install from here**. Updates then come from that repository only.
 - Installed: the one it came from is marked **Installed from here**, and the row says which server ("Gitea Marketplace · git.home.lan"). **Switch to this source** installs the other repository's version in its place, after the usual confirmation (with a backup), and updates come from there afterwards.
 
-Click a source to see its own details below it: its versions, releases and their notes (a changelog can differ between the two), and download counts. The source shown is marked **Shown below**; the browser's Back still returns to the list.
+Click a source to see its own details below it: its versions, releases and their notes (a changelog can differ between the two), and download counts. The source shown is marked **Shown below**, and when it has no icon of its own, the other source's is shown; the browser's Back still returns to the list.
 
 When nothing is installed, the row shows the repository with the newest version, and a Gitea server before GitHub when the versions are the same.
 

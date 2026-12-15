@@ -12,6 +12,7 @@ import { blueprintsWithUpdates, integrationsWithUpdates } from "./lib/filter.js"
 import { blueprintConfirmation, installConfirmation, newBlueprintConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
 import { confirmDialog } from "./components/confirm-dialog.js";
 import { integrationDetails } from "./components/integration-details.js";
+import { iconForDetails } from "./components/icon.js";
 import { integrationsView } from "./views/integrations.js";
 import { availableDetails, blueprintDetails, blueprintsView } from "./views/blueprints.js";
 import { queryFromView, viewFromQuery } from "./lib/route.js";
@@ -129,12 +130,19 @@ class GiteaMarketplacePanel extends HTMLElement {
 
   // Icons load in the background, a few at a time, and the panel redraws
   // once per batch of answers rather than once per icon.
-  _loadIcons() {
-    this._iconQueue = this.state.integrations
-      .map((integration) => integration.id)
-      .filter((id) => !(id in this.state.icons));
-    for (const id of this._iconQueue) {
+  _loadIcons(extra = []) {
+    // Every row's icon, and those of the other sources of the details shown
+    // (they are not rows of the list).
+    const ids = [...this.state.integrations.map((integration) => integration.id), ...extra];
+    const added = [...new Set(ids)].filter((id) => !(id in this.state.icons));
+    for (const id of added) {
       this.state.icons[id] = null;
+    }
+    // Added to what is still waiting, so nothing marked as loading is dropped.
+    const idle = !this._iconQueue || this._iconQueue.length === 0;
+    this._iconQueue = [...(this._iconQueue || []), ...added];
+    if (!idle || added.length === 0) {
+      return;
     }
     for (let worker = 0; worker < ICON_REQUESTS; worker += 1) {
       this._nextIcon();
@@ -351,6 +359,10 @@ class GiteaMarketplacePanel extends HTMLElement {
     }
     // An integration that can't be loaded (gone, or the load failed) shows the list.
     this.state.selected = view.integration && this.state.details[view.integration] ? view.integration : null;
+    if (this.state.selected) {
+      const details = this.state.details[this.state.selected];
+      this._loadIcons([details.id, ...(details.sources || []).map((source) => source.id)]);
+    }
     this._render();
   }
 
@@ -485,10 +497,8 @@ class GiteaMarketplacePanel extends HTMLElement {
 
   _content() {
     if (this.state.selected && this.state.details[this.state.selected]) {
-      return integrationDetails(
-        this.state.details[this.state.selected],
-        this.state.icons[this.state.selected],
-      );
+      const details = this.state.details[this.state.selected];
+      return integrationDetails(details, iconForDetails(this.state.icons, details));
     }
     const blueprint = this.state.selectedBlueprint
       && this.state.blueprints.find((item) => item.key === this.state.selectedBlueprint);
