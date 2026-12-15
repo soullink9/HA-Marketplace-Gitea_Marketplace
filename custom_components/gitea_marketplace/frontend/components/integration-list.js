@@ -6,10 +6,19 @@
 import { actionButton, escapeHtml } from "../lib/html.js";
 import { integrationIcon } from "./icon.js";
 
-/** Who installs and updates an integration, in a few words. */
+/** The number of repositories an integration is in (a Gitea repository and its GitHub mirror are two). */
+export function sourceCount(integration) {
+  return Math.max(1, (integration.sources || []).length);
+}
+
+/**
+ * Who installs and updates an integration, in a few words; for one
+ * installed here, also the server it came from ("Gitea Marketplace ·
+ * git.home.lan").
+ */
 export function managedBy(integration) {
   if (integration.installed) {
-    return "Gitea Marketplace";
+    return `Gitea Marketplace · ${integration.instance}`;
   }
   if (integration.ha_marketplace_managed) {
     return "Home Assistant Marketplace";
@@ -17,7 +26,8 @@ export function managedBy(integration) {
   if (integration.existing_unmanaged) {
     return "Installed by hand";
   }
-  return "Not installed";
+  const count = sourceCount(integration);
+  return count > 1 ? `Not installed · ${count} sources` : "Not installed";
 }
 
 export function integrationRow(integration, icon = null) {

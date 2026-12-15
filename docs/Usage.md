@@ -5,7 +5,7 @@
 **Gitea Marketplace** in the sidebar (administrators only) shows the integrations of every configured Gitea server and GitHub account together, in two tabs. Each tab's count is its number of updates.
 
 - **Integrations**: one compact row per integration, with its icon, its name, what manages it and a **Details** button, in three sections:
-  1. **Installed**: installed by Gitea Marketplace. Those with an update come first, with an **Update** button and the version on offer.
+  1. **Installed**: installed by Gitea Marketplace, with the server it came from ("Gitea Marketplace · git.home.lan"). Those with an update come first, with an **Update** button and the version on offer.
   2. **Available**: everything else: not installed, or installed by hand (outside any marketplace).
   3. **Managed by the Home Assistant Marketplace**: left to it (see below).
 - **Blueprints**: every saved blueprint Gitea Marketplace follows (see [Blueprint updates](#blueprint-updates)), in a section per kind (automation, script, template), those with an update first. Each row says where the blueprint comes from, as in "Script blueprint · soullink9 · Gitea" or "Automation blueprint · Home Assistant Core · GitHub", with **Update** and **Details** (the file, the source, the saved and the new version, the source link and what's new). Under **Not installed** come the other blueprints in the repositories of the followed ones, also by kind, with **Install** (see [More blueprints from the same repositories](#more-blueprints-from-the-same-repositories)).
@@ -37,6 +37,13 @@ Gitea Marketplace reads the repositories of each configured Gitea server and Git
 - without releases, the default branch is offered as a development version, shown as `<branch>@<commit>`, unless `hide_default_branch` is set.
 
 Tags may be named `1.2.0` or `v1.2.0`; both are version `1.2.0`.
+
+**The same integration in several repositories.** An integration (one `custom_components/<domain>`) found in more than one repository, such as a Gitea repository and its push mirror on GitHub when both are set up here, is one row, not two. Its details have a **Sources** section listing each repository with its version:
+
+- Not installed yet: pick one with **Install from here**. Updates then come from that repository only.
+- Installed: the one it came from is marked **Installed from here**, and the row says which server ("Gitea Marketplace · git.home.lan"). **Switch to this source** installs the other repository's version in its place, after the usual confirmation (with a backup), and updates come from there afterwards.
+
+When nothing is installed, the row shows the repository with the newest version, and a Gitea server before GitHub when the versions are the same.
 
 Nothing is installed automatically, including newly discovered integrations.
 

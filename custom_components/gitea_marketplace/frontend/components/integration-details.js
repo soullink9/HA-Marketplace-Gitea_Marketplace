@@ -62,6 +62,50 @@ export function haMarketplaceNotice(details) {
     </aside>`;
 }
 
+/**
+ * Every repository the integration is in, when there is more than one
+ * (a Gitea repository and its GitHub mirror, say): where it is installed
+ * from, and a button to install from, or switch to, each other one.
+ */
+export function sourcesCard(details) {
+  const sources = details.sources || [];
+  if (sources.length < 2) {
+    return "";
+  }
+  const installedAnywhere = sources.some((source) => source.installed);
+  const items = sources.map((source) => {
+    const version = source.available_version
+      ? `${escapeHtml(source.available_version)}${source.available_development ? " (development)" : ""}`
+      : "nothing to install";
+    let action = "";
+    if (source.installed) {
+      action = '<span class="badge installed">Installed from here</span>';
+    } else if (!details.ha_marketplace_managed && source.available_version && source.reachable) {
+      action = actionButton(
+        "install-source",
+        installedAnywhere ? "Switch to this source" : "Install from here",
+        { id: source.id },
+        installedAnywhere ? "secondary" : "primary",
+      );
+    }
+    return `
+      <li class="row" data-source="${escapeHtml(source.id)}">
+        <div class="row-text">
+          <span class="row-name">${escapeHtml(source.instance)}</span>
+          <span class="row-managed">${link(source.repository_url, source.repository)} · ${version}</span>
+        </div>
+        <div class="actions">${action}</div>
+      </li>`;
+  });
+  const intro = installedAnywhere
+    ? "It is in more than one repository. Updates come from the one it is installed from."
+    : "It is in more than one repository. Pick the one to install from; updates come from that one.";
+  return `
+    <h3 class="section-title">Sources</h3>
+    <p class="hint sources-hint">${intro}</p>
+    <ul class="rows sources">${items.join("")}</ul>`;
+}
+
 export function integrationDetails(details, icon = null) {
   const facts = [
     ["Domain", `<code>${escapeHtml(details.domain)}</code>`],
@@ -89,9 +133,10 @@ export function integrationDetails(details, icon = null) {
           <p class="description">${escapeHtml(details.description)}</p>
           ${badges(details)}
         </div>
-        <div class="actions">${cardActions(details, { withDetails: false })}</div>
+        <div class="actions">${cardActions(details, { withDetails: false, withInstall: (details.sources || []).length < 2 })}</div>
       </header>
       ${haMarketplaceNotice(details)}
+      ${sourcesCard(details)}
       <div class="card facts">
         <dl>${rows}</dl>
         ${versionPicker(details)}

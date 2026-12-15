@@ -21,6 +21,7 @@ from .installer import ExistingInstallationError, HaMarketplaceManagedError, Ins
 from .manager import GiteaMarketplace
 from .models import InstallRecord, Integration, Repository, integration_id
 from .repository import pending_update
+from .version import is_newer
 
 PREFIX = DOMAIN
 
@@ -135,7 +136,82 @@ def _all_integrations(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
         if record.domain not in seen_records:
             rows.append(_integration_summary(marketplace, None, None, record, record.domain))
     rows.sort(key=lambda row: (row["name"].lower(), row["repository"].lower()))
-    return rows
+    return _merge_sources(rows)
+
+
+# Fields of a row that describe one source of an integration (see _merge_sources).
+SOURCE_FIELDS = (
+    "id",
+    "instance",
+    "repository",
+    "repository_url",
+    "installed",
+    "available_version",
+    "available_ref",
+    "available_development",
+    "reachable",
+)
+
+
+def _source_rank(row: dict[str, Any]) -> tuple[bool, bool, bool]:
+    """Sort key of the rows of one domain: the row that is shown comes first.
+
+    The source it is installed from; else one that has something to
+    install; else a Gitea server before GitHub (a GitHub copy is often a
+    push mirror of a Gitea repository). Versions are compared in _primary.
+    """
+    return (not row["installed"], row["available_version"] is None, row["instance"] == "github.com")
+
+
+def _primary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """The row shown for a domain found in several repositories."""
+    best = min(rows, key=_source_rank)
+    if best["installed"]:
+        return best
+    for row in rows:
+        # A newer version elsewhere wins over the Gitea-first preference.
+        if (
+            row["available_version"]
+            and best["available_version"]
+            and is_newer(row["available_version"], best["available_version"])
+        ):
+            best = row
+    return best
+
+
+def _merge_sources(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One row per integration domain, with every repository it is in as "sources".
+
+    custom_components/<domain> can only hold one copy, so the same
+    integration in two repositories (a Gitea repository and its GitHub
+    mirror, say) is one row. Its fields are those of the source it is
+    installed from, or of the best source to install from; "sources" lists
+    all of them, that one first, so the panel can offer a choice.
+    """
+    by_domain: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        by_domain.setdefault(row["domain"], []).append(row)
+    merged: list[dict[str, Any]] = []
+    for row in rows:
+        group = by_domain.get(row["domain"])
+        if group is None:
+            continue  # already merged into an earlier row
+        del by_domain[row["domain"]]
+        primary = _primary(group)
+        others = sorted((other for other in group if other is not primary), key=_source_rank)
+        merged.append(
+            {**primary, "sources": [{key: source[key] for key in SOURCE_FIELDS} for source in [primary, *others]]}
+        )
+    return merged
+
+
+def _sources(marketplace: GiteaMarketplace, domain: str) -> list[dict[str, Any]]:
+    """Every source of one domain, as the integration list has them."""
+    for row in _all_integrations(marketplace):
+        if row["domain"] == domain:
+            sources: list[dict[str, Any]] = row["sources"]
+            return sources
+    return []
 
 
 # ----------------------------------------------------------------------
@@ -181,6 +257,8 @@ async def ws_integration(hass: HomeAssistant, connection: websocket_api.ActiveCo
             "tags": [tag for tag in repository.tags if tag not in tags_with_release],
             "config_entries": len(hass.config_entries.async_entries(domain)),
             "homeassistant": repository.hacs.homeassistant,
+            # Every repository this integration is in, to pick where to install from.
+            "sources": _sources(marketplace, domain),
         },
     )
 

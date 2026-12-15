@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { managedBy } from "../../custom_components/gitea_marketplace/frontend/components/integration-list.js";
+import { integrationDetails } from "../../custom_components/gitea_marketplace/frontend/components/integration-details.js";
 import { integrationsView } from "../../custom_components/gitea_marketplace/frontend/views/integrations.js";
 
 import { ALL, HA_MARKETPLACE_MANAGED, INSTALLED, UP_TO_DATE, count, integration, state } from "./fixtures.mjs";
@@ -36,7 +37,7 @@ test("sections are in order: Installed, Available, Home Assistant Marketplace", 
 test("only an installed integration with an update has an Update button", () => {
   const html = integrationsView(state({ integrations: [INSTALLED, UP_TO_DATE, integration()] }));
   assert.equal(count(html, 'data-action="update"'), 1);
-  assert.ok(html.includes("Gitea Marketplace · 1.1.0 available"));
+  assert.ok(html.includes("Gitea Marketplace · gitea.example.com · 1.1.0 available"));
   assert.ok(integrationsView(state({ integrations: [HA_MARKETPLACE_MANAGED] })).includes("Home Assistant Marketplace"));
 });
 
@@ -49,8 +50,48 @@ test("empty sections are left out, and an empty list explains what to do", () =>
 });
 
 test("what manages an integration", () => {
-  assert.equal(managedBy(INSTALLED), "Gitea Marketplace");
+  assert.equal(managedBy(INSTALLED), "Gitea Marketplace · gitea.example.com");
   assert.equal(managedBy(HA_MARKETPLACE_MANAGED), "Home Assistant Marketplace");
   assert.equal(managedBy(integration({ existing_unmanaged: true })), "Installed by hand");
   assert.equal(managedBy(integration()), "Not installed");
+  assert.equal(managedBy(integration({ sources: [{}, {}] })), "Not installed · 2 sources");
+});
+
+const GITEA = {
+  id: "git.home.lan/soul/example#example",
+  instance: "git.home.lan",
+  repository: "soul/example",
+  repository_url: "https://git.home.lan/soul/example",
+  installed: false,
+  available_version: "1.2.0",
+  available_ref: "v1.2.0",
+  available_development: false,
+  reachable: true,
+};
+const GITHUB = { ...GITEA, id: "github.com/soul/example#example", instance: "github.com", repository_url: "https://github.com/soul/example" };
+
+test("an integration in two repositories is installed by picking one", () => {
+  const html = integrationDetails(integration({ ...GITEA, sources: [GITEA, GITHUB], releases: [] }));
+  assert.ok(html.includes(">Sources<"));
+  assert.equal(count(html, 'data-action="install-source"'), 2);
+  assert.ok(html.includes('data-id="github.com/soul/example#example"'));
+  assert.ok(html.includes("Install from here"));
+  // No plain Install in the header: the source is picked below.
+  assert.equal(count(html, 'data-action="install"'), 0);
+});
+
+test("once installed, the source is shown and the other one can be switched to", () => {
+  const installed = { ...GITEA, installed: true };
+  const html = integrationDetails(
+    integration({ ...installed, installed_version: "1.2.0", sources: [installed, GITHUB], releases: [] }),
+  );
+  assert.ok(html.includes("Installed from here"));
+  assert.equal(count(html, 'data-action="install-source"'), 1);
+  assert.ok(html.includes("Switch to this source"));
+});
+
+test("one repository: no Sources section", () => {
+  const html = integrationDetails(integration({ ...GITEA, sources: [GITEA], releases: [] }));
+  assert.ok(!html.includes(">Sources<"));
+  assert.equal(count(html, 'data-action="install"'), 1);
 });

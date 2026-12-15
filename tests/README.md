@@ -17,6 +17,7 @@ without a browser or npm packages. See [CONTRIBUTING.md](../CONTRIBUTING.md#chec
 | `test_update.py` | Update entities for integrations: versions, release notes, installing, removal |
 | `test_blueprints.py` | Blueprint versions, fetching sources (and every way they fail), icons next to the blueprint, update entities, renames and re-saving |
 | `test_blueprint_discovery.py` | More blueprints in the repositories of followed ones: finding them on Gitea and public GitHub, the per-file cache, the limits, and installing one |
+| `test_sources.py` | One integration in several repositories (a Gitea repository and its GitHub mirror): one row, picking and switching the source |
 | `test_ha_marketplace.py` | Recognising integrations the Home Assistant Marketplace manages |
 | `test_icons.py` | Integration icons for the panel, from disk or Gitea, with size limits |
 | `test_websocket.py` | The panel's WebSocket commands, confirmations, that no token is ever sent and that there are no settings commands |

@@ -213,7 +213,7 @@ class GiteaMarketplacePanel extends HTMLElement {
   // Actions
   // ------------------------------------------------------------------
 
-  _askToInstall(integration, version, ref, development) {
+  _askToInstall(integration, version, ref, development, { open = false } = {}) {
     const confirmation = installConfirmation(integration, version, ref, development);
     this.state.confirm = {
       confirmation,
@@ -221,7 +221,11 @@ class GiteaMarketplacePanel extends HTMLElement {
         this._run(async () => {
           await api.install(this._hass, integration.id, ref, confirmation.overwrite, confirmation.takeOver);
           await this._reload(integration.id);
-        }, `${integration.name} ${version} is installed. ${RESTART_NOTE}`),
+          if (open) {
+            // Installed from another source: its details are now the integration's.
+            await this._go({ tab: this.state.tab, integration: integration.id }, { replace: true });
+          }
+        }, `${integration.name} ${version} is installed from ${integration.instance}. ${RESTART_NOTE}`),
     };
     this._render();
   }
@@ -408,6 +412,14 @@ class GiteaMarketplacePanel extends HTMLElement {
       case "update": {
         const integration = this._integration(id);
         this._askToInstall(integration, integration.available_version, null, integration.development);
+        break;
+      }
+      case "install-source": {
+        // One of several repositories the integration is in (see sourcesCard).
+        const source = this.state.details[id] || (await this._loadDetails(id));
+        this._askToInstall(source, source.available_version, source.available_ref, source.available_development, {
+          open: true,
+        });
         break;
       }
       case "install-ref":

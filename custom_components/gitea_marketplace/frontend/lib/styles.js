@@ -221,6 +221,8 @@ export const styles = `
   .version-picker { display: flex; gap: 8px; align-items: end; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--gm-border); flex-wrap: wrap; }
   .version-picker label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--gm-muted); }
   .section-title { margin: 8px 0 12px; font-size: 18px; font-weight: 500; }
+  .sources-hint { margin: 0 0 8px; }
+  .rows.sources { margin-bottom: 16px; }
   .group-title {
     margin: 24px 0 4px;
     padding-bottom: 4px;

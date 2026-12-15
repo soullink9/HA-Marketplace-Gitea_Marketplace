@@ -2,6 +2,14 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.14.6
+
+- **No more duplicate integrations with Gitea and GitHub both set up.** An integration found in two repositories (for example a Gitea repository and its push mirror on GitHub) is now one row instead of two. Its details have a **Sources** section: before installing, pick the repository with **Install from here**; once installed, it shows which one it came from (the row says the server too, as in "Gitea Marketplace · git.home.lan") and offers **Switch to this source** for the other. See [The same integration in several repositories](docs/Usage.md#what-is-offered).
+
+### Repository
+
+- `websocket.py`: `_merge_sources` folds the rows of one domain into one, with a `sources` list (also in the `integration` details); `_primary` picks the row shown (the installed source, else the newest version, else Gitea before GitHub). Panel: `sourcesCard` in `components/integration-details.js`, the `install-source` action, `managedBy` names the server. New tests in `test_sources.py` and `frontend/integrations.test.mjs`.
+
 ## 2026.12.14.5
 
 - **Install more blueprints from the repositories you already follow.** The Blueprints tab now has **Installed** and **Not installed**, each by kind. Under **Not installed** are the other blueprints found next to every followed one (in its top folder and two folders below, at the same branch or tag), on a Gitea server or GitHub account set up here, private repositories included, or in a public GitHub repository. **Install** asks first, then saves the blueprint as an import from its link would, and it is followed for updates from then on; no restart is needed. Its **Details** show what it is, where it comes from and where it will be saved. See [More blueprints from the same repositories](docs/Usage.md#more-blueprints-from-the-same-repositories).
