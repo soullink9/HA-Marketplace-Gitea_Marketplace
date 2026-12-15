@@ -4,7 +4,9 @@
 //
 //   ?tab=blueprints                       the Blueprints tab
 //   ?integration=<id>                     an integration's details
-//   ?tab=blueprints&blueprint=<key>       a blueprint's details
+//   ?tab=blueprints&blueprint=<key>       a blueprint's details (the key of a
+//                                         followed one, or the source link of
+//                                         one that is not installed)
 //
 // No query is the Integrations tab.
 

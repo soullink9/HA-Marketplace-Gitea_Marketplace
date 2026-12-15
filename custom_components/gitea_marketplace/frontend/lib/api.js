@@ -27,10 +27,14 @@ export const getIcon = (hass, integrationId) =>
 export const uninstall = (hass, domain) =>
   hass.callWS({ type: `${PREFIX}/uninstall`, domain, confirm: true });
 
-/** The followed blueprints: { enabled, blueprints: [...] }. */
+/** The followed blueprints, and more from their repositories: { enabled, blueprints: [...], available: [...] }. */
 export const listBlueprints = (hass) => hass.callWS({ type: `${PREFIX}/blueprints` });
 
 export const updateBlueprint = (hass, key) =>
   hass.callWS({ type: `${PREFIX}/blueprint/update`, key, confirm: true });
+
+/** Install a blueprint from "available"; answers { key, enabled, blueprints, available }. */
+export const installBlueprint = (hass, sourceUrl) =>
+  hass.callWS({ type: `${PREFIX}/blueprint/install`, source_url: sourceUrl, confirm: true });
 
 export const refresh = (hass) => hass.callWS({ type: `${PREFIX}/refresh` });

@@ -27,6 +27,13 @@ It is read from the source with each check, the same way as the blueprint
 file link), and shown in the panel and as the update entity's picture.
 Only PNG files up to MAX_ICON_BYTES count; without one the blueprint keeps
 the generic blueprint picture.
+
+The repositories of the followed blueprints are also searched for other
+blueprints, which the panel offers to install (see async_discover): in the
+folder tree the followed file lives in (blueprints/ in a repository laid
+out as blueprints/<name>/<name>.yaml), at the same branch or tag. Installing
+one saves it the way an import does, with a source_url, so it is followed
+from then on.
 """
 
 import asyncio
@@ -62,7 +69,7 @@ from .const import (
     WORK_DIRECTORY,
     update_interval,
 )
-from .github import GITHUB_RAW_HOST, github_file
+from .github import GITHUB_RAW_HOST, GitHubClient, github_file
 from .icons import accepted_png
 from .version import is_newer
 
@@ -73,6 +80,12 @@ _LOGGER = logging.getLogger(__name__)
 
 # How many sources are fetched at the same time.
 PARALLEL_FETCHES = 4
+
+# Searching a repository for more blueprints: how deep below the top folder
+# of a followed blueprint, how many YAML files at most, and how large one may be.
+DISCOVERY_DEPTH = 2
+DISCOVERY_MAX_FILES = 200
+MAX_BLUEPRINT_BYTES = 256 * 1024
 
 # A version at the end of the name, as in "Adaptive Lights · v0.15.0" or
 # "Motion Light 1.2". It needs at least one dot, so "Motion Light 2" has none.
@@ -286,6 +299,76 @@ def describe_source(url: str, server: tuple[str, str, str] | None = None) -> tup
     return None, site
 
 
+@dataclass(slots=True)
+class AvailableBlueprint:
+    """A blueprint in the repository of a followed one that is not saved here yet."""
+
+    # The link it is installed from, and followed by afterwards.
+    source_url: str
+    # The repository it is in, and its path there.
+    owner: str
+    repository: str
+    path: str
+    copy: BlueprintCopy
+    icon: bytes | None = None
+
+    @property
+    def domain(self) -> str:
+        """automation, script or template."""
+        return self.copy.domain
+
+    @property
+    def target_path(self) -> str:
+        """Where it is saved in <config>/blueprints/<domain>: <owner>/<file name>, as an import does."""
+        return f"{self.owner}/{PurePosixPath(self.path).name}"
+
+
+@dataclass(slots=True, frozen=True)
+class RepositoryFile:
+    """A file in a repository at a ref, reached through a client, and the link prefix of its files."""
+
+    client: GiteaClient
+    owner: str
+    repository: str
+    ref: str
+    path: str
+    # The source_url of a file is link_prefix + its path.
+    link_prefix: str
+
+    @property
+    def repository_key(self) -> tuple[str, str, str, str]:
+        """The repository (on its server) and ref."""
+        return (self.client.base_url, self.owner.lower(), self.repository.lower(), self.ref)
+
+    @property
+    def search_root(self) -> tuple[str, int]:
+        """The folder searched for more blueprints, and how deep.
+
+        The top folder of the file (blueprints for blueprints/lights/lights.yaml),
+        or the repository root, only its own files, for a file at the root.
+        """
+        parts = PurePosixPath(self.path).parts
+        if len(parts) == 1:
+            return "", 0
+        return parts[0], DISCOVERY_DEPTH
+
+
+def _parse_blueprint(content: bytes | None) -> Blueprint | None:
+    """The valid blueprint in a YAML file, or None for any other file."""
+    # Cheap test first: most YAML files in a repository are not blueprints,
+    # and the YAML loader logs an error for each file it can't parse.
+    if not content or b"blueprint:" not in content:
+        return None
+    try:
+        data = yaml_util.parse_yaml(content.decode("utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("blueprint"), dict):
+            return None
+        blueprint = Blueprint(data, schema=BLUEPRINT_SCHEMA)
+    except HomeAssistantError, UnicodeDecodeError, ValueError:
+        return None
+    return None if blueprint.validate() else blueprint
+
+
 def blueprint_key(domain: str, path: str) -> str:
     """Return the id of a saved blueprint: "<domain>/<path>"."""
     return f"{domain}/{path}"
@@ -318,6 +401,13 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
         )
         self._marketplace = marketplace
         self._lock = asyncio.Lock()
+        # Blueprints that could be installed, by source_url (see async_discover).
+        self.available: dict[str, AvailableBlueprint] = {}
+        # Parsed repository files by (repository key, path, blob sha): None
+        # when a file is not a blueprint. A file is only read again when it changes.
+        self._file_cache: dict[tuple[tuple[str, str, str, str], str, str], AvailableBlueprint | None] = {}
+        # Reads public GitHub repositories without a token, made on first use.
+        self._public_github: GiteaClient | None = None
 
     # ------------------------------------------------------------------
     # Sync
@@ -377,6 +467,8 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
                 continue
             tracked.source = result
             tracked.problem = self._install_problem(tracked)
+
+        self.available = await self.async_discover(saved, domains)
         return saved
 
     def _install_problem(self, tracked: TrackedBlueprint) -> str | None:
@@ -463,6 +555,131 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
             if (icon := accepted_png(data)) is not None:
                 return icon
         return None
+
+    # ------------------------------------------------------------------
+    # More blueprints in the repositories of the followed ones
+    # ------------------------------------------------------------------
+
+    def _repository_file(self, url: str) -> RepositoryFile | None:
+        """The repository file a source_url points at, if its repository can be read.
+
+        On a server set up here, through its client and token; a public GitHub
+        link through GitHub's API without a token. Anything else can't be
+        searched.
+        """
+        found = self._server_source(url)
+        if found is None and (public := github_file(url)) is not None:
+            if self._public_github is None:
+                self._public_github = GitHubClient(async_get_clientsession(self.hass), None)
+            found = (self._public_github, *public)
+        if found is None:
+            return None
+        client, owner, name, ref, path = found
+        if not url.endswith(path):
+            return None
+        return RepositoryFile(client, owner, name, ref, path, url[: -len(path)])
+
+    async def async_discover(
+        self, saved: dict[str, TrackedBlueprint], domains: dict[str, DomainBlueprints]
+    ) -> dict[str, AvailableBlueprint]:
+        """Find the blueprints next to the followed ones that are not saved here.
+
+        Each repository (at the followed ref) is searched once, from the top
+        folder of a followed file; a repository that can't be read is
+        skipped until the next check. Only valid blueprints of a domain
+        Home Assistant has loaded are offered.
+        """
+        roots: dict[tuple[tuple[str, str, str, str], str], RepositoryFile] = {}
+        installed: set[tuple[tuple[str, str, str, str], str]] = set()
+        for tracked in saved.values():
+            if (file := self._repository_file(tracked.source_url)) is None:
+                continue
+            installed.add((file.repository_key, file.path))
+            roots.setdefault((file.repository_key, file.search_root[0]), file)
+
+        available: dict[str, AvailableBlueprint] = {}
+        for root in roots.values():
+            try:
+                files = await self._list_yaml_files(root)
+            except GiteaError as err:
+                _LOGGER.debug("Could not search %s/%s for blueprints: %s", root.owner, root.repository, err)
+                continue
+            for path, sha in files:
+                if (root.repository_key, path) in installed:
+                    continue
+                item = await self._read_blueprint(root, path, sha)
+                if item is not None and item.domain in domains:
+                    available[item.source_url] = item
+        return available
+
+    async def _list_yaml_files(self, root: RepositoryFile) -> list[tuple[str, str]]:
+        """(path, blob sha) of the YAML files under the root folder, breadth first."""
+        folder, depth = root.search_root
+        queue = [(folder, 0)]
+        files: list[tuple[str, str]] = []
+        while queue and len(files) < DISCOVERY_MAX_FILES:
+            directory, level = queue.pop(0)
+            for entry in await root.client.list_directory(root.owner, root.repository, directory, root.ref):
+                path = str(entry.get("path") or "")
+                if entry.get("type") == "file" and path.endswith((".yaml", ".yml")):
+                    files.append((path, str(entry.get("sha") or "")))
+                elif entry.get("type") == "dir" and level < depth and path:
+                    queue.append((path, level + 1))
+        return files[:DISCOVERY_MAX_FILES]
+
+    async def _read_blueprint(self, root: RepositoryFile, path: str, sha: str) -> AvailableBlueprint | None:
+        """The blueprint in a repository file, or None if it is none (cached by blob sha)."""
+        cache_key = (root.repository_key, path, sha)
+        if sha and cache_key in self._file_cache:
+            return self._file_cache[cache_key]
+        source_url = root.link_prefix + path
+        try:
+            content = await root.client.get_file(root.owner, root.repository, path, root.ref, MAX_BLUEPRINT_BYTES)
+        except GiteaError as err:
+            # Not cached: tried again on the next check.
+            _LOGGER.debug("Could not read %s: %s", source_url, err)
+            return None
+        item: AvailableBlueprint | None = None
+        if (blueprint := _parse_blueprint(content)) is not None:
+            blueprint.update_metadata(source_url=source_url)
+            item = AvailableBlueprint(source_url, root.owner, root.repository, path, BlueprintCopy(blueprint.data))
+            item.icon = await self.async_fetch_icon(source_url)
+        if sha:
+            self._file_cache[cache_key] = item
+        return item
+
+    async def async_install_new(self, source_url: str) -> TrackedBlueprint:
+        """Save a blueprint the panel offered, as an import from its link would.
+
+        Fetches it again, so what is saved is what the source has now, and
+        never replaces a file that is already there. Raises BlueprintUpdateError.
+        """
+        async with self._lock:
+            item = self.available.get(source_url)
+            if item is None:
+                raise BlueprintUpdateError("This blueprint is not offered; check for updates and try again")
+            domain_blueprints = self._domain_blueprints().get(item.domain)
+            if domain_blueprints is None:
+                raise BlueprintUpdateError(f"{item.domain} blueprints are not loaded")
+            source = await self.async_fetch(source_url)
+            if source.domain != item.domain:
+                raise BlueprintUpdateError(f"The source is now a {source.domain} blueprint")
+            path = item.target_path
+            if (domain_blueprints.blueprint_folder / path).exists():
+                raise BlueprintUpdateError(f"A blueprint is already saved as {item.domain}/{path}")
+            blueprint = Blueprint(source.data, expected_domain=item.domain, path=path, schema=BLUEPRINT_SCHEMA)
+            try:
+                await domain_blueprints.async_add_blueprint(blueprint, path)
+            except HomeAssistantError as err:
+                raise BlueprintUpdateError(f"Saving {path} failed: {err}") from err
+            _LOGGER.info("Installed blueprint %s from %s", path, source_url)
+            key = blueprint_key(item.domain, path)
+        # Follow it from now on (and stop offering it).
+        await self.async_refresh()
+        tracked = (self.data or {}).get(key)
+        if tracked is None:
+            raise BlueprintUpdateError(f"{path} was saved but could not be read back")
+        return tracked
 
     def source_of(self, url: str) -> tuple[str | None, str]:
         """(owner, site) of a source_url, for the panel; see describe_source."""

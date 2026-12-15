@@ -136,3 +136,21 @@ export function blueprint(overrides = {}) {
     ...overrides,
   };
 }
+
+/** A blueprint found next to a followed one, not installed yet (gitea_marketplace/blueprints "available"). */
+export function availableBlueprint(overrides = {}) {
+  return {
+    source_url: "https://github.com/soullink9/blueprints/blob/main/blueprints/door/door.yaml",
+    name: "Door Alert",
+    domain: "automation",
+    repository: "soullink9/blueprints",
+    path: "blueprints/door/door.yaml",
+    target_path: "soullink9/door.yaml",
+    source_owner: "soullink9",
+    source_site: "GitHub",
+    version: "2.0.0",
+    description: "Tells you when a <door> opens.",
+    icon: null,
+    ...overrides,
+  };
+}

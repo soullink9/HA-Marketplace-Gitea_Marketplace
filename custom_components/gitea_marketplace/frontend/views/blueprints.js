@@ -1,6 +1,9 @@
 // Blueprints: every saved blueprint Gitea Marketplace follows (one with a
 // source link), in a section per kind (automation, script, template), those
-// with an update first; and the details of one.
+// with an update first; under "Not installed", the other blueprints found
+// in the repositories of the followed ones, with an Install button; and the
+// details of one. A followed blueprint is named by its key
+// ("automation/<path>"), one not installed by its source link.
 
 import { actionButton, escapeHtml, link } from "../lib/html.js";
 import { isIconUrl } from "../components/icon.js";
@@ -82,23 +85,80 @@ export function blueprintRow(blueprint) {
     </li>`;
 }
 
+/** A blueprint that could be installed: its kind and source, Install and Details. */
+export function availableRow(blueprint) {
+  const data = { key: blueprint.source_url };
+  const label = [blueprintKind(blueprint), sourceText(blueprint)].filter(Boolean).join(" · ");
+  return `
+    <li class="row" data-available="${escapeHtml(blueprint.source_url)}">
+      ${blueprintIcon(blueprint)}
+      <div class="row-text">
+        <span class="row-name">${escapeHtml(blueprint.name)}</span>
+        <span class="row-managed">${escapeHtml(label)}</span>
+      </div>
+      <div class="actions">${actionButton("install-blueprint", "Install", data, "primary")}${actionButton("blueprint-details", "Details", data, "secondary")}</div>
+    </li>`;
+}
+
+/** A section per kind, each row drawn by row(). */
+function kindSections(blueprints, row) {
+  return blueprintGroups(blueprints).map(([domain, items]) =>
+    listSection(`${DOMAIN_NAMES[domain] || domain} blueprints`, items.map(row)),
+  ).join("");
+}
+
 /** state.blueprintsEnabled is false while "Follow blueprint updates" is off. */
 export function blueprintsView(state) {
   if (state.blueprintsEnabled === false) {
     return `<div class="empty-state"><p>Blueprint updates are turned off. Turn on <strong>Follow blueprint updates</strong> in Settings &gt; Devices &amp; services &gt; Gitea Marketplace &gt; Configure.</p></div>`;
   }
   const shown = sortBlueprints(state.blueprints).filter((item) => matches(item, state.search));
-  if (shown.length === 0) {
+  const available = (state.availableBlueprints || []).filter((item) => matches(item, state.search));
+  if (shown.length === 0 && available.length === 0) {
     const empty =
       (state.blueprints || []).length === 0
         ? "No followed blueprints yet. Blueprints imported from a link (Settings &gt; Automations &amp; scenes &gt; Blueprints &gt; Import) show up here."
         : "No blueprints match the search.";
     return `${toolbar(state.search)}<div class="empty-state"><p>${empty}</p></div>`;
   }
-  const sections = blueprintGroups(shown).map(([domain, items]) =>
-    listSection(`${DOMAIN_NAMES[domain] || domain} blueprints`, items.map(blueprintRow)),
-  );
-  return `${toolbar(state.search)}${sections.join("")}`;
+  if (available.length === 0) {
+    return `${toolbar(state.search)}${kindSections(shown, blueprintRow)}`;
+  }
+  // Installed first, then what else the followed repositories have.
+  const installed = shown.length
+    ? `<h2 class="group-title">Installed</h2>${kindSections(shown, blueprintRow)}`
+    : "";
+  return `${toolbar(state.search)}${installed}<h2 class="group-title">Not installed</h2>${kindSections(available, availableRow)}`;
+}
+
+/** The details of a blueprint that could be installed. */
+export function availableDetails(blueprint) {
+  const facts = [
+    ["Kind", escapeHtml(blueprintKind(blueprint))],
+    ["From", escapeHtml(sourceText(blueprint))],
+    ["Version", escapeHtml(blueprint.version)],
+    ["Repository", `${escapeHtml(blueprint.repository)}: <code>${escapeHtml(blueprint.path)}</code>`],
+    ["Saved as", `<code>blueprints/${escapeHtml(blueprint.domain)}/${escapeHtml(blueprint.target_path)}</code>`],
+    ["Source", link(blueprint.source_url, blueprint.source_url)],
+  ];
+  const rows = facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join("");
+  const about = blueprint.description
+    ? `<h3 class="section-title">About</h3>${releaseNotes(blueprint.description)}`
+    : "";
+  return `
+    <section class="details">
+      <button type="button" class="back" data-action="back">← Back</button>
+      <header class="hero card">
+        ${blueprintIcon(blueprint, "large")}
+        <div class="title">
+          <h2>${escapeHtml(blueprint.name)}</h2>
+          <p class="description">${escapeHtml(blueprintKind(blueprint))} · ${escapeHtml(sourceText(blueprint))} · Not installed</p>
+        </div>
+        <div class="actions">${actionButton("install-blueprint", "Install", { key: blueprint.source_url }, "primary")}</div>
+      </header>
+      <div class="card facts"><dl>${rows}</dl></div>
+      ${about}
+    </section>`;
 }
 
 export function blueprintDetails(blueprint) {

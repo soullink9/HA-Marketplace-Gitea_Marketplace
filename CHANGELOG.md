@@ -2,6 +2,16 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.14.5
+
+- **Install more blueprints from the repositories you already follow.** The Blueprints tab now has **Installed** and **Not installed**, each by kind. Under **Not installed** are the other blueprints found next to every followed one (in its top folder and two folders below, at the same branch or tag), on a Gitea server or GitHub account set up here, private repositories included, or in a public GitHub repository. **Install** asks first, then saves the blueprint as an import from its link would, and it is followed for updates from then on; no restart is needed. Its **Details** show what it is, where it comes from and where it will be saved. See [More blueprints from the same repositories](docs/Usage.md#more-blueprints-from-the-same-repositories).
+- Public GitHub repositories are listed through GitHub's API without a token (60 requests an hour); see [Privacy](docs/Privacy.md).
+
+### Repository
+
+- `blueprints.py`: `BlueprintCoordinator.async_discover` (with `AvailableBlueprint`, `RepositoryFile`, a per-file cache by blob sha, at most 200 files of 256 KB each) runs after each check; `async_install_new` saves one. `GitHubClient` works without a token. New WebSocket command `gitea_marketplace/blueprint/install`; `gitea_marketplace/blueprints` also sends `available`.
+- Panel: `availableRow`, `availableDetails` in `views/blueprints.js`, `newBlueprintConfirmation` in `lib/confirm.js`, `installBlueprint` in `lib/api.js`. New tests in `test_blueprint_discovery.py` and `frontend/blueprints.test.mjs`; the fake Gitea lists files with their path and sha, as Gitea does.
+
 ## 2026.12.14.4
 
 - **Blueprint icons load whole.** Icons read from a public GitHub link could show only their top part: the download stopped after the first piece that arrived. They are now read to the end.

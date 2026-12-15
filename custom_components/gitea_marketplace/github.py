@@ -87,18 +87,22 @@ class GitHubClient(GiteaClient):
     forge = "GitHub"
     page_size_parameter = "per_page"
 
-    def __init__(self, session: aiohttp.ClientSession, token: str) -> None:
-        """Set up the client for github.com."""
-        super().__init__(session, GITHUB_URL, token)
+    def __init__(self, session: aiohttp.ClientSession, token: str | None) -> None:
+        """Set up the client for github.com.
+
+        Without a token it reads public repositories only, as anyone may
+        (GitHub allows 60 such requests an hour); used to look for more
+        blueprints next to a followed one on a public GitHub link.
+        """
+        super().__init__(session, GITHUB_URL, token or "")
         self._api_url = GITHUB_API_URL
 
     @property
     def _headers(self) -> dict[str, str]:
-        return {
-            "Authorization": f"Bearer {self._token}",
-            "Accept": JSON_TYPE,
-            "X-GitHub-Api-Version": GITHUB_API_VERSION,
-        }
+        headers = {"Accept": JSON_TYPE, "X-GitHub-Api-Version": GITHUB_API_VERSION}
+        if self._token:
+            headers["Authorization"] = f"Bearer {self._token}"
+        return headers
 
     def file_from_url(self, url: str) -> tuple[str, str, str, str] | None:
         """Split a GitHub file link into (owner, repository, ref, path); see github_file."""

@@ -1,6 +1,6 @@
 # Privacy
 
-Gitea Marketplace needs no account anywhere, sends no usage data and has no tracking. It talks only to the Gitea servers and GitHub accounts you configure, and only reads from them; it never writes to Gitea or GitHub. The one other request is optional: checking the source of your saved blueprints.
+Gitea Marketplace needs no account anywhere, sends no usage data and has no tracking. It talks only to the Gitea servers and GitHub accounts you configure, and only reads from them; it never writes to Gitea or GitHub. The one other request is optional: checking the source of your saved blueprints (and listing the other blueprints in the same repository).
 
 ## What is sent where
 
@@ -11,6 +11,7 @@ Gitea Marketplace needs no account anywhere, sends no usage data and has no trac
 | GitHub's download hosts (`codeload.github.com`, and the storage release attachments live on), only with a GitHub account | The download request GitHub redirects to, **without** your token (GitHub signs the link itself) | Downloading the archive or attachment of an integration you install or update | When you install or update an integration from GitHub |
 | Object storage your Gitea server redirects release attachments to (only if Gitea is set up that way) | The download request, **without** your token | Downloading a release attachment (`zip_release` integrations) | When you install or update such an integration |
 | The `source_url` of each saved blueprint (GitHub, a gist, the community forum, any link you imported from) | A plain download of that link, with no token and nothing about your installation, the same request **Re-import blueprint** makes. A link on a Gitea server or GitHub account you set up goes through its API with that token instead, so private repositories work | Checking for a newer version of the blueprint, and reading its icon (a PNG next to the blueprint file at the same place, see [Blueprint icons](Usage.md#blueprint-icons)) | On the update interval and once after Home Assistant starts, while **Follow blueprint updates** is on |
+| GitHub's API, `api.github.com`, for a blueprint followed from a **public** GitHub link (no GitHub account needed) | A request without any token for the list of files in the blueprint's folder, and for the blueprint files in it that changed | Offering the other blueprints of that repository under **Not installed** (see [More blueprints from the same repositories](Usage.md#more-blueprints-from-the-same-repositories)) | With the blueprint checks above |
 
 Integration icons are fetched by Home Assistant from your Gitea server (or read from `custom_components`) and handed to the panel as image data, so your browser asks no outside icon service, such as Home Assistant's brands server, which would learn which integrations you look at. The icons of the update entities in **Settings → Updates** come from your Home Assistant too: the installed integration's own `brand/icon.png`, or a picture that ships with Gitea Marketplace, through a signed link that works only while Home Assistant runs. Nothing is asked of Home Assistant's brands server for them.
 

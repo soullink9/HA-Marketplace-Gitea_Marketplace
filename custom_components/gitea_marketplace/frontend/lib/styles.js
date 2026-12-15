@@ -221,6 +221,14 @@ export const styles = `
   .version-picker { display: flex; gap: 8px; align-items: end; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--gm-border); flex-wrap: wrap; }
   .version-picker label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--gm-muted); }
   .section-title { margin: 8px 0 12px; font-size: 18px; font-weight: 500; }
+  .group-title {
+    margin: 24px 0 4px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--divider-color);
+    font-size: 20px;
+    font-weight: 500;
+  }
+  .group-title:first-of-type { margin-top: 8px; }
   ul.releases { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
   .release header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .release h4 { margin: 0; font-size: 15px; font-weight: 500; }

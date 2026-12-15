@@ -6,6 +6,7 @@ The HTTP side of GiteaClient is tested on its own in test_api.py.
 """
 
 from dataclasses import dataclass, field
+import hashlib
 import io
 import json
 from typing import Any
@@ -198,14 +199,19 @@ class FakeGitea:
     async def list_directory(self, owner: str, name: str, path: str, ref: str) -> list[dict[str, Any]]:
         self.calls.append(("list_directory", (owner, name, path, ref)))
         files = self._repo(owner, name).files.get(ref, {})
-        prefix = f"{path}/"
-        entries: dict[str, str] = {}
-        for file_path in files:
+        prefix = f"{path}/" if path else ""
+        entries: dict[str, tuple[str, str]] = {}
+        for file_path, content in files.items():
             if file_path.startswith(prefix):
                 rest = file_path[len(prefix) :]
                 first = rest.split("/", 1)[0]
-                entries[first] = "dir" if "/" in rest else "file"
-        return [{"name": entry, "type": kind} for entry, kind in sorted(entries.items())]
+                # Like Gitea: a file's sha changes with its content.
+                sha = "" if "/" in rest else hashlib.sha1(content).hexdigest()
+                entries[first] = ("dir" if "/" in rest else "file", sha)
+        return [
+            {"name": entry, "path": f"{prefix}{entry}", "type": kind, "sha": sha}
+            for entry, (kind, sha) in sorted(entries.items())
+        ]
 
     async def get_file(self, owner: str, name: str, path: str, ref: str, max_bytes: int | None = None) -> bytes | None:
         self.calls.append(("get_file", (owner, name, path, ref)))

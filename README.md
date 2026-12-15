@@ -27,6 +27,7 @@ Gitea Marketplace discovers, installs and updates custom integrations from your 
 - **Native update entities** with release notes under **Settings → Updates**.
 - **Blueprint icons:** a blueprint shows its own icon when a PNG sits next to its file, as `<blueprint>.png` or `icon.png` ([how to set up a blueprint repository](docs/Usage.md#blueprint-icons)).
 - **Updates for your blueprints too:** every blueprint imported from a link is checked against its source (GitHub, also private, a gist, the community forum or a private Gitea) and a newer version is offered as an update.
+- **More blueprints from the same repositories:** the other blueprints next to a followed one are offered under **Not installed**, ready to install in one step.
 - **A Gitea Marketplace panel** in the sidebar with a clean list of your integrations (installed, available, and those the Home Assistant Marketplace manages) and of the blueprints it follows, to search, install, update and remove them.
 - **One-click restart:** the "Restart required" repair after an install or update has a Restart button.
 - **Plays well with the Home Assistant Marketplace:** integrations it manages are recognised and left to it.
@@ -68,7 +69,7 @@ The other pages here cover everything else:
 
 ## Privacy and Security
 
-No accounts, API keys from outside services or tracking. Gitea Marketplace talks only to the Gitea servers and GitHub accounts you add, sending your access token and requests for repositories, releases and files; it never writes to them. With **Follow blueprint updates** on, it also downloads the link each saved blueprint was imported from, without a token. Tokens are stored only in the config entry and never appear in logs, the panel or diagnostics; GitHub downloads that redirect to another host never carry the token. There is no telemetry, and the repository's workflows turn off the GitHub CLI's opt-out telemetry; see [Privacy](docs/Privacy.md) and [SECURITY.md](SECURITY.md).
+No accounts, API keys from outside services or tracking. Gitea Marketplace talks only to the Gitea servers and GitHub accounts you add, sending your access token and requests for repositories, releases and files; it never writes to them. With **Follow blueprint updates** on, it also downloads the link each saved blueprint was imported from, without a token, and lists the other files of a public GitHub repository it came from. Tokens are stored only in the config entry and never appear in logs, the panel or diagnostics; GitHub downloads that redirect to another host never carry the token. There is no telemetry, and the repository's workflows turn off the GitHub CLI's opt-out telemetry; see [Privacy](docs/Privacy.md) and [SECURITY.md](SECURITY.md).
 
 ## Contributing
 

@@ -9,11 +9,11 @@ import * as api from "./lib/api.js";
 import { styles } from "./lib/styles.js";
 import { escapeHtml } from "./lib/html.js";
 import { blueprintsWithUpdates, integrationsWithUpdates } from "./lib/filter.js";
-import { blueprintConfirmation, installConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
+import { blueprintConfirmation, installConfirmation, newBlueprintConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
 import { confirmDialog } from "./components/confirm-dialog.js";
 import { integrationDetails } from "./components/integration-details.js";
 import { integrationsView } from "./views/integrations.js";
-import { blueprintDetails, blueprintsView } from "./views/blueprints.js";
+import { availableDetails, blueprintDetails, blueprintsView } from "./views/blueprints.js";
 import { queryFromView, viewFromQuery } from "./lib/route.js";
 
 // Marks the history entries the panel adds (see _go), so its Back button
@@ -43,6 +43,8 @@ class GiteaMarketplacePanel extends HTMLElement {
       integrations: [],
       // Followed blueprints (see blueprints.py); empty when turned off.
       blueprints: [],
+      // Blueprints in the repositories of the followed ones that are not saved here.
+      availableBlueprints: [],
       blueprintsEnabled: true,
       details: {},
       // Integration id -> icon data: URL, or null when it has none.
@@ -175,9 +177,10 @@ class GiteaMarketplacePanel extends HTMLElement {
     return details;
   }
 
-  // The answer of gitea_marketplace/blueprints: { enabled, blueprints }.
+  // The answer of gitea_marketplace/blueprints: { enabled, blueprints, available }.
   _setBlueprints(result) {
     this.state.blueprints = result.blueprints;
+    this.state.availableBlueprints = result.available || [];
     this.state.blueprintsEnabled = result.enabled !== false;
   }
 
@@ -228,10 +231,24 @@ class GiteaMarketplacePanel extends HTMLElement {
       confirmation: blueprintConfirmation(blueprint),
       run: () =>
         this._run(async () => {
-          const result = await api.updateBlueprint(this._hass, blueprint.key);
-          this.state.blueprints = result.blueprints;
-          this.state.blueprintsEnabled = true;
+          this._setBlueprints(await api.updateBlueprint(this._hass, blueprint.key));
         }, `The blueprint ${blueprint.name} is updated to ${blueprint.available_version}.`),
+    };
+    this._render();
+  }
+
+  _askToInstallBlueprint(blueprint) {
+    this.state.confirm = {
+      confirmation: newBlueprintConfirmation(blueprint),
+      run: () =>
+        this._run(async () => {
+          const result = await api.installBlueprint(this._hass, blueprint.source_url);
+          this._setBlueprints(result);
+          // Its details become the installed blueprint's; the list stays the list.
+          if (this.state.selectedBlueprint === blueprint.source_url) {
+            await this._go({ tab: "blueprints", blueprint: result.key }, { replace: true });
+          }
+        }, `The blueprint ${blueprint.name} is installed. Create an automation or script from it under Settings > Automations & scenes > Blueprints.`),
     };
     this._render();
   }
@@ -358,6 +375,13 @@ class GiteaMarketplacePanel extends HTMLElement {
       case "blueprint-details":
         await this._go({ tab: this.state.tab, blueprint: key });
         break;
+      case "install-blueprint": {
+        const blueprint = this.state.availableBlueprints.find((item) => item.source_url === key);
+        if (blueprint) {
+          this._askToInstallBlueprint(blueprint);
+        }
+        break;
+      }
       case "update-blueprint": {
         const blueprint = this.state.blueprints.find((item) => item.key === key);
         if (blueprint) {
@@ -454,6 +478,11 @@ class GiteaMarketplacePanel extends HTMLElement {
       && this.state.blueprints.find((item) => item.key === this.state.selectedBlueprint);
     if (blueprint) {
       return blueprintDetails(blueprint);
+    }
+    const available = this.state.selectedBlueprint
+      && this.state.availableBlueprints.find((item) => item.source_url === this.state.selectedBlueprint);
+    if (available) {
+      return availableDetails(available);
     }
     return this.state.tab === "blueprints" ? blueprintsView(this.state) : integrationsView(this.state);
   }

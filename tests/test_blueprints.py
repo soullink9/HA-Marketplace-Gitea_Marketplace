@@ -98,11 +98,19 @@ async def start(hass: HomeAssistant, options: dict | None = None, automations: l
 RAW_ICON = RAW_URL.removesuffix(".yaml") + ".png"
 RAW_FOLDER_ICON = RAW_URL.rsplit("/", 1)[0] + "/icon.png"
 PNG = b"\x89PNG\r\n\x1a\n" + b"icon"
+# The folder searched for more blueprints next to the followed one.
+LISTING_URL = "https://api.github.com/repos/soullink9/HA-Marketplace-Blueprints/contents/blueprints"
 
 
 def mock_no_icon(aioclient_mock: AiohttpClientMocker) -> None:
+    """No icon next to the example source, and nothing more in its repository."""
     aioclient_mock.get(RAW_ICON, status=HTTPStatus.NOT_FOUND)
     aioclient_mock.get(RAW_FOLDER_ICON, status=HTTPStatus.NOT_FOUND)
+    mock_no_listing(aioclient_mock)
+
+
+def mock_no_listing(aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(LISTING_URL, params={"ref": "main"}, status=HTTPStatus.NOT_FOUND)
 
 
 @pytest.fixture(autouse=True)
@@ -482,7 +490,7 @@ async def test_panel_without_blueprint_updates(
     await start(hass, {CONF_TRACK_BLUEPRINTS: False})
     client = await hass_ws_client(hass)
     await client.send_json({"id": 1, "type": f"{DOMAIN}/blueprints"})
-    assert (await client.receive_json())["result"] == {"enabled": False, "blueprints": []}
+    assert (await client.receive_json())["result"] == {"enabled": False, "blueprints": [], "available": []}
     await client.send_json(
         {"id": 2, "type": f"{DOMAIN}/blueprint/update", "key": f"automation/{SAVED_PATH}", "confirm": True}
     )
@@ -602,6 +610,7 @@ async def test_icon_from_a_public_github_link(
     hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, aioclient_mock: AiohttpClientMocker, hass_ws_client
 ) -> None:
     aioclient_mock.clear_requests()
+    mock_no_listing(aioclient_mock)
     aioclient_mock.get(RAW_ICON, content=PNG)
     aioclient_mock.get(RAW_URL, text=blueprint_yaml("0.16.0"))
     save_blueprint(blueprints_dir, blueprint_yaml("0.15.0"))
@@ -625,6 +634,7 @@ async def test_unusable_icons_are_ignored(
     hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, aioclient_mock: AiohttpClientMocker, answer: dict
 ) -> None:
     aioclient_mock.clear_requests()
+    mock_no_listing(aioclient_mock)
     aioclient_mock.get(RAW_ICON, **answer)
     aioclient_mock.get(RAW_FOLDER_ICON, status=HTTPStatus.NOT_FOUND)
     aioclient_mock.get(RAW_URL, text=blueprint_yaml("0.16.0"))

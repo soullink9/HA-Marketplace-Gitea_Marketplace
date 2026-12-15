@@ -8,7 +8,7 @@
   1. **Installed**: installed by Gitea Marketplace. Those with an update come first, with an **Update** button and the version on offer.
   2. **Available**: everything else: not installed, or installed by hand (outside any marketplace).
   3. **Managed by the Home Assistant Marketplace**: left to it (see below).
-- **Blueprints**: every saved blueprint Gitea Marketplace follows (see [Blueprint updates](#blueprint-updates)), in a section per kind (automation, script, template), those with an update first. Each row says where the blueprint comes from, as in "Script blueprint · soullink9 · Gitea" or "Automation blueprint · Home Assistant Core · GitHub", with **Update** and **Details** (the file, the source, the saved and the new version, the source link and what's new).
+- **Blueprints**: every saved blueprint Gitea Marketplace follows (see [Blueprint updates](#blueprint-updates)), in a section per kind (automation, script, template), those with an update first. Each row says where the blueprint comes from, as in "Script blueprint · soullink9 · Gitea" or "Automation blueprint · Home Assistant Core · GitHub", with **Update** and **Details** (the file, the source, the saved and the new version, the source link and what's new). Under **Not installed** come the other blueprints in the repositories of the followed ones, also by kind, with **Install** (see [More blueprints from the same repositories](#more-blueprints-from-the-same-repositories)).
 - **Details** of an integration: description, repository, server, current version, every release with its notes, other tags and the default branch, **Install**, **Update**, **Remove** and **Install a specific version**.
 
 Search filters both tabs (blueprints also by where they come from), and **Check for updates** syncs every server and blueprint at once. The address bar follows the panel (`?tab=blueprints`, `?integration=…`, `&blueprint=…`), so the browser's Back and Forward buttons move between tabs and details inside the panel, and a reload or a bookmark opens the same view. There is no Settings tab: settings are under **Settings → Devices & services → Gitea Marketplace → Configure** (see [Settings](Settings.md)).
@@ -95,6 +95,14 @@ A link to a branch (`/blob/main/…`) follows that branch. A link to a tag (`/bl
 **When an update is not offered.** The update entity's `problem` attribute says why the source can't be used right now, for example when the source can't be reached (the last known source version is kept), isn't a blueprint, is now for another domain, or needs a newer Home Assistant than the one running.
 
 **Before installing.** A new version can add settings or change how existing ones work. Read what changed first: automations that use the blueprint are reloaded with their current settings, and one that lacks a newly required setting stops loading until you fill it in, as after a re-import.
+
+## More blueprints from the same repositories
+
+Gitea Marketplace also looks next to every followed blueprint for the other blueprints in its repository, and lists those not saved yet under **Not installed** on the panel's Blueprints tab, by kind (automations; scripts and templates once Home Assistant has them set up). **Install** asks first, then saves the blueprint as `blueprints/<kind>/<owner>/<file name>`, exactly as an import from its link would (the link becomes its `source_url`), so it is followed for updates from then on. No restart is needed: create an automation or script from it under **Settings → Automations & scenes → Blueprints**. A file that is already there is never replaced.
+
+Where it looks: the top folder of the followed file and two folders below it, at the same branch or tag. For a followed `blueprints/lights/lights.yaml` that is everything in `blueprints/`, `blueprints/<folder>/` and `blueprints/<folder>/<folder>/`; for a file at the top of the repository, only the other files at the top. At most 200 YAML files per repository are read, each at most 256 KB, and only valid blueprints are offered. A file is read again only when it changes.
+
+Which repositories: those on a Gitea server or GitHub account set up here (with its token, so private repositories work), and public GitHub repositories, which are listed through GitHub's API without a token (GitHub allows 60 such requests an hour; each folder searched is one, and a changed file another). Blueprints from gists, the community forum or other links have no repository to look in. **Follow blueprint updates** turns this off too.
 
 ## Blueprint icons
 

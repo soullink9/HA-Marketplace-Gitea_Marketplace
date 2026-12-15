@@ -12,7 +12,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 import probatio
 
-from .blueprints import BlueprintUpdateError, TrackedBlueprint
+from .blueprints import AvailableBlueprint, BlueprintUpdateError, TrackedBlueprint
 from .const import (
     DOMAIN,
 )
@@ -34,6 +34,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_icon,
         ws_blueprints,
         ws_blueprint_update,
+        ws_blueprint_install,
         ws_install,
         ws_uninstall,
         ws_refresh,
@@ -321,16 +322,50 @@ def _all_blueprints(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
     return rows
 
 
+def _available_summary(item: AvailableBlueprint, source_of: tuple[str | None, str]) -> dict[str, Any]:
+    """One blueprint that could be installed, as the Blueprints view shows it."""
+    owner, site = source_of
+    return {
+        # It has no saved file yet; its link names it.
+        "source_url": item.source_url,
+        "name": item.copy.name,
+        "domain": item.domain,
+        "repository": f"{item.owner}/{item.repository}",
+        "path": item.path,
+        # Where it would be saved in blueprints/<domain>.
+        "target_path": item.target_path,
+        "source_owner": owner,
+        "source_site": site,
+        "version": item.copy.version,
+        "description": item.copy.metadata.get("description") or "",
+        "icon": png_data_url(item.icon),
+    }
+
+
+def _available_blueprints(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
+    if marketplace.blueprints is None:
+        return []
+    blueprints = marketplace.blueprints
+    rows = [_available_summary(item, blueprints.source_of(item.source_url)) for item in blueprints.available.values()]
+    rows.sort(key=lambda row: (row["name"].lower(), row["source_url"]))
+    return rows
+
+
+def _blueprints_result(marketplace: GiteaMarketplace) -> dict[str, Any]:
+    """What the Blueprints view shows: the followed ones and the ones that could be installed."""
+    return {
+        "enabled": marketplace.blueprints is not None,
+        "blueprints": _all_blueprints(marketplace),
+        "available": _available_blueprints(marketplace),
+    }
+
+
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/blueprints"})
 @callback
 def ws_blueprints(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """The followed blueprints (none while "Follow blueprint updates" is off)."""
-    marketplace = _marketplace(hass)
-    connection.send_result(
-        msg["id"],
-        {"enabled": marketplace.blueprints is not None, "blueprints": _all_blueprints(marketplace)},
-    )
+    """The followed blueprints, and more from their repositories (none while "Follow blueprint updates" is off)."""
+    connection.send_result(msg["id"], _blueprints_result(_marketplace(hass)))
 
 
 @websocket_api.require_admin
@@ -356,4 +391,30 @@ async def ws_blueprint_update(
     except BlueprintUpdateError as err:
         connection.send_error(msg["id"], "update_failed", str(err))
         return
-    connection.send_result(msg["id"], {"blueprints": _all_blueprints(marketplace)})
+    connection.send_result(msg["id"], _blueprints_result(marketplace))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{PREFIX}/blueprint/install",
+        probatio.Required("source_url"): str,
+        # The panel asks first, as for integrations.
+        probatio.Required("confirm"): True,
+    }
+)
+@websocket_api.async_response
+async def ws_blueprint_install(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Save a blueprint found next to a followed one (explicitly confirmed), and follow it."""
+    marketplace = _marketplace(hass)
+    if marketplace.blueprints is None:
+        connection.send_error(msg["id"], "not_found", "Blueprint updates are turned off")
+        return
+    try:
+        tracked = await marketplace.blueprints.async_install_new(msg["source_url"])
+    except BlueprintUpdateError as err:
+        connection.send_error(msg["id"], "install_failed", str(err))
+        return
+    connection.send_result(msg["id"], {"key": tracked.key, **_blueprints_result(marketplace)})

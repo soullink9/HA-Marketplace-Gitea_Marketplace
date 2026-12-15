@@ -113,6 +113,25 @@ export function blueprintConfirmation(blueprint) {
   };
 }
 
+/** The confirmation for installing a blueprint found next to a followed one. */
+export function newBlueprintConfirmation(blueprint) {
+  return {
+    title: `Install the blueprint ${blueprint.name}?`,
+    lines: [
+      `${blueprint.version} from ${blueprint.source_url}.`,
+      `This saves it as blueprints/${blueprint.domain}/${blueprint.target_path}, as an import from its link ` +
+        "would, and follows it for updates from then on. No restart is needed.",
+    ],
+    warnings: [
+      "Automations and scripts made from a blueprint run in Home Assistant. Only install blueprints you trust.",
+    ],
+    confirmLabel: "Install",
+    overwrite: false,
+    takeOver: false,
+    danger: false,
+  };
+}
+
 /** The confirmation for removing an integration. */
 export function uninstallConfirmation(integration, configEntries = 0) {
   const warnings = [];

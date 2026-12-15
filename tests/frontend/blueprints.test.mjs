@@ -4,9 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { blueprintDetails, blueprintGroups, blueprintKind, blueprintsView, sourceText } from "../../custom_components/gitea_marketplace/frontend/views/blueprints.js";
+import { availableDetails, blueprintDetails, blueprintGroups, blueprintKind, blueprintsView, sourceText } from "../../custom_components/gitea_marketplace/frontend/views/blueprints.js";
+import { newBlueprintConfirmation } from "../../custom_components/gitea_marketplace/frontend/lib/confirm.js";
 
-import { blueprint, count, state } from "./fixtures.mjs";
+import { availableBlueprint, blueprint, count, state } from "./fixtures.mjs";
 
 test("followed blueprints are listed, those with an update first", () => {
   const html = blueprintsView(
@@ -93,4 +94,57 @@ test("where a blueprint comes from, and searching by it", () => {
   assert.ok(html.includes("Garage"));
   assert.ok(!html.includes("Motion Light"));
   assert.ok(blueprintDetails(blueprint()).includes("Automation blueprint · soullink9 · GitHub"));
+});
+
+test("blueprints not installed yet come after the installed ones, by kind, with Install", () => {
+  const html = blueprintsView(
+    state({
+      blueprints: [blueprint()],
+      availableBlueprints: [
+        availableBlueprint({ domain: "script", name: "Say Hi", source_url: "https://x/hi.yaml" }),
+        availableBlueprint(),
+      ],
+    }),
+  );
+  const installed = html.indexOf(">Installed<");
+  const notInstalled = html.indexOf(">Not installed<");
+  assert.ok(installed !== -1 && installed < notInstalled);
+  assert.ok(html.indexOf("Motion Light") < notInstalled);
+  assert.ok(html.indexOf("Door Alert") > notInstalled);
+  assert.ok(html.indexOf("Automation blueprints", notInstalled) < html.indexOf("Script blueprints", notInstalled));
+  assert.equal(count(html, 'data-action="install-blueprint"'), 2);
+  assert.ok(html.includes('data-key="https://x/hi.yaml"'));
+  assert.ok(html.includes("Script blueprint · soullink9 · GitHub<"));
+});
+
+test("without blueprints to offer there are no Installed / Not installed headings", () => {
+  const html = blueprintsView(state({ blueprints: [blueprint()], availableBlueprints: [] }));
+  assert.ok(!html.includes("Not installed"));
+  assert.ok(!html.includes(">Installed<"));
+});
+
+test("the search also filters blueprints not installed", () => {
+  const html = blueprintsView(
+    state({ blueprints: [blueprint()], availableBlueprints: [availableBlueprint()], search: "door" }),
+  );
+  assert.ok(!html.includes(">Installed<"));
+  assert.ok(html.includes("Door Alert"));
+  assert.ok(!html.includes("Motion Light"));
+});
+
+test("details of a blueprint not installed show where it is saved, and Install", () => {
+  const html = availableDetails(availableBlueprint());
+  assert.ok(html.includes("blueprints/automation/soullink9/door.yaml"));
+  assert.ok(html.includes("soullink9/blueprints: <code>blueprints/door/door.yaml</code>"));
+  assert.ok(html.includes("Not installed"));
+  assert.ok(html.includes("Tells you when a &lt;door&gt; opens."));
+  assert.ok(html.includes('data-action="install-blueprint"'));
+  assert.ok(!availableDetails(availableBlueprint({ description: "" })).includes(">About<"));
+});
+
+test("installing a blueprint is confirmed first", () => {
+  const question = newBlueprintConfirmation(availableBlueprint());
+  assert.equal(question.title, "Install the blueprint Door Alert?");
+  assert.ok(question.lines.join(" ").includes("blueprints/automation/soullink9/door.yaml"));
+  assert.equal(question.confirmLabel, "Install");
 });
