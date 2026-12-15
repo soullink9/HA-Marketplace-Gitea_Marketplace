@@ -25,6 +25,7 @@ Gitea Marketplace discovers, installs and updates custom integrations from your 
 - **Latest stable release by default;** pre-releases, a specific tag or a branch when you ask for it.
 - **Safe installs and updates:** every change is confirmed first, archives are checked, and each update keeps a backup and rolls back if it fails.
 - **Native update entities** with release notes under **Settings → Updates**.
+- **Blueprint icons:** a blueprint shows its own icon when a PNG sits next to its file, as `<blueprint>.png` or `icon.png` ([how to set up a blueprint repository](docs/Usage.md#blueprint-icons)).
 - **Updates for your blueprints too:** every blueprint imported from a link is checked against its source (GitHub, also private, a gist, the community forum or a private Gitea) and a newer version is offered as an update.
 - **A Gitea Marketplace panel** in the sidebar with a clean list of your integrations (installed, available, and those the Home Assistant Marketplace manages) and of the blueprints it follows, to search, install, update and remove them.
 - **One-click restart:** the "Restart required" repair after an install or update has a Restart button.

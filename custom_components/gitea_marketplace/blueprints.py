@@ -19,6 +19,14 @@ is read through that server's API with its token, so blueprints in private
 repositories work too. Any other link is fetched the way Home Assistant
 fetches it on a re-import (public GitHub, gists, the community forum or a
 plain .yaml link).
+
+A blueprint can have an icon: a PNG next to its file, named after the file
+(motion_light.png beside motion_light.yaml) or icon.png in the same folder.
+It is read from the source with each check, the same way as the blueprint
+(through a configured server's API with its token, or from a public GitHub
+file link), and shown in the panel and as the update entity's picture.
+Only PNG files up to MAX_ICON_BYTES count; without one the blueprint keeps
+the generic blueprint picture.
 """
 
 import asyncio
@@ -26,7 +34,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import logging
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 from typing import TYPE_CHECKING, Any
@@ -37,6 +45,7 @@ from homeassistant.components.blueprint.importer import fetch_blueprint_from_url
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import yaml as yaml_util
 
@@ -48,9 +57,12 @@ from .const import (
     CONF_UPDATE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL_HOURS,
     DOMAIN,
+    MAX_ICON_BYTES,
     WORK_DIRECTORY,
     update_interval,
 )
+from .github import GITHUB_RAW_HOST, github_file
+from .icons import accepted_png
 from .version import is_newer
 
 if TYPE_CHECKING:
@@ -196,6 +208,8 @@ class TrackedBlueprint:
     source: BlueprintCopy | None = None
     # Why the source could not be checked or can't be installed, if so.
     problem: str | None = None
+    # The PNG next to the blueprint at its source (see blueprint_icon_paths), if any.
+    icon: bytes | None = None
 
     @property
     def key(self) -> str:
@@ -206,6 +220,16 @@ class TrackedBlueprint:
     def has_update(self) -> bool:
         """Whether the source offers a newer version than the saved copy."""
         return self.source is not None and self.problem is None and update_available(self.saved, self.source)
+
+
+def blueprint_icon_paths(path: str) -> list[str]:
+    """Where a blueprint's icon may be, next to its file, in the order they are tried.
+
+    For blueprints/motion_light/motion_light.yaml: blueprints/motion_light/motion_light.png,
+    then blueprints/motion_light/icon.png.
+    """
+    file = PurePosixPath(path)
+    return [str(file.with_suffix(".png")), str(file.parent / "icon.png")]
 
 
 def blueprint_key(domain: str, path: str) -> str:
@@ -278,16 +302,23 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
                 except BlueprintUpdateError as err:
                     return str(err)
 
+        async def fetch_icon(url: str) -> bytes | None:
+            async with semaphore:
+                return await self.async_fetch_icon(url)
+
         results = dict(zip(urls, await asyncio.gather(*(fetch(url) for url in urls)), strict=True))
+        icons = dict(zip(urls, await asyncio.gather(*(fetch_icon(url) for url in urls)), strict=True))
 
         previous = self.data or {}
         for key, tracked in saved.items():
             result = results[tracked.source_url]
+            tracked.icon = icons[tracked.source_url]
             if isinstance(result, str):
                 _LOGGER.warning("Could not check blueprint %s for updates: %s", key, result)
                 # Keep the last known source, so a short outage doesn't hide an update.
                 if (known := previous.get(key)) is not None:
                     tracked.source = known.source
+                    tracked.icon = tracked.icon or known.icon
                 tracked.problem = result
                 continue
             tracked.source = result
@@ -339,6 +370,45 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
         # one too, so a source without it still compares as unchanged.
         blueprint.update_metadata(source_url=url)
         return BlueprintCopy(blueprint.data)
+
+    async def async_fetch_icon(self, url: str) -> bytes | None:
+        """Return the icon next to the blueprint at url, or None.
+
+        Tried in the order of blueprint_icon_paths. A missing, unreadable or
+        unacceptable icon is no error: the blueprint keeps the generic picture.
+        """
+        if (found := self._server_source(url)) is not None:
+            client, owner, name, ref, path = found
+
+            async def read(candidate: str) -> bytes | None:
+                return await client.get_file(owner, name, candidate, ref, max_bytes=MAX_ICON_BYTES)
+
+        elif (public := github_file(url)) is not None:
+            # A public GitHub link without a GitHub account set up here: the
+            # same host and no token, as the blueprint itself is fetched.
+            owner, name, ref, path = public
+            session = async_get_clientsession(self.hass)
+
+            async def read(candidate: str) -> bytes | None:
+                raw = f"https://{GITHUB_RAW_HOST}/{owner}/{name}/{ref}/{candidate}"
+                async with session.get(raw, allow_redirects=False) as response:
+                    if response.status != 200:
+                        return None
+                    return await response.content.read(MAX_ICON_BYTES + 1)
+
+        else:
+            return None
+
+        for candidate in blueprint_icon_paths(path):
+            try:
+                async with asyncio.timeout(BLUEPRINT_FETCH_TIMEOUT_SECONDS):
+                    data = await read(candidate)
+            except (GiteaError, aiohttp.ClientError, TimeoutError) as err:
+                _LOGGER.debug("Could not read the blueprint icon %s: %s", candidate, err)
+                continue
+            if (icon := accepted_png(data)) is not None:
+                return icon
+        return None
 
     def _server_source(self, url: str) -> tuple[GiteaClient, str, str, str, str] | None:
         """The server (Gitea or GitHub) and file a source_url points at, if it is one set up here."""

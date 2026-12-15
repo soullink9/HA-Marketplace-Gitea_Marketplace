@@ -96,6 +96,24 @@ A link to a branch (`/blob/main/…`) follows that branch. A link to a tag (`/bl
 
 **Before installing.** A new version can add settings or change how existing ones work. Read what changed first: automations that use the blueprint are reloaded with their current settings, and one that lacks a newly required setting stops loading until you fill it in, as after a re-import.
 
+## Blueprint icons
+
+A blueprint can bring its own icon, shown in the panel's Blueprints tab and as its update's picture in **Settings → Updates**. Put a PNG next to the blueprint file at its source, named either:
+
+1. after the blueprint file: `motion_light.png` beside `motion_light.yaml`, or
+2. `icon.png` in the same folder, which suits one blueprint per folder.
+
+They are tried in that order. For example, in a repository laid out like [HA-Marketplace-Blueprints](https://github.com/soullink9/HA-Marketplace-Blueprints):
+
+```text
+blueprints/
+  motion_light/
+    motion_light.yaml
+    icon.png            (or motion_light.png)
+```
+
+Make it square, ideally 256 × 256 px; only PNG files of at most 512 KB are used. The icon is read at the same branch or tag as the blueprint, on every check, and the same way as the blueprint: through a Gitea server's or GitHub account's API with its token when one is set up here (so private repositories work), or straight from GitHub for a public GitHub link. Links to anything else (gists, the community forum, a plain `.yaml` link) get no icon. A blueprint without an icon shows a "B" tile in the panel and the generic blueprint picture under **Settings → Updates**. The icon reaches your browser through Home Assistant, never from the source directly.
+
 ## Backups and rollback
 
 Each update goes through a staging directory in `<config>/.gitea_marketplace/`. The old version is moved to `<config>/.gitea_marketplace/backups/` and the new one moved into place. If that fails, the old version is put back. The newest backup of each integration is kept; removing an integration also moves it there.

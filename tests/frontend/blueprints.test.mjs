@@ -52,3 +52,13 @@ test("details show the file, versions, source and what's new", () => {
   assert.equal(blueprintKind({ domain: "script" }), "Script blueprint");
   assert.equal(blueprintKind({ domain: "other" }), "other blueprint");
 });
+
+test("a blueprint's own icon replaces the letter tile, and only as a PNG data URL", () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const html = blueprintsView(state({ blueprints: [blueprint({ icon: png })] }));
+  assert.ok(html.includes(`<img class="icon small" src="${png}"`));
+  assert.ok(blueprintDetails(blueprint({ icon: png })).includes('class="icon large"'));
+  const unsafe = blueprintsView(state({ blueprints: [blueprint({ icon: "https://example.com/x.png" })] }));
+  assert.ok(!unsafe.includes("example.com"));
+  assert.ok(unsafe.includes("blueprint-icon"));
+});

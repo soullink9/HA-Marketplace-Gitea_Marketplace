@@ -2,6 +2,14 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.14.3
+
+- **Blueprint icons.** A blueprint shows its own icon in the panel's Blueprints tab and in **Settings → Updates** when a PNG sits next to its file at the source: `<blueprint file name>.png` (as `motion_light.png` beside `motion_light.yaml`) or `icon.png` in the same folder. It is read like the blueprint itself, with the token of a Gitea server or GitHub account set up here (private repositories work) or from a public GitHub link. PNG only, at most 512 KB; without one the generic picture stays. [Blueprint icons](docs/Usage.md#blueprint-icons) shows the repository layout.
+
+### Repository
+
+- `blueprints.py` reads the icon with each check (`blueprint_icon_paths`, `async_fetch_icon`) and keeps it on `TrackedBlueprint.icon`; the `blueprints` WebSocket command sends it as a data: URL; `PictureView` serves it for the update entity at `/api/gitea_marketplace/picture/blueprint.png?blueprint=<key>&v=<icon hash>`. New tests in `test_blueprints.py` and `frontend/blueprints.test.mjs`.
+
 ## 2026.12.14.2
 
 - **The panel loads after an update.** After updating to 2026.12.14 the panel could stay blank, with "The requested module '../lib/filter.js' does not provide an export named 'integrationSections'" in the log: the browser loaded the new panel but kept its cached copies of the other panel files from the old version. Every panel file is now served under a path with the version in it, so an update always loads all of them fresh. If the panel is blank on 2026.12.14, update to this release (or reload the page once with the browser's cache cleared).

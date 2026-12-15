@@ -18,6 +18,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.gitea_marketplace.api import gitea_file
 from custom_components.gitea_marketplace.blueprints import (
     BlueprintCopy,
+    blueprint_icon_paths,
     blueprint_version,
     display_name,
     update_available,
@@ -90,6 +91,22 @@ async def start(hass: HomeAssistant, options: dict | None = None, automations: l
     assert await async_setup_component(hass, "automation", {"automation": automations or []})
     await setup_entry(hass, options)
     await hass.async_block_till_done()
+
+
+RAW_ICON = RAW_URL.removesuffix(".yaml") + ".png"
+RAW_FOLDER_ICON = RAW_URL.rsplit("/", 1)[0] + "/icon.png"
+PNG = b"\x89PNG\r\n\x1a\n" + b"icon"
+
+
+def mock_no_icon(aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(RAW_ICON, status=HTTPStatus.NOT_FOUND)
+    aioclient_mock.get(RAW_FOLDER_ICON, status=HTTPStatus.NOT_FOUND)
+
+
+@pytest.fixture(autouse=True)
+def no_icon_on_github(aioclient_mock: AiohttpClientMocker) -> None:
+    """The example source has no icon unless a test gives it one."""
+    mock_no_icon(aioclient_mock)
 
 
 @pytest.fixture
@@ -491,6 +508,7 @@ async def test_short_outage_keeps_the_last_known_source(
     await start(hass)
 
     aioclient_mock.clear_requests()
+    mock_no_icon(aioclient_mock)
     aioclient_mock.get(RAW_URL, exc=TimeoutError())
     await hass.data[DOMAIN].blueprints.async_refresh()
     await hass.async_block_till_done()
@@ -540,3 +558,81 @@ async def test_unreachable_web_source(
     await start(hass)
 
     assert hass.states.get(ENTITY_ID).attributes["problem"] == "Could not reach the source: ClientConnectionError"
+
+
+# ----------------------------------------------------------------------
+# Blueprint icons
+# ----------------------------------------------------------------------
+
+
+def test_icon_paths() -> None:
+    assert blueprint_icon_paths("blueprints/lights/lights.yaml") == [
+        "blueprints/lights/lights.png",
+        "blueprints/lights/icon.png",
+    ]
+    assert blueprint_icon_paths("lights.yaml") == ["lights.png", "icon.png"]
+
+
+async def test_icon_from_a_gitea_server_folder(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, hass_client
+) -> None:
+    url = f"{BASE_URL}/owner/blueprints/src/branch/main/lights/lights.yaml"
+    repo = gitea.add(FakeRepo("owner", "blueprints", private=True))
+    repo.set_branch(
+        "main",
+        {"lights/lights.yaml": blueprint_yaml("0.16.0", source_url=url).encode(), "lights/icon.png": PNG},
+        "b" * 40,
+    )
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0", source_url=url))
+    await start(hass)
+
+    key = f"automation/{SAVED_PATH}"
+    assert hass.data[DOMAIN].blueprints.data[key].icon == PNG
+    # The update entity's picture is the blueprint's own icon.
+    picture = hass.states.get(ENTITY_ID).attributes[ATTR_ENTITY_PICTURE]
+    assert "blueprint=automation/soullink9/lights.yaml" in picture
+    client = await hass_client()
+    response = await client.get(picture)
+    assert await response.read() == PNG
+
+
+async def test_icon_from_a_public_github_link(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, aioclient_mock: AiohttpClientMocker, hass_ws_client
+) -> None:
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(RAW_ICON, content=PNG)
+    aioclient_mock.get(RAW_URL, text=blueprint_yaml("0.16.0"))
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0"))
+    await start(hass)
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/blueprints"})
+    [row] = (await client.receive_json())["result"]["blueprints"]
+    assert row["icon"].startswith("data:image/png;base64,")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"content": b"not a png"},
+        {"content": b"\x89PNG\r\n\x1a\n" + b"x" * (512 * 1024)},
+        {"exc": ClientConnectionError()},
+    ],
+)
+async def test_unusable_icons_are_ignored(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str, aioclient_mock: AiohttpClientMocker, answer: dict
+) -> None:
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(RAW_ICON, **answer)
+    aioclient_mock.get(RAW_FOLDER_ICON, status=HTTPStatus.NOT_FOUND)
+    aioclient_mock.get(RAW_URL, text=blueprint_yaml("0.16.0"))
+    save_blueprint(blueprints_dir, blueprint_yaml("0.15.0"))
+    await start(hass)
+
+    assert hass.data[DOMAIN].blueprints.data[f"automation/{SAVED_PATH}"].icon is None
+    assert f"/picture/{BLUEPRINT_PICTURE}?authSig=" in hass.states.get(ENTITY_ID).attributes[ATTR_ENTITY_PICTURE]
+
+
+async def test_no_icon_for_other_links(hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str) -> None:
+    await start(hass)
+    assert await hass.data[DOMAIN].blueprints.async_fetch_icon("https://community.example.com/t/1.yaml") is None

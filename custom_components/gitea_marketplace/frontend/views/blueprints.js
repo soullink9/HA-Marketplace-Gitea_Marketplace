@@ -2,6 +2,7 @@
 // source link), those with an update first, and the details of one.
 
 import { actionButton, escapeHtml, link } from "../lib/html.js";
+import { isIconUrl } from "../components/icon.js";
 import { sortBlueprints } from "../lib/filter.js";
 import { listSection } from "../components/integration-list.js";
 import { releaseNotes } from "../components/release-list.js";
@@ -14,7 +15,14 @@ export function blueprintKind(blueprint) {
   return `${DOMAIN_NAMES[blueprint.domain] || blueprint.domain} blueprint`;
 }
 
-function blueprintIcon(size = "small") {
+/**
+ * The blueprint's own icon (a PNG next to its file at the source, sent as a
+ * data: URL), or the "B" tile when it has none.
+ */
+export function blueprintIcon(blueprint, size = "small") {
+  if (isIconUrl(blueprint.icon)) {
+    return `<img class="icon ${size}" src="${escapeHtml(blueprint.icon)}" alt="" loading="lazy">`;
+  }
   return `<div class="icon ${size} placeholder blueprint-icon" aria-hidden="true">B</div>`;
 }
 
@@ -36,7 +44,7 @@ export function blueprintRow(blueprint) {
     : "";
   return `
     <li class="row" data-blueprint="${escapeHtml(blueprint.key)}">
-      ${blueprintIcon()}
+      ${blueprintIcon(blueprint)}
       <div class="row-text">
         <span class="row-name">${escapeHtml(blueprint.name)}${problem}</span>
         <span class="row-managed">${escapeHtml(label)}</span>
@@ -85,7 +93,7 @@ export function blueprintDetails(blueprint) {
     <section class="details">
       <button type="button" class="back" data-action="back">← Back</button>
       <header class="hero card">
-        ${blueprintIcon("large")}
+        ${blueprintIcon(blueprint, "large")}
         <div class="title">
           <h2>${escapeHtml(blueprint.name)}</h2>
           <p class="description">Followed by Gitea Marketplace</p>

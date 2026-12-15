@@ -16,6 +16,7 @@ from .blueprints import BlueprintUpdateError, TrackedBlueprint
 from .const import (
     DOMAIN,
 )
+from .icons import png_data_url
 from .installer import ExistingInstallationError, HaMarketplaceManagedError, InstallError
 from .manager import GiteaMarketplace
 from .models import InstallRecord, Integration, Repository, integration_id
@@ -299,6 +300,8 @@ def _blueprint_summary(tracked: TrackedBlueprint) -> dict[str, Any]:
         # The new description is where authors note what changed.
         "notes": (source.metadata.get("description") or "") if has_update and source else "",
         "problem": tracked.problem,
+        # The PNG next to the blueprint at its source, as a data: URL, or None.
+        "icon": png_data_url(tracked.icon),
     }
 
 

@@ -349,8 +349,9 @@ class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordin
 
     @property
     def entity_picture(self) -> str | None:
-        """The blueprint picture, instead of Gitea Marketplace's icon (see icons.py)."""
-        return self._picture.url(self.hass, blueprint_picture_path())
+        """The blueprint's own icon or the blueprint picture, instead of Gitea Marketplace's icon (see icons.py)."""
+        tracked = self._tracked
+        return self._picture.url(self.hass, blueprint_picture_path(self._key, tracked.icon if tracked else None))
 
     @property
     def installed_version(self) -> str | None:

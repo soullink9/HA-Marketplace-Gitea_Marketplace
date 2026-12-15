@@ -16,7 +16,8 @@ The update entities show a picture in Settings > Updates. Without one, Home
 Assistant shows the brand icon of the integration that owns the entity,
 which is Gitea Marketplace for every update. So each integration update
 shows the installed integration's own brand/icon.png (the integration
-picture from images/ when it has none) and each blueprint update shows the
+picture from images/ when it has none) and each blueprint update shows its own
+icon (a PNG next to the blueprint file, see blueprints.py) or the generic
 blueprint picture. Both come from this Home Assistant through PictureView;
 nothing is asked of Home Assistant's brands server or any other outside
 service. A browser loads an entity picture without the access token, so
@@ -27,11 +28,13 @@ and the entities write their state again after every start.
 
 import base64
 from datetime import timedelta
+import hashlib
 from http import HTTPStatus
 import logging
 from pathlib import Path, PurePosixPath
 import time
 from typing import TYPE_CHECKING
+from urllib.parse import urlencode
 
 from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
@@ -67,7 +70,7 @@ SIGNATURE_LIFETIME = timedelta(days=30)
 RESIGN_AFTER = timedelta(days=1)
 
 
-def _accepted_png(data: bytes | None) -> bytes | None:
+def accepted_png(data: bytes | None) -> bytes | None:
     """Return data if it is an acceptable PNG, else None."""
     if not data or len(data) > MAX_ICON_BYTES or not data.startswith(PNG_SIGNATURE):
         return None
@@ -76,7 +79,7 @@ def _accepted_png(data: bytes | None) -> bytes | None:
 
 def png_data_url(data: bytes | None) -> str | None:
     """Return a data: URL for a PNG, or None if data is not an acceptable PNG."""
-    if (data := _accepted_png(data)) is None:
+    if (data := accepted_png(data)) is None:
         return None
     return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
 
@@ -105,7 +108,7 @@ class IconCache:
             return None
         local = await self._hass.async_add_executor_job(_read_local, self._custom_components / domain / BRAND_ICON_PATH)
         # Not cached: the file changes whenever the integration is updated.
-        return _accepted_png(local)
+        return accepted_png(local)
 
     async def async_local_icon(self, domain: str) -> str | None:
         """The icon in custom_components/<domain>/brand as a data: URL, if it is there."""
@@ -147,9 +150,17 @@ def integration_picture_path(domain: str) -> str:
     return f"{PICTURE_URL}/integration/{domain}.png"
 
 
-def blueprint_picture_path() -> str:
-    """The unsigned path of every blueprint update's picture."""
-    return f"{PICTURE_URL}/{BLUEPRINT_PICTURE}"
+def blueprint_picture_path(key: str | None = None, icon: bytes | None = None) -> str:
+    """The unsigned path of a blueprint update's picture.
+
+    With the blueprint's own icon, the path names the blueprint and a hash of
+    the icon, so a new icon gets a new path; without one it is the generic
+    blueprint picture.
+    """
+    if key is None or icon is None:
+        return f"{PICTURE_URL}/{BLUEPRINT_PICTURE}"
+    digest = hashlib.sha256(icon).hexdigest()[:12]
+    return f"{PICTURE_URL}/{BLUEPRINT_PICTURE}?{urlencode({'blueprint': key, 'v': digest})}"
 
 
 class SignedPicture:
@@ -203,7 +214,15 @@ class PictureView(HomeAssistantView):
     async def get(self, request: web.Request, domain: str | None = None) -> web.Response:
         """Return the picture as a PNG."""
         if domain is None:
-            data = await self._bundled_picture(BLUEPRINT_PICTURE)
+            # A blueprint's own icon (see blueprints.py), else the generic picture.
+            data = None
+            marketplace = self._hass.data.get(DOMAIN)
+            key = request.query.get("blueprint")
+            if key and marketplace is not None and marketplace.blueprints is not None:
+                tracked = (marketplace.blueprints.data or {}).get(key)
+                data = tracked.icon if tracked is not None else None
+            if data is None:
+                data = await self._bundled_picture(BLUEPRINT_PICTURE)
         else:
             marketplace = self._hass.data.get(DOMAIN)
             if not is_valid_domain(domain) or marketplace is None or marketplace.store.get(domain) is None:
