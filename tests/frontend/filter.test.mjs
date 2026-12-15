@@ -1,33 +1,49 @@
-// Frontend tests: Search and the status filters.
+// Frontend tests: search, and sorting integrations into the three sections.
 // Run with: node --test tests/frontend/*.test.mjs
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { FILTER_INSTALLED, FILTER_NOT_INSTALLED, FILTER_UPDATES, filterIntegrations } from "../../custom_components/gitea_marketplace/frontend/lib/filter.js";
-import { repositoriesView } from "../../custom_components/gitea_marketplace/frontend/views/repositories.js";
+import {
+  filterIntegrations,
+  integrationSections,
+  sortBlueprints,
+} from "../../custom_components/gitea_marketplace/frontend/lib/filter.js";
 
-import { ALL, state, count } from "./fixtures.mjs";
+import { ALL, HA_MARKETPLACE_MANAGED, UP_TO_DATE, blueprint, integration } from "./fixtures.mjs";
 
-// Search and filtering
+const domains = (items) => items.map((item) => item.domain);
 
 test("search matches name, domain, repository and description, every word", () => {
-  assert.deepEqual(filterIntegrations(ALL, "weather").map((i) => i.domain), ["weather_station"]);
-  assert.deepEqual(filterIntegrations(ALL, "team/lights").map((i) => i.domain), ["lights"]);
-  assert.deepEqual(filterIntegrations(ALL, "LOCAL weather").map((i) => i.domain), ["weather_station"]);
+  assert.deepEqual(domains(filterIntegrations(ALL, "weather")), ["weather_station"]);
+  assert.deepEqual(domains(filterIntegrations(ALL, "team/lights")), ["lights"]);
+  assert.deepEqual(domains(filterIntegrations(ALL, "LOCAL weather")), ["weather_station"]);
   assert.deepEqual(filterIntegrations(ALL, "local lights"), []);
   assert.equal(filterIntegrations(ALL, "   ").length, 3);
 });
 
-test("status filters", () => {
-  assert.deepEqual(filterIntegrations(ALL, "", FILTER_INSTALLED).map((i) => i.domain), ["weather_station", "lights"]);
-  assert.deepEqual(filterIntegrations(ALL, "", FILTER_NOT_INSTALLED).map((i) => i.domain), ["example"]);
-  assert.deepEqual(filterIntegrations(ALL, "", FILTER_UPDATES).map((i) => i.domain), ["weather_station"]);
+test("three sections: installed (updates first), available, Home Assistant Marketplace", () => {
+  const aardvark = { ...UP_TO_DATE, id: "a", domain: "aardvark", name: "Aardvark" };
+  const handmade = integration({ id: "h", domain: "handmade", name: "Handmade", existing_unmanaged: true });
+  const sections = integrationSections([HA_MARKETPLACE_MANAGED, handmade, aardvark, ...ALL]);
+  // Weather Station has an update, so it comes before the alphabetically earlier ones.
+  assert.deepEqual(domains(sections.installed), ["weather_station", "aardvark", "lights"]);
+  assert.deepEqual(domains(sections.available), ["example", "handmade"]);
+  assert.deepEqual(domains(sections.haMarketplace), ["marketplace_thing"]);
 });
 
-test("the view shows only matching integrations", () => {
-  const html = repositoriesView(state({ search: "lights" }));
-  assert.equal(count(html, 'class="card"'), 1);
-  assert.ok(repositoriesView(state({ search: "nothing-matches" })).includes("No integrations match"));
+test("sections follow the search", () => {
+  const sections = integrationSections([...ALL, HA_MARKETPLACE_MANAGED], "lights");
+  assert.deepEqual(domains(sections.installed), ["lights"]);
+  assert.deepEqual(sections.available, []);
+  assert.deepEqual(sections.haMarketplace, []);
 });
 
+test("blueprints with an update come first", () => {
+  const sorted = sortBlueprints([
+    blueprint({ key: "a", name: "Alpha" }),
+    blueprint({ key: "z", name: "Zulu", update_available: true }),
+  ]);
+  assert.deepEqual(sorted.map((item) => item.key), ["z", "a"]);
+  assert.deepEqual(sortBlueprints(undefined), []);
+});

@@ -95,6 +95,31 @@ def instance_id(base_url: str) -> str:
     return f"{host}{path}".lower()
 
 
+# The parts of a Gitea file link: /<owner>/<repo>/(src|raw)/(branch|tag|commit)/<ref>/<path>.
+GITEA_FILE_KINDS = ("src", "raw")
+GITEA_REF_KINDS = ("branch", "tag", "commit")
+
+
+def gitea_file(base_url: str, url: str) -> tuple[str, str, str, str] | None:
+    """Split a Gitea file link into (owner, repository, ref, path).
+
+    Returns None when the link isn't a file on the Gitea server at base_url.
+    """
+    base = URL(base_url)
+    link = URL(url)
+    if (link.scheme, link.host, link.port) != (base.scheme, base.host, base.port):
+        return None
+    base_parts = [part for part in base.path.split("/") if part]
+    parts = [part for part in link.path.split("/") if part]
+    if parts[: len(base_parts)] != base_parts:
+        return None
+    parts = parts[len(base_parts) :]
+    # owner, repo, src|raw, branch|tag|commit, ref, path...
+    if len(parts) < 6 or parts[2] not in GITEA_FILE_KINDS or parts[3] not in GITEA_REF_KINDS:
+        return None
+    return parts[0], parts[1], parts[4], "/".join(parts[5:])
+
+
 def _quote(part: str) -> str:
     """Quote one path segment (owner, repository, ref or file path)."""
     return quote(part, safe="")
@@ -106,7 +131,16 @@ def _quote_path(path: str) -> str:
 
 
 class GiteaClient:
-    """Talks to one Gitea server with one access token."""
+    """Talks to one Gitea server with one access token.
+
+    GitHubClient (github.py) is the same client for GitHub: it changes only
+    what differs between the two APIs, so everything above the client works
+    with either.
+    """
+
+    # The server's name in messages, and the query parameter of the page size.
+    forge = "Gitea"
+    page_size_parameter = "limit"
 
     def __init__(
         self,
@@ -124,6 +158,14 @@ class GiteaClient:
         self._api_url = f"{self.base_url}/api/v1"
         self._token = token
 
+    def file_from_url(self, url: str) -> tuple[str, str, str, str] | None:
+        """Split a link to a file on this server into (owner, repository, ref, path).
+
+        Returns None when the link isn't a file on this server. Blueprints use
+        it to read their source through the API, with the token.
+        """
+        return gitea_file(self.base_url, url)
+
     @property
     def _headers(self) -> dict[str, str]:
         return {
@@ -140,12 +182,15 @@ class GiteaClient:
         path: str,
         params: dict[str, Any] | None = None,
         timeout: int = REQUEST_TIMEOUT_SECONDS,
+        accept: str | None = None,
     ) -> aiohttp.ClientResponse:
         """GET an API path, retrying rate limits and temporary failures.
 
+        accept replaces the Accept header (GitHub serves raw files that way).
         Returns the response with its body still unread; the caller reads it.
         """
         url = f"{self._api_url}{path}"
+        headers = self._headers if accept is None else {**self._headers, "Accept": accept}
         attempt = 0
         while True:
             attempt += 1
@@ -153,7 +198,7 @@ class GiteaClient:
                 response = await self._session.get(
                     url,
                     params=params,
-                    headers=self._headers,
+                    headers=headers,
                     timeout=aiohttp.ClientTimeout(total=timeout),
                     # The API never needs a redirect; one means the address
                     # is not the final one (see GiteaRedirectError).
@@ -164,7 +209,7 @@ class GiteaClient:
                     # The exception text can hold the URL but never the
                     # token: the token only travels in a header.
                     raise GiteaConnectionError(
-                        f"Could not reach Gitea at {self.base_url}: {type(err).__name__}"
+                        f"Could not reach {self.forge} at {self.base_url}: {type(err).__name__}"
                     ) from err
                 await self._wait_before_retry(attempt, None)
                 continue
@@ -172,14 +217,16 @@ class GiteaClient:
             if response.status == 429:
                 response.release()
                 if attempt >= MAX_RETRIES:
-                    raise GiteaRateLimitError(f"Gitea at {self.base_url} is rate limiting requests; try again later")
+                    raise GiteaRateLimitError(
+                        f"{self.forge} at {self.base_url} is rate limiting requests; try again later"
+                    )
                 await self._wait_before_retry(attempt, response.headers.get("Retry-After"))
                 continue
 
             if response.status in RETRYABLE_STATUSES:
                 response.release()
                 if attempt >= MAX_RETRIES:
-                    raise GiteaConnectionError(f"Gitea at {self.base_url} answered HTTP {response.status}")
+                    raise GiteaConnectionError(f"{self.forge} at {self.base_url} answered HTTP {response.status}")
                 await self._wait_before_retry(attempt, None)
                 continue
 
@@ -198,35 +245,36 @@ class GiteaClient:
         _LOGGER.debug("Retrying Gitea request in %s seconds", wait)
         await asyncio.sleep(wait)
 
-    @staticmethod
-    def _raise_for_status(response: aiohttp.ClientResponse, path: str) -> None:
+    def _raise_for_status(self, response: aiohttp.ClientResponse, path: str) -> None:
         """Turn an error status into the matching GiteaError."""
         status = response.status
         if status < 300:
             return
         response.release()
         if status < 400:
-            raise GiteaRedirectError(f"Gitea answered {path} with a redirect (HTTP {status}); enter the final address")
+            raise GiteaRedirectError(
+                f"{self.forge} answered {path} with a redirect (HTTP {status}); enter the final address"
+            )
         if status == 401:
-            raise GiteaAuthError("Gitea rejected the access token")
+            raise GiteaAuthError(f"{self.forge} rejected the access token")
         if status == 403:
             raise GiteaPermissionError(f"No permission to read {path}")
         if status == 404:
             raise GiteaNotFoundError(f"Not found: {path}")
-        raise GiteaResponseError(f"Gitea answered HTTP {status} for {path}")
+        raise GiteaResponseError(f"{self.forge} answered HTTP {status} for {path}")
 
     async def _get_json(self, path: str, params: dict[str, Any] | None = None) -> Any:
         response = await self._request(path, params)
         try:
             return await response.json(content_type=None)
         except ValueError as err:
-            raise GiteaResponseError(f"Gitea sent invalid JSON for {path}") from err
+            raise GiteaResponseError(f"{self.forge} sent invalid JSON for {path}") from err
 
     async def _get_object(self, path: str) -> dict[str, Any]:
         """Return a JSON object (not a list or a bare value) from the API."""
         data = await self._get_json(path)
         if not isinstance(data, dict):
-            raise GiteaResponseError(f"Gitea sent no JSON object for {path}")
+            raise GiteaResponseError(f"{self.forge} sent no JSON object for {path}")
         return data
 
     async def _get_paged(self, path: str, params: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
@@ -238,19 +286,19 @@ class GiteaClient:
         """
         seen = 0
         for page in range(1, MAX_PAGES + 1):
-            page_params = {**(params or {}), "page": page, "limit": PAGE_SIZE}
+            page_params = {**(params or {}), "page": page, self.page_size_parameter: PAGE_SIZE}
             response = await self._request(path, page_params)
             total = response.headers.get("X-Total-Count")
             try:
                 body = await response.json(content_type=None)
             except ValueError as err:
-                raise GiteaResponseError(f"Gitea sent invalid JSON for {path}") from err
+                raise GiteaResponseError(f"{self.forge} sent invalid JSON for {path}") from err
 
             # Most list endpoints send a plain list; /repos/search wraps it
             # in {"ok": ..., "data": [...]}.
             items = body.get("data") if isinstance(body, dict) else body
             if not isinstance(items, list):
-                raise GiteaResponseError(f"Gitea sent an unexpected list for {path}")
+                raise GiteaResponseError(f"{self.forge} sent an unexpected list for {path}")
 
             for item in items:
                 yield item

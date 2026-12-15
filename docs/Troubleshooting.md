@@ -32,7 +32,7 @@ The Home Assistant Marketplace manages it: update it there. See [Usage](Usage.md
 The message says why: a release that needs a newer Home Assistant, an archive that isn't safe to unpack, or a `manifest.json` whose domain doesn't match its folder. Nothing was changed.
 
 **I updated, but the old version still runs.**
-Integrations load when Home Assistant starts. Restart; the repair under **Settings → System → Repairs** offers it.
+Integrations load when Home Assistant starts. Restart: the **Restart required** repair under **Settings → System → Repairs** has a **Restart** button.
 
 **A sensor I just enabled shows Unknown.**
 Home Assistant fills in newly enabled entities when it reloads the integration, about 30 seconds later. That is normal.

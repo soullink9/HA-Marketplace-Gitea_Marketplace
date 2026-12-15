@@ -2,23 +2,26 @@
 
 ## The Gitea Marketplace panel
 
-**Gitea Marketplace** in the sidebar (administrators only) shows the integrations of every configured Gitea server together:
+**Gitea Marketplace** in the sidebar (administrators only) shows the integrations of every configured Gitea server and GitHub account together, in two tabs. Each tab's count is its number of updates.
 
-- **Repositories**: every integration found, with its icon, name, domain, repository, description, installed and available version and latest release date. The counts at the top (integrations, installed, updates, managed by the Home Assistant Marketplace) filter the list when clicked. Search by any of these, and filter by All, Not installed, Installed, Updates or Managed by the Home Assistant Marketplace.
-- **Installed**: the integrations Gitea Marketplace manages, with Details, Update and Remove, and **Check for updates**.
-- **Updates**: the integrations with a newer version, with the current and available version, the release notes, a link to the release on Gitea and an Update button, and below them the blueprints whose source has a newer version, with the new description, a link to the source and an Update button (the same as the blueprint's update entity). **Check for updates** checks the blueprints too.
-- **Details** (from any card): description, repository, current version, every release with its notes, other tags and the default branch, and **Install a specific version**.
-- **Settings**: per Gitea server, the update interval, discovery, public repositories and pre-releases, repositories added by hand (add and remove), and **Refresh repository information**.
+- **Integrations**: one compact row per integration, with its icon, its name, what manages it and a **Details** button, in three sections:
+  1. **Installed**: installed by Gitea Marketplace. Those with an update come first, with an **Update** button and the version on offer.
+  2. **Available**: everything else: not installed, or installed by hand (outside any marketplace).
+  3. **Managed by the Home Assistant Marketplace**: left to it (see below).
+- **Blueprints**: every saved blueprint Gitea Marketplace follows (see [Blueprint updates](#blueprint-updates)), those with an update first, with **Update** and **Details** (the file, the saved and the new version, the source link and what's new).
+- **Details** of an integration: description, repository, server, current version, every release with its notes, other tags and the default branch, **Install**, **Update**, **Remove** and **Install a specific version**.
+
+Search filters both tabs, and **Check for updates** syncs every server and blueprint at once. There is no Settings tab: settings are under **Settings → Devices & services → Gitea Marketplace → Configure** (see [Settings](Settings.md)).
 
 Every install, update and removal asks for confirmation first, and says what will be replaced, when a version is older than the installed one, or when it is a development version.
 
 ### Icons
 
-Each integration shows its brand icon, `brand/icon.png` in the integration directory (the file Home Assistant shows for it too). It is read from `custom_components/<domain>/brand/` when the integration is there, otherwise from the repository on Gitea at the version on offer, once per version. Home Assistant passes it to the panel, so your browser never contacts Gitea or any icon service. Integrations without one get a coloured letter tile. Only PNG files up to 512 KB are shown.
+Each integration shows its brand icon, `brand/icon.png` in the integration directory (the file Home Assistant shows for it too). It is read from `custom_components/<domain>/brand/` when the integration is there, otherwise from the repository (on Gitea or GitHub) at the version on offer, once per version. Home Assistant passes it to the panel, so your browser never contacts Gitea, GitHub or any icon service. Integrations without one get a coloured letter tile. Only PNG files up to 512 KB are shown.
 
 ## Integrations managed by the Home Assistant Marketplace
 
-When the Home Assistant Marketplace (**Settings → Marketplace**, part of Home Assistant since 2026.11) manages an integration that a Gitea repository also offers, the panel shows it with a **Home Assistant Marketplace** badge and "Managed by the Home Assistant Marketplace", and offers no Install, Update or version choice: update it in the Home Assistant Marketplace, so the two don't overwrite each other's files.
+When the Home Assistant Marketplace (**Settings → Marketplace**, part of Home Assistant since 2026.11) manages an integration that a Gitea repository also offers, the panel lists it under **Managed by the Home Assistant Marketplace** and offers no Install, Update or version choice: update it in the Home Assistant Marketplace, so the two don't overwrite each other's files.
 
 Gitea Marketplace knows this from the Home Assistant Marketplace's own list of repositories, `<config>/.storage/marketplace.repositories`, which it only reads. An integration counts as managed by the Home Assistant Marketplace when that list has it as an installed integration, `custom_components/<domain>/` exists, and Gitea Marketplace has no install record for it. The list is read again whenever it changes, so an install or removal there shows the next time the panel loads its list. Until Home Assistant has started once after updating to 2026.11 and taken over the older `.storage/hacs.repositories`, that file is read instead.
 
@@ -26,7 +29,7 @@ To move an integration to Gitea for good, open its details and use the small **T
 
 ## What is offered
 
-Gitea Marketplace reads the repositories of each configured Gitea server and offers every integration in them, following the [Home Assistant Marketplace conventions](Marketplace-Conventions.md):
+Gitea Marketplace reads the repositories of each configured Gitea server and GitHub account and offers every integration in them, following the [Home Assistant Marketplace conventions](Marketplace-Conventions.md):
 
 - every `custom_components/<domain>/` with a valid `manifest.json` is one integration, so one repository can hold several,
 - with `content_in_root` in `hacs.json`, the repository root is the integration,
@@ -48,19 +51,19 @@ Installing downloads the archive of the chosen release, tag or branch (or the re
 
 A directory in `custom_components` that Gitea Marketplace didn't install, or that was installed from another repository, is never replaced without confirmation. Once confirmed, Gitea Marketplace manages it from then on.
 
-Downloaded code is never run during installation. Home Assistant loads it after a restart, and a repair issue under **Settings → System → Repairs** says when a restart is needed.
+Downloaded code is never run during installation. Home Assistant loads it after a restart: a **Restart required** repair under **Settings → System → Repairs** says so, and its **Restart** button restarts Home Assistant after one confirmation, as the Home Assistant Marketplace's own repair does.
 
 ## Updates
 
 Each integration installed by Gitea Marketplace gets an update entity, `update.<domain>`, under **Settings → Updates** like any other update:
 
 - installed and latest version,
-- release notes and a link to the Gitea release,
+- release notes and a link to the release on Gitea or GitHub,
 - an Install button with progress.
 
 An update is offered only when the available version is newer than the installed one, so nothing is ever downgraded automatically. Development (branch) installs are offered an update for every new commit on their branch.
 
-After an update, restart Home Assistant to load the new code. The integration is not reloaded in place.
+After an update, restart Home Assistant to load the new code (the **Restart required** repair has a button for it). The integration is not reloaded in place.
 
 To check for updates now, use the update entity's **Check for updates** (the `homeassistant.update_entity` action).
 
@@ -84,6 +87,7 @@ A version needs at least one dot. When both copies have a version, only a newer 
 **Where the source comes from.**
 
 - A link to a file on a Gitea server set up in Gitea Marketplace (`https://gitea.example.com/owner/repository/src/branch/main/blueprint.yaml`, or `/raw/`, with `branch`, `tag` or `commit`) is read through that server's API with its token, so blueprints in private repositories can be followed too, which **Re-import blueprint** can't do.
+- With a GitHub account set up in Gitea Marketplace, a GitHub file link (`https://github.com/owner/repository/blob/main/blueprint.yaml`, `/raw/`, or `https://raw.githubusercontent.com/…`) is read through GitHub's API with that account's token, so private GitHub repositories work the same way.
 - Any other link is fetched the way **Re-import blueprint** fetches it: GitHub files, gists, the Home Assistant community forum, or any link to a `.yaml` file. These need Home Assistant to reach that site.
 
 A link to a branch (`/blob/main/…`) follows that branch. A link to a tag (`/blob/v2026.11.29/…`) stays on that tag; to move to a newer tag, import from the new link.
@@ -104,14 +108,14 @@ Only integrations installed by Gitea Marketplace can be removed by it. Removing 
 
 ## How data is updated
 
-Gitea Marketplace asks Gitea; Gitea never contacts Home Assistant.
+Gitea Marketplace asks Gitea and GitHub; neither ever contacts Home Assistant.
 
-- **Repositories and releases** of each Gitea server are read once when the integration starts and then on the server's **Update interval** (24 hours by default, 1 to 168 hours; see [Settings](Settings.md#settings)). Each sync lists the repositories, then reads the releases, tags and integration folders of each, four at a time; a repository whose integration folders were already read at the same version is not read again.
-- **Right away** after you install, update or remove an integration, change a setting or add or remove a repository, and when you choose **Check for updates** on an update entity or in the panel.
-- **Blueprint sources** are fetched once after Home Assistant has started, then on the update interval of the Gitea server that follows them.
+- **Repositories and releases** of each Gitea server and GitHub account are read once when the integration starts and then on the server's **Update interval** (24 hours by default, 1 to 168 hours; see [Settings](Settings.md#settings)). Each sync lists the repositories, then reads the releases, tags and integration folders of each, four at a time; a repository whose integration folders were already read at the same version is not read again.
+- **Right away** after you install, update or remove an integration, save the options (which reloads that entry), and when you choose **Check for updates** on an update entity or in the panel.
+- **Blueprint sources** are fetched once after Home Assistant has started, then on the update interval of the entry that follows them.
 - **The status sensors and update entities** change after every sync and right after an install, update or removal.
 
-If a Gitea server can't be reached, its entities become unavailable until the next successful sync, and Home Assistant logs it once (and once more when it is back). One repository that can't be read keeps its last known state and doesn't stop the others.
+If a Gitea server or GitHub can't be reached, its entities become unavailable until the next successful sync, and Home Assistant logs it once (and once more when it is back). One repository that can't be read keeps its last known state and doesn't stop the others.
 
 ## Status sensors and update entities
 

@@ -11,7 +11,7 @@ body:
     attributes:
       label: Versions
       description: Home Assistant version and Gitea Marketplace version (Settings → About, and the panel or Settings → Devices & services). The Gitea version helps too.
-      placeholder: Home Assistant 2026.11.3, Gitea Marketplace 2026.11.29, Gitea 1.25
+      placeholder: Home Assistant 2026.12.2, Gitea Marketplace 2026.12.14, Gitea 1.25
     validations:
       required: true
   - type: textarea

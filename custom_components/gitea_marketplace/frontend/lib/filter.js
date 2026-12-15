@@ -1,13 +1,7 @@
-// Searching and filtering the list of integrations.
+// Searching the integrations and sorting them into the panel's sections.
 //
-// Kept apart from the views so the same rules apply on every tab and can
-// be tested without a browser.
-
-export const FILTER_ALL = "all";
-export const FILTER_INSTALLED = "installed";
-export const FILTER_NOT_INSTALLED = "not_installed";
-export const FILTER_UPDATES = "updates";
-export const FILTER_HA_MARKETPLACE = "ha_marketplace";
+// Kept apart from the views so the same rules apply everywhere and can be
+// tested without a browser.
 
 /** True if every word of the search appears in the integration's text. */
 export function matchesSearch(integration, search) {
@@ -32,35 +26,37 @@ export function matchesSearch(integration, search) {
   return words.every((word) => text.includes(word));
 }
 
-/** True if the integration fits the status filter. */
-export function matchesFilter(integration, filter) {
-  switch (filter) {
-    case FILTER_INSTALLED:
-      return integration.installed;
-    case FILTER_NOT_INSTALLED:
-      return !integration.installed && !integration.ha_marketplace_managed;
-    case FILTER_UPDATES:
-      return integration.installed && integration.update_available;
-    case FILTER_HA_MARKETPLACE:
-      return Boolean(integration.ha_marketplace_managed);
-    default:
-      return true;
-  }
+/** The integrations matching the search text. */
+export function filterIntegrations(integrations, search) {
+  return integrations.filter((integration) => matchesSearch(integration, search));
 }
 
-/** The integrations matching both the search text and the status filter. */
-export function filterIntegrations(integrations, search, filter = FILTER_ALL) {
-  return integrations.filter(
-    (integration) => matchesSearch(integration, search) && matchesFilter(integration, filter),
-  );
+const byName = (left, right) =>
+  String(left.name || left.domain).localeCompare(String(right.name || right.domain), undefined, { sensitivity: "base" });
+
+/**
+ * The three sections of the Integrations tab, each sorted by name:
+ *   installed      installed by Gitea Marketplace; those with an update first
+ *   available      everything else: not installed, or installed by hand
+ *   haMarketplace  installed and updated by the Home Assistant Marketplace
+ */
+export function integrationSections(integrations, search = "") {
+  const shown = filterIntegrations(integrations, search);
+  const installed = shown.filter((item) => item.installed).sort(byName);
+  return {
+    installed: [
+      ...installed.filter((item) => item.update_available),
+      ...installed.filter((item) => !item.update_available),
+    ],
+    available: shown.filter((item) => !item.installed && !item.ha_marketplace_managed).sort(byName),
+    haMarketplace: shown.filter((item) => !item.installed && item.ha_marketplace_managed).sort(byName),
+  };
 }
 
-export function installedIntegrations(integrations) {
-  return integrations.filter((integration) => integration.installed);
-}
-
-export function haMarketplaceIntegrations(integrations) {
-  return integrations.filter((integration) => integration.ha_marketplace_managed);
+/** The followed blueprints, those with an update first, then by name. */
+export function sortBlueprints(blueprints) {
+  const sorted = [...(blueprints || [])].sort(byName);
+  return [...sorted.filter((item) => item.update_available), ...sorted.filter((item) => !item.update_available)];
 }
 
 export function blueprintsWithUpdates(blueprints) {

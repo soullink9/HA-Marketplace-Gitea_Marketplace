@@ -14,10 +14,11 @@ does: it saves the new copy over the old one, keeps the source_url and
 reloads the automations and scripts that use it. Gitea Marketplace keeps a
 copy of the old file first and puts it back if saving fails.
 
-A source_url on a Gitea server set up in Gitea Marketplace is read through
-that server's API with its token, so blueprints in private repositories work
-too. Any other link is fetched the way Home Assistant fetches it on a
-re-import (GitHub, gists, the community forum or a plain .yaml link).
+A source_url on a Gitea server or GitHub account set up in Gitea Marketplace
+is read through that server's API with its token, so blueprints in private
+repositories work too. Any other link is fetched the way Home Assistant
+fetches it on a re-import (public GitHub, gists, the community forum or a
+plain .yaml link).
 """
 
 import asyncio
@@ -38,7 +39,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import yaml as yaml_util
-from yarl import URL
 
 from .api import GiteaClient, GiteaError
 from .const import (
@@ -69,10 +69,6 @@ NAME_VERSION = re.compile(r"(?:^|[\s(\[])v?(\d+(?:\.\d+)+)[)\]]?\s*$", re.IGNORE
 DESCRIPTION_VERSION = re.compile(r"^\W*version\W+v?(\d+(?:\.\d+)+)\b", re.IGNORECASE)
 # What separates the version from the rest of the name.
 NAME_SEPARATORS = " \t·•|-–—:,(["
-
-# The parts of a Gitea file link: /<owner>/<repo>/(src|raw)/(branch|tag|commit)/<ref>/<path>.
-GITEA_FILE_KINDS = ("src", "raw")
-GITEA_REF_KINDS = ("branch", "tag", "commit")
 
 
 class BlueprintUpdateError(HomeAssistantError):
@@ -217,26 +213,6 @@ def blueprint_key(domain: str, path: str) -> str:
     return f"{domain}/{path}"
 
 
-def gitea_file(base_url: str, url: str) -> tuple[str, str, str, str] | None:
-    """Split a Gitea file link into (owner, repository, ref, path).
-
-    Returns None when the link isn't a file on the Gitea server at base_url.
-    """
-    base = URL(base_url)
-    link = URL(url)
-    if (link.scheme, link.host, link.port) != (base.scheme, base.host, base.port):
-        return None
-    base_parts = [part for part in base.path.split("/") if part]
-    parts = [part for part in link.path.split("/") if part]
-    if parts[: len(base_parts)] != base_parts:
-        return None
-    parts = parts[len(base_parts) :]
-    # owner, repo, src|raw, branch|tag|commit, ref, path...
-    if len(parts) < 6 or parts[2] not in GITEA_FILE_KINDS or parts[3] not in GITEA_REF_KINDS:
-        return None
-    return parts[0], parts[1], parts[4], "/".join(parts[5:])
-
-
 # ----------------------------------------------------------------------
 # The coordinator
 # ----------------------------------------------------------------------
@@ -245,7 +221,7 @@ def gitea_file(base_url: str, url: str) -> tuple[str, str, str, str] | None:
 class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
     """Follows the source of every saved blueprint that has a source_url.
 
-    There is one, shared by every Gitea server, because the blueprints
+    There is one, shared by every server, because the blueprints
     folder is shared. It belongs to the first config entry set up with
     "Follow blueprint updates" on, and uses that entry's update interval.
     """
@@ -334,7 +310,7 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
         """Fetch the blueprint at a source_url. Raises BlueprintUpdateError."""
         try:
             async with asyncio.timeout(BLUEPRINT_FETCH_TIMEOUT_SECONDS):
-                if (found := self._gitea_source(url)) is not None:
+                if (found := self._server_source(url)) is not None:
                     client, owner, name, ref, path = found
                     content = await client.get_file(owner, name, path, ref)
                     if content is None:
@@ -364,11 +340,11 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
         blueprint.update_metadata(source_url=url)
         return BlueprintCopy(blueprint.data)
 
-    def _gitea_source(self, url: str) -> tuple[GiteaClient, str, str, str, str] | None:
-        """The Gitea server and file a source_url points at, if it is one set up here."""
+    def _server_source(self, url: str) -> tuple[GiteaClient, str, str, str, str] | None:
+        """The server (Gitea or GitHub) and file a source_url points at, if it is one set up here."""
         for coordinator in self._marketplace.coordinators.values():
             client = coordinator.client
-            if (found := gitea_file(client.base_url, url)) is not None:
+            if (found := client.file_from_url(url)) is not None:
                 return (client, *found)
         return None
 

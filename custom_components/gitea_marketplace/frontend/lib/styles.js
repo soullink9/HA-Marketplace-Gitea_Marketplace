@@ -91,12 +91,8 @@ export const styles = `
   .empty-state p { margin: 0; }
 
   /* Controls ---------------------------------------------------------- */
-  .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .summary .stat { border-radius: 999px; padding: 6px 14px; color: var(--gm-muted); }
-  .summary .stat strong { color: var(--primary-text-color); }
-  .summary .stat.active { border-color: var(--primary-color); color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 10%, var(--gm-surface)); }
-  .search, .toolbar { display: flex; gap: 8px; margin-bottom: var(--gm-gap); flex-wrap: wrap; }
-  .search input { flex: 1; min-width: 200px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: var(--gm-gap); flex-wrap: wrap; }
+  .toolbar input[type="search"] { flex: 1; min-width: 200px; }
   input, select {
     font: inherit;
     color: var(--primary-text-color);
@@ -131,8 +127,28 @@ export const styles = `
   button:disabled { opacity: 0.5; cursor: default; }
   button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 
-  /* Cards ------------------------------------------------------------- */
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--gm-gap); }
+  /* Lists: one compact row per integration or blueprint ------------------ */
+  .list-section + .list-section { margin-top: 28px; }
+  .section-count { font-size: 13px; font-weight: 500; color: var(--gm-muted); margin-left: 4px; }
+  ul.rows {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    background: var(--gm-surface);
+    border: 1px solid var(--gm-border);
+    border-radius: var(--gm-radius);
+    overflow: hidden;
+  }
+  .row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; min-width: 0; }
+  .row + .row { border-top: 1px solid var(--gm-border); }
+  .row:hover { background: color-mix(in srgb, var(--primary-color) 4%, var(--gm-surface)); }
+  .row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .row-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-managed { font-size: 13px; color: var(--gm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .actions { flex: none; margin-left: 0; flex-wrap: nowrap; }
+  .ha-marketplace ul.rows { border-color: color-mix(in srgb, var(--gm-ha-marketplace) 40%, var(--gm-border)); }
+
+  /* Cards (details page) ---------------------------------------------- */
   .card {
     background: var(--gm-surface);
     border-radius: var(--gm-radius);
@@ -146,28 +162,13 @@ export const styles = `
     min-width: 0;
     transition: box-shadow 0.15s, border-color 0.15s;
   }
-  .cards > .card:hover { border-color: color-mix(in srgb, var(--primary-color) 40%, var(--gm-border)); box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08); }
-  .card-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
-  .card-head .title, .hero .title { min-width: 0; flex: 1; }
+  .hero .title { min-width: 0; flex: 1; }
   .card h3 { margin: 0; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { margin: 2px 0 0; color: var(--gm-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .instance, .date, .version { color: var(--gm-muted); font-size: 13px; }
   .description { margin: 0; flex: 1; line-height: 1.45; color: var(--primary-text-color); }
-  .cards .description { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .hint { margin: 0; font-size: 13px; }
-  .card-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    border-top: 1px solid var(--gm-border);
-    margin: 4px -16px 0;
-    padding: 12px 16px 0;
-  }
   .status { margin: 0; font-size: 14px; color: var(--gm-muted); }
-  .version-change { color: var(--primary-text-color); }
-  .version-change .from { color: var(--gm-muted); }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 
   /* Icons --------------------------------------------------------------- */
@@ -189,6 +190,7 @@ export const styles = `
     background: hsl(var(--hue, 210) 45% 48%);
   }
   .icon.blueprint-icon { background: var(--primary-color); }
+  .icon.small { width: 32px; height: 32px; border-radius: 8px; font-size: 15px; }
   .icon.large { width: 72px; height: 72px; border-radius: 16px; font-size: 32px; }
 
   /* Badges -------------------------------------------------------------- */
@@ -219,8 +221,7 @@ export const styles = `
   .version-picker { display: flex; gap: 8px; align-items: end; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--gm-border); flex-wrap: wrap; }
   .version-picker label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--gm-muted); }
   .section-title { margin: 8px 0 12px; font-size: 18px; font-weight: 500; }
-  .cards + .section-title { margin-top: 28px; }
-  ul.releases, ul.repositories { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+  ul.releases { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
   .release header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .release h4 { margin: 0; font-size: 15px; font-weight: 500; }
   .release .spacer { flex: 1; }
@@ -236,16 +237,6 @@ export const styles = `
     max-height: 320px;
     overflow-y: auto;
   }
-
-  /* Settings ----------------------------------------------------------- */
-  .settings { margin-bottom: var(--gm-gap); }
-  .settings-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .settings h4 { margin: 12px 0 4px; font-size: 14px; font-weight: 500; }
-  .settings form { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; }
-  .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
-  .settings label.check { flex-direction: row; align-items: center; gap: 8px; }
-  .settings input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary-color); }
-  ul.repositories li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: var(--secondary-background-color); }
 
   /* Dialog --------------------------------------------------------------- */
   .dialog-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
@@ -265,7 +256,7 @@ export const styles = `
 
   @media (max-width: 600px) {
     main { padding: 16px 12px 32px; }
-    .cards { grid-template-columns: 1fr; }
+    .row { padding: 10px 12px; }
     .hero .actions { width: 100%; justify-content: flex-start; margin-left: 0; }
     .facts dl { grid-template-columns: 1fr; gap: 2px; }
     .facts dd { margin-bottom: 8px; }

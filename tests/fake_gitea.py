@@ -15,6 +15,7 @@ from custom_components.gitea_marketplace.api import (
     GiteaAuthError,
     GiteaNotFoundError,
     GiteaResponseError,
+    gitea_file,
 )
 
 BASE_URL = "https://gitea.example.com"
@@ -134,6 +135,8 @@ class FakeRepo:
 class FakeGitea:
     """Implements the GiteaClient methods over FakeRepo objects."""
 
+    forge = "Gitea"
+
     def __init__(self, base_url: str = BASE_URL, token: str = TOKEN) -> None:
         self.base_url = base_url
         self.token = token
@@ -141,6 +144,9 @@ class FakeGitea:
         self.repos: dict[str, FakeRepo] = {}
         self.calls: list[tuple[str, tuple]] = []
         self.fail_with: Exception | None = None
+
+    def file_from_url(self, url: str) -> tuple[str, str, str, str] | None:
+        return gitea_file(self.base_url, url)
 
     def add(self, repo: FakeRepo) -> FakeRepo:
         self.repos[repo.full_name.lower()] = repo

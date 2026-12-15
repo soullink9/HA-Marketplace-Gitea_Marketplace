@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { integrationIcon, isIconUrl } from "../../custom_components/gitea_marketplace/frontend/components/icon.js";
-import { repositoriesView } from "../../custom_components/gitea_marketplace/frontend/views/repositories.js";
+import { integrationsView } from "../../custom_components/gitea_marketplace/frontend/views/integrations.js";
 import { integrationDetails } from "../../custom_components/gitea_marketplace/frontend/components/integration-details.js";
 
 import { state, details, integration } from "./fixtures.mjs";
@@ -25,7 +25,7 @@ test("icons: PNG data URLs only, letter tile otherwise", () => {
   assert.ok(tile.includes(">E<"));
   assert.ok(!tile.includes("javascript"));
 
-  const html = repositoriesView(state({ integrations: [integration()], icons: { [integration().id]: png } }));
+  const html = integrationsView(state({ integrations: [integration()], icons: { [integration().id]: png } }));
   assert.ok(html.includes(png));
   assert.ok(integrationDetails(details(), png).includes('class="icon large"'));
 });

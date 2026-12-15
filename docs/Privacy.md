@@ -1,14 +1,16 @@
 # Privacy
 
-Gitea Marketplace needs no account anywhere, sends no usage data and has no tracking. It talks only to the Gitea servers you configure, and only reads from them; it never writes to Gitea. The one other request is optional: checking the source of your saved blueprints.
+Gitea Marketplace needs no account anywhere, sends no usage data and has no tracking. It talks only to the Gitea servers and GitHub accounts you configure, and only reads from them; it never writes to Gitea or GitHub. The one other request is optional: checking the source of your saved blueprints.
 
 ## What is sent where
 
 | Sent to | What is sent | Why | How often |
 |---|---|---|---|
 | Your Gitea server (the address you entered) | Your access token, in the `Authorization` header; requests for repositories, releases, tags, files and archives | Listing what can be installed, checking for updates, downloading an integration you chose to install, reading its icon | On the update interval (default once a day), when you press **Check for updates**, and when you install or open an integration in the panel |
+| GitHub's API, `api.github.com` (only if you add a GitHub account) | Your GitHub access token, in the `Authorization` header; requests for repositories, releases, tags, files and archives | The same as for a Gitea server, for that account's repositories | The same as for a Gitea server |
+| GitHub's download hosts (`codeload.github.com`, and the storage release attachments live on), only with a GitHub account | The download request GitHub redirects to, **without** your token (GitHub signs the link itself) | Downloading the archive or attachment of an integration you install or update | When you install or update an integration from GitHub |
 | Object storage your Gitea server redirects release attachments to (only if Gitea is set up that way) | The download request, **without** your token | Downloading a release attachment (`zip_release` integrations) | When you install or update such an integration |
-| The `source_url` of each saved blueprint (GitHub, a gist, the community forum, any link you imported from) | A plain download of that link, with no token and nothing about your installation, the same request **Re-import blueprint** makes. A link on your own Gitea server goes through its API with your token instead | Checking for a newer version of the blueprint | On the update interval and once after Home Assistant starts, while **Follow blueprint updates** is on |
+| The `source_url` of each saved blueprint (GitHub, a gist, the community forum, any link you imported from) | A plain download of that link, with no token and nothing about your installation, the same request **Re-import blueprint** makes. A link on a Gitea server or GitHub account you set up goes through its API with that token instead, so private repositories work | Checking for a newer version of the blueprint | On the update interval and once after Home Assistant starts, while **Follow blueprint updates** is on |
 
 Integration icons are fetched by Home Assistant from your Gitea server (or read from `custom_components`) and handed to the panel as image data, so your browser asks no outside icon service, such as Home Assistant's brands server, which would learn which integrations you look at. The icons of the update entities in **Settings → Updates** come from your Home Assistant too: the installed integration's own `brand/icon.png`, or a picture that ships with Gitea Marketplace, through a signed link that works only while Home Assistant runs. Nothing is asked of Home Assistant's brands server for them.
 
@@ -37,12 +39,15 @@ These are not part of Gitea Marketplace, but they are in the picture and have au
 
 ## Security
 
-### Your access token
+### Your access tokens
+
+The same rules hold for a Gitea token and a GitHub token:
 
 - It is stored in the config entry, Home Assistant's storage for credentials (`.storage/core.config_entries`), and nowhere else.
-- It travels only in the `Authorization` header to the configured Gitea server. Release downloads always go to the configured address too, and a blueprint's source is read with the token only when its link is on that same server.
+- It travels only in the `Authorization` header to the configured Gitea server, or to `api.github.com`. Gitea release downloads always go to the configured address too, and a blueprint's source is read with the token only when its link is on that same server or GitHub account.
+- GitHub serves archives and release attachments from other hosts through a redirect. The token is dropped on that redirect (Home Assistant's HTTP client never sends it to another host); GitHub's signed link takes its place.
 - It never appears in logs, sensor attributes, the panel or diagnostics. Diagnostics also leave out the server's address and the account name.
-- Use a token with only `read:repository` and `read:user`, best of a dedicated Gitea account that can only read the repositories you want to offer.
+- Use a token that can only read: on Gitea `read:repository` and `read:user`, best of a dedicated account that can only read the repositories you want to offer; on GitHub a fine-grained token with **Contents: Read-only** for just the repositories to offer. Neither can change anything.
 
 ### Connections
 

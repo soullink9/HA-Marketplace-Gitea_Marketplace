@@ -15,11 +15,11 @@ from homeassistant.util import yaml as yaml_util
 import pytest
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.gitea_marketplace.api import gitea_file
 from custom_components.gitea_marketplace.blueprints import (
     BlueprintCopy,
     blueprint_version,
     display_name,
-    gitea_file,
     update_available,
 )
 from custom_components.gitea_marketplace.const import BLUEPRINT_PICTURE, CONF_TRACK_BLUEPRINTS, DOMAIN

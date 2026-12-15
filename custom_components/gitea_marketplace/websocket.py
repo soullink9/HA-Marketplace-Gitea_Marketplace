@@ -1,7 +1,8 @@
 """WebSocket commands used by the Gitea Marketplace panel.
 
-All commands are for administrators only. Responses carry names, versions,
-release notes and settings, never an access token.
+All commands are for administrators only. Responses carry names, versions
+and release notes, never an access token. There are no settings commands:
+settings live in the integration's options (config_flow.py).
 """
 
 import asyncio
@@ -12,27 +13,9 @@ from homeassistant.core import HomeAssistant, callback
 import probatio
 
 from .blueprints import BlueprintUpdateError, TrackedBlueprint
-from .config_flow import add_manual_repository, async_validate_repository
 from .const import (
-    CONF_DISCOVERY,
-    CONF_INCLUDE_PRERELEASES,
-    CONF_INCLUDE_PUBLIC_REPOSITORIES,
-    CONF_NAME,
-    CONF_OWNER,
-    CONF_REF,
-    CONF_REPOSITORIES,
-    CONF_UPDATE_INTERVAL,
-    CONF_URL,
-    CONF_USERNAME,
-    DEFAULT_DISCOVERY,
-    DEFAULT_INCLUDE_PRERELEASES,
-    DEFAULT_INCLUDE_PUBLIC_REPOSITORIES,
-    DEFAULT_UPDATE_INTERVAL_HOURS,
     DOMAIN,
-    MAX_UPDATE_INTERVAL_HOURS,
-    MIN_UPDATE_INTERVAL_HOURS,
 )
-from .coordinator import GiteaMarketplaceCoordinator
 from .installer import ExistingInstallationError, HaMarketplaceManagedError, InstallError
 from .manager import GiteaMarketplace
 from .models import InstallRecord, Integration, Repository, integration_id
@@ -53,10 +36,6 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_install,
         ws_uninstall,
         ws_refresh,
-        ws_settings,
-        ws_settings_update,
-        ws_repository_add,
-        ws_repository_remove,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -305,7 +284,7 @@ async def ws_icon(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
 
 
 def _blueprint_summary(tracked: TrackedBlueprint) -> dict[str, Any]:
-    """One followed blueprint, as the Updates view shows it."""
+    """One followed blueprint, as the Blueprints view shows it."""
     source = tracked.source
     has_update = tracked.has_update
     return {
@@ -367,154 +346,3 @@ async def ws_blueprint_update(
         connection.send_error(msg["id"], "update_failed", str(err))
         return
     connection.send_result(msg["id"], {"blueprints": _all_blueprints(marketplace)})
-
-
-def _instance_settings(hass: HomeAssistant) -> list[dict[str, Any]]:
-    instances = []
-    for entry_id, coordinator in _marketplace(hass).coordinators.items():
-        entry = coordinator.config_entry
-        instances.append(
-            {
-                "entry_id": entry_id,
-                "title": entry.title,
-                "instance": coordinator.instance,
-                "url": entry.data[CONF_URL],
-                "username": entry.data[CONF_USERNAME],
-                "update_interval": entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS),
-                "discovery": entry.options.get(CONF_DISCOVERY, DEFAULT_DISCOVERY),
-                "include_public_repositories": entry.options.get(
-                    CONF_INCLUDE_PUBLIC_REPOSITORIES, DEFAULT_INCLUDE_PUBLIC_REPOSITORIES
-                ),
-                "include_prereleases": entry.options.get(CONF_INCLUDE_PRERELEASES, DEFAULT_INCLUDE_PRERELEASES),
-                "repositories": list(entry.options.get(CONF_REPOSITORIES, [])),
-                "last_update_success": coordinator.last_update_success,
-            }
-        )
-    return instances
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/settings"})
-@callback
-def ws_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Settings of every Gitea instance (without tokens)."""
-    connection.send_result(msg["id"], {"instances": _instance_settings(hass)})
-
-
-def _coordinator(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
-) -> GiteaMarketplaceCoordinator | None:
-    coordinator = _marketplace(hass).coordinators.get(msg["entry_id"])
-    if coordinator is None:
-        connection.send_error(msg["id"], "not_found", "Unknown Gitea instance")
-    return coordinator
-
-
-async def _async_save_options(
-    hass: HomeAssistant, coordinator: GiteaMarketplaceCoordinator, options: dict[str, Any]
-) -> None:
-    """Save an instance's options and sync with them before answering.
-
-    The entry is not reloaded and nothing waits for Home Assistant as a
-    whole (async_block_till_done), which on a running system can wait on
-    unrelated tasks for a long time and left the panel busy; only this
-    instance's sync is awaited.
-    """
-    hass.config_entries.async_update_entry(coordinator.config_entry, options=options)
-    await coordinator.async_apply_options()
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {
-        probatio.Required("type"): f"{PREFIX}/settings/update",
-        probatio.Required("entry_id"): str,
-        probatio.Optional(CONF_UPDATE_INTERVAL): probatio.All(
-            int, probatio.Range(min=MIN_UPDATE_INTERVAL_HOURS, max=MAX_UPDATE_INTERVAL_HOURS)
-        ),
-        probatio.Optional(CONF_DISCOVERY): bool,
-        probatio.Optional(CONF_INCLUDE_PUBLIC_REPOSITORIES): bool,
-        probatio.Optional(CONF_INCLUDE_PRERELEASES): bool,
-    }
-)
-@websocket_api.async_response
-async def ws_settings_update(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """Change an instance's settings; it syncs with them at once."""
-    coordinator = _coordinator(hass, connection, msg)
-    if coordinator is None:
-        return
-    entry = coordinator.config_entry
-    options = dict(entry.options)
-    for key in (
-        CONF_UPDATE_INTERVAL,
-        CONF_DISCOVERY,
-        CONF_INCLUDE_PUBLIC_REPOSITORIES,
-        CONF_INCLUDE_PRERELEASES,
-    ):
-        if key in msg:
-            options[key] = msg[key]
-    await _async_save_options(hass, coordinator, options)
-    connection.send_result(msg["id"], {"instances": _instance_settings(hass)})
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {
-        probatio.Required("type"): f"{PREFIX}/repository/add",
-        probatio.Required("entry_id"): str,
-        probatio.Required(CONF_OWNER): probatio.All(str, probatio.Strip, probatio.Length(min=1)),
-        probatio.Required(CONF_NAME): probatio.All(str, probatio.Strip, probatio.Length(min=1)),
-        probatio.Optional(CONF_REF): probatio.Any(None, probatio.All(str, probatio.Strip)),
-    }
-)
-@websocket_api.async_response
-async def ws_repository_add(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """Add a repository by hand, after checking the account can read it."""
-    coordinator = _coordinator(hass, connection, msg)
-    if coordinator is None:
-        return
-    ref = msg.get(CONF_REF) or None
-    error = await async_validate_repository(coordinator.client, msg[CONF_OWNER], msg[CONF_NAME], ref)
-    if error is not None:
-        connection.send_error(msg["id"], error, error.replace("_", " "))
-        return
-    entry = coordinator.config_entry
-    options = dict(entry.options)
-    options[CONF_REPOSITORIES] = add_manual_repository(
-        list(options.get(CONF_REPOSITORIES, [])), msg[CONF_OWNER], msg[CONF_NAME], ref
-    )
-    await _async_save_options(hass, coordinator, options)
-    connection.send_result(msg["id"], {"instances": _instance_settings(hass)})
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {
-        probatio.Required("type"): f"{PREFIX}/repository/remove",
-        probatio.Required("entry_id"): str,
-        probatio.Required(CONF_OWNER): str,
-        probatio.Required(CONF_NAME): str,
-    }
-)
-@websocket_api.async_response
-async def ws_repository_remove(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """Remove a repository added by hand. Installed integrations stay."""
-    coordinator = _coordinator(hass, connection, msg)
-    if coordinator is None:
-        return
-    entry = coordinator.config_entry
-    full_name = f"{msg[CONF_OWNER]}/{msg[CONF_NAME]}".lower()
-    options = dict(entry.options)
-    options[CONF_REPOSITORIES] = [
-        item
-        for item in options.get(CONF_REPOSITORIES, [])
-        if f"{item[CONF_OWNER]}/{item[CONF_NAME]}".lower() != full_name
-    ]
-    await _async_save_options(hass, coordinator, options)
-    connection.send_result(msg["id"], {"instances": _instance_settings(hass)})

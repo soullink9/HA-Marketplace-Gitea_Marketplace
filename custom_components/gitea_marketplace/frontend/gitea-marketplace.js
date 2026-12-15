@@ -8,20 +8,18 @@
 import * as api from "./lib/api.js";
 import { styles } from "./lib/styles.js";
 import { escapeHtml } from "./lib/html.js";
-import { FILTER_ALL, blueprintsWithUpdates, integrationsWithUpdates } from "./lib/filter.js";
+import { blueprintsWithUpdates, integrationsWithUpdates } from "./lib/filter.js";
 import { blueprintConfirmation, installConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
 import { confirmDialog } from "./components/confirm-dialog.js";
 import { integrationDetails } from "./components/integration-details.js";
-import { repositoriesView } from "./views/repositories.js";
-import { installedView } from "./views/installed.js";
-import { updatesView } from "./views/updates.js";
-import { settingsView } from "./views/settings.js";
+import { integrationsView } from "./views/integrations.js";
+import { blueprintDetails, blueprintsView } from "./views/blueprints.js";
 
+// Settings are not here: they live in the integration's options
+// (Settings > Devices & services > Gitea Marketplace > Configure).
 const TABS = [
-  ["repositories", "Repositories"],
-  ["installed", "Installed"],
-  ["updates", "Updates"],
-  ["settings", "Settings"],
+  ["integrations", "Integrations"],
+  ["blueprints", "Blueprints"],
 ];
 
 const RESTART_NOTE = "Restart Home Assistant to load the change (Settings > System > Repairs shows it too).";
@@ -36,17 +34,18 @@ class GiteaMarketplacePanel extends HTMLElement {
   constructor() {
     super();
     this.state = {
-      tab: "repositories",
+      tab: "integrations",
       integrations: [],
       // Followed blueprints (see blueprints.py); empty when turned off.
       blueprints: [],
-      instances: [],
+      blueprintsEnabled: true,
       details: {},
       // Integration id -> icon data: URL, or null when it has none.
       icons: {},
+      // The integration id, or the blueprint key, whose details are shown.
       selected: null,
+      selectedBlueprint: null,
       search: "",
-      filter: FILTER_ALL,
       confirm: null,
       busy: false,
       loaded: false,
@@ -108,18 +107,13 @@ class GiteaMarketplacePanel extends HTMLElement {
 
   async _load() {
     await this._run(async () => {
-      const [list, settings, blueprints] = await Promise.all([
+      const [list, blueprints] = await Promise.all([
         api.listIntegrations(this._hass),
-        api.getSettings(this._hass),
         api.listBlueprints(this._hass),
       ]);
-      this.state.blueprints = blueprints.blueprints;
+      this._setBlueprints(blueprints);
       this.state.integrations = list.integrations;
-      this.state.instances = settings.instances;
       this.state.details = {};
-      if (this.state.tab === "updates") {
-        this._loadUpdateDetails();
-      }
     });
     this._loadIcons();
   }
@@ -174,15 +168,10 @@ class GiteaMarketplacePanel extends HTMLElement {
     return details;
   }
 
-  // The Updates tab shows release notes, which come with the details.
-  _loadUpdateDetails() {
-    for (const integration of integrationsWithUpdates(this.state.integrations)) {
-      if (!this.state.details[integration.id] && integration.reachable) {
-        this._loadDetails(integration.id)
-          .then(() => this._render())
-          .catch(() => {});
-      }
-    }
+  // The answer of gitea_marketplace/blueprints: { enabled, blueprints }.
+  _setBlueprints(result) {
+    this.state.blueprints = result.blueprints;
+    this.state.blueprintsEnabled = result.enabled !== false;
   }
 
   /** Run an action with the panel marked busy, showing errors. */
@@ -234,6 +223,7 @@ class GiteaMarketplacePanel extends HTMLElement {
         this._run(async () => {
           const result = await api.updateBlueprint(this._hass, blueprint.key);
           this.state.blueprints = result.blueprints;
+          this.state.blueprintsEnabled = true;
         }, `The blueprint ${blueprint.name} is updated to ${blueprint.available_version}.`),
     };
     this._render();
@@ -299,15 +289,13 @@ class GiteaMarketplacePanel extends HTMLElement {
     if (!target || target.tagName === "FORM" || this.state.busy) {
       return;
     }
-    const { action, id, ref, domain, entry, owner, name, filter, key } = target.dataset;
+    const { action, id, ref, domain, key } = target.dataset;
     switch (action) {
       case "tab":
         this.state.tab = target.dataset.tab;
         this.state.selected = null;
+        this.state.selectedBlueprint = null;
         this.state.message = null;
-        if (this.state.tab === "updates") {
-          this._loadUpdateDetails();
-        }
         this._render();
         break;
       case "details":
@@ -316,8 +304,8 @@ class GiteaMarketplacePanel extends HTMLElement {
           this.state.selected = id;
         });
         break;
-      case "filter":
-        this.state.filter = filter;
+      case "blueprint-details":
+        this.state.selectedBlueprint = key;
         this._render();
         break;
       case "update-blueprint": {
@@ -332,6 +320,7 @@ class GiteaMarketplacePanel extends HTMLElement {
         break;
       case "back":
         this.state.selected = null;
+        this.state.selectedBlueprint = null;
         this._render();
         break;
       case "install": {
@@ -359,21 +348,11 @@ class GiteaMarketplacePanel extends HTMLElement {
         await this._run(async () => {
           const list = await api.refresh(this._hass);
           this.state.integrations = list.integrations;
-          this.state.blueprints = (await api.listBlueprints(this._hass)).blueprints;
+          this._setBlueprints(await api.listBlueprints(this._hass));
           this.state.details = {};
           this.state.icons = {};
-          if (this.state.tab === "updates") {
-            this._loadUpdateDetails();
-          }
         }, "Repository information is up to date.");
         this._loadIcons();
-        break;
-      case "remove-repository":
-        await this._run(async () => {
-          const settings = await api.removeRepository(this._hass, entry, owner, name);
-          this.state.instances = settings.instances;
-          await this._reload();
-        }, `${owner}/${name} is removed from the list.`);
         break;
       case "confirm": {
         const pending = this.state.confirm;
@@ -399,38 +378,8 @@ class GiteaMarketplacePanel extends HTMLElement {
       return;
     }
     const data = new FormData(form);
-    const entry = form.dataset.entry;
-    switch (form.dataset.action) {
-      case "install-selected":
-        await this._askToInstallRef(form.dataset.id, data.get("ref"));
-        break;
-      case "save-settings":
-        await this._run(async () => {
-          const settings = await api.updateSettings(this._hass, entry, {
-            update_interval: Number.parseInt(data.get("update_interval"), 10),
-            discovery: data.get("discovery") === "on",
-            include_public_repositories: data.get("include_public_repositories") === "on",
-            include_prereleases: data.get("include_prereleases") === "on",
-          });
-          this.state.instances = settings.instances;
-          await this._reload();
-        }, "Settings saved.");
-        break;
-      case "add-repository":
-        await this._run(async () => {
-          const settings = await api.addRepository(
-            this._hass,
-            entry,
-            data.get("owner"),
-            data.get("name"),
-            data.get("ref"),
-          );
-          this.state.instances = settings.instances;
-          await this._reload();
-        }, `${data.get("owner")}/${data.get("name")} is added.`);
-        break;
-      default:
-        break;
+    if (form.dataset.action === "install-selected") {
+      await this._askToInstallRef(form.dataset.id, data.get("ref"));
     }
   }
 
@@ -438,9 +387,6 @@ class GiteaMarketplacePanel extends HTMLElement {
     const input = event.target.dataset && event.target.dataset.input;
     if (input === "search") {
       this.state.search = event.target.value;
-      this._render();
-    } else if (input === "filter") {
-      this.state.filter = event.target.value;
       this._render();
     }
   }
@@ -456,24 +402,22 @@ class GiteaMarketplacePanel extends HTMLElement {
         this.state.icons[this.state.selected],
       );
     }
-    switch (this.state.tab) {
-      case "installed":
-        return installedView(this.state);
-      case "updates":
-        return updatesView(this.state);
-      case "settings":
-        return settingsView(this.state);
-      default:
-        return repositoriesView(this.state);
+    const blueprint = this.state.selectedBlueprint
+      && this.state.blueprints.find((item) => item.key === this.state.selectedBlueprint);
+    if (blueprint) {
+      return blueprintDetails(blueprint);
     }
+    return this.state.tab === "blueprints" ? blueprintsView(this.state) : integrationsView(this.state);
   }
 
   _render() {
-    const updates =
-      integrationsWithUpdates(this.state.integrations).length +
-      blueprintsWithUpdates(this.state.blueprints).length;
+    // Each tab counts its own updates.
+    const updates = {
+      integrations: integrationsWithUpdates(this.state.integrations).length,
+      blueprints: blueprintsWithUpdates(this.state.blueprints).length,
+    };
     this.shadowRoot.querySelector("nav.tabs").innerHTML = TABS.map(([tab, label]) => {
-      const count = tab === "updates" && updates > 0 ? ` <span class="count">${updates}</span>` : "";
+      const count = updates[tab] > 0 ? ` <span class="count" title="Updates">${updates[tab]}</span>` : "";
       const active = tab === this.state.tab ? " active" : "";
       return `<button type="button" class="tab${active}" data-action="tab" data-tab="${tab}">${escapeHtml(label)}${count}</button>`;
     }).join("");

@@ -1,6 +1,6 @@
-"""Gitea Marketplace: install and update integrations from Gitea repositories.
+"""Gitea Marketplace: install and update integrations from Gitea and GitHub repositories.
 
-Each config entry is one Gitea server and account. They share one
+Each config entry is one Gitea server and account, or one GitHub account. They share one
 GiteaMarketplace object (see manager.py) with the install records and the
 installer, because custom_components is shared too, and one panel that
 shows the integrations of every server together.
@@ -21,6 +21,7 @@ from .api import GiteaClient, instance_id
 from .blueprints import BlueprintCoordinator
 from .config_flow import GiteaMarketplaceConfigFlow
 from .const import (
+    CONF_FORGE,
     CONF_TOKEN,
     CONF_TRACK_BLUEPRINTS,
     CONF_URL,
@@ -28,9 +29,12 @@ from .const import (
     DEFAULT_TRACK_BLUEPRINTS,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
+    FORGE_GITEA,
+    FORGE_GITHUB,
     PLATFORMS,
 )
 from .coordinator import GiteaMarketplaceCoordinator
+from .github import GitHubClient
 from .icons import PictureView
 from .manager import GiteaMarketplace
 from .panel import async_register_panel
@@ -73,11 +77,15 @@ async def async_migrate_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfig
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigEntry) -> bool:
-    """Set up one Gitea instance."""
+    """Set up one Gitea server or GitHub account."""
     marketplace: GiteaMarketplace = hass.data[DOMAIN]
 
     session = async_get_clientsession(hass, verify_ssl=entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL))
-    client = GiteaClient(session, entry.data[CONF_URL], entry.data[CONF_TOKEN])
+    client: GiteaClient
+    if entry.data.get(CONF_FORGE, FORGE_GITEA) == FORGE_GITHUB:
+        client = GitHubClient(session, entry.data[CONF_TOKEN])
+    else:
+        client = GiteaClient(session, entry.data[CONF_URL], entry.data[CONF_TOKEN])
     coordinator = GiteaMarketplaceCoordinator(hass, entry, client, instance_id(entry.data[CONF_URL]), marketplace.store)
     # Raises ConfigEntryAuthFailed (starts reauthentication) or
     # ConfigEntryNotReady (Home Assistant retries later) on failure.
@@ -100,13 +108,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigEn
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Changed options take effect without an update listener: the options
-    # flow reloads the entry when it ends (OptionsFlowWithReload), and the
-    # panel's commands apply them to the running coordinator (websocket.py).
+    # flow reloads the entry when it ends (OptionsFlowWithReload). The panel
+    # has no settings of its own.
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigEntry) -> bool:
-    """Unload one Gitea instance."""
+    """Unload one Gitea server or GitHub account."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         marketplace: GiteaMarketplace = hass.data[DOMAIN]

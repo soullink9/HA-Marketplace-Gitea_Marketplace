@@ -109,14 +109,28 @@ export const ALL = [integration(), INSTALLED, UP_TO_DATE];
 export function state(overrides = {}) {
   return {
     integrations: ALL,
-    instances: [],
     details: {},
     search: "",
-    filter: "all",
     ...overrides,
   };
 }
 
 export function count(html, text) {
   return html.split(text).length - 1;
+}
+
+export function blueprint(overrides = {}) {
+  return {
+    key: "automation/soullink9/motion_light.yaml",
+    name: "Motion Light",
+    domain: "automation",
+    path: "soullink9/motion_light.yaml",
+    source_url: "https://github.com/soullink9/blueprints/blob/main/motion_light.yaml",
+    installed_version: "1.0.0",
+    available_version: "1.0.0",
+    update_available: false,
+    notes: "",
+    problem: null,
+    ...overrides,
+  };
 }

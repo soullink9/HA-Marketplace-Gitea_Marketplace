@@ -6,12 +6,13 @@ How Gitea Marketplace is built, tested and released. [CONTRIBUTING.md](../CONTRI
 
 ```text
 custom_components/gitea_marketplace/
-  __init__.py        setup, unload and migration of each Gitea server's config entry
+  __init__.py        setup, unload and migration of each config entry (a Gitea server or a GitHub account)
   manifest.json      integration metadata; its "version" is the only version number
   LICENSE            the MIT licence, shipped with the integration
-  config_flow.py     connecting a Gitea server, reauthentication, reconfigure, the Configure form
+  config_flow.py     connecting a Gitea server or GitHub, reauthentication, reconfigure, the Configure form (all settings)
   const.py           constants, option keys and defaults
   api.py             Gitea REST API client: the only place that talks to Gitea
+  github.py          the same client for GitHub's REST API, changing only what differs
   models.py          repository, integration, release and install record data
   version.py         tag names, version comparison, latest release
   repository.py      reading a repository: integrations, manifest.json, hacs.json, releases
@@ -26,6 +27,7 @@ custom_components/gitea_marketplace/
   update.py          update entities (integrations and blueprints)
   sensor.py          status sensors
   diagnostics.py     diagnostics, with token, address and account redacted
+  repairs.py         the Restart button of the "Restart required" repair
   websocket.py       WebSocket commands for the panel (administrators only)
   panel.py           serves frontend/ and brand/, and registers the sidebar panel
   translations/en.json  all text: forms, entity names, exceptions, repairs (English only)
@@ -35,8 +37,8 @@ custom_components/gitea_marketplace/
   frontend/          the panel: plain JavaScript modules, no framework, no build
     gitea-marketplace.js   the <gitea-marketplace-panel> element: state, actions
     lib/                   WebSocket calls, HTML escaping, filters, confirmations, styles
-    views/                 Repositories, Installed, Updates, Settings
-    components/            integration card, icon, details, release list, confirm dialog
+    views/                 the Integrations tab (three sections) and the Blueprints tab
+    components/            list rows, icon, status, details, release list, confirm dialog
 tests/               pytest with Home Assistant's test framework; tests/frontend/ for the panel
 scripts/             checks and release steps shared by every workflow
 .gitea/workflows/    test.yml and release.yml on Gitea (the main copy)
@@ -88,8 +90,8 @@ How the rules that need tooling are kept:
 Rules marked exempt, and why:
 
 - **action-setup, docs-actions, docs-conditions, docs-triggers:** no service actions, conditions or triggers of its own; the panel uses WebSocket commands and updates go through `update.install`.
-- **discovery, discovery-update-info:** Gitea servers don't announce themselves, and need a token anyway.
-- **docs-supported-devices, dynamic-devices, stale-devices:** a service integration; its only device is the Gitea server of each config entry, which comes and goes with the entry.
+- **discovery, discovery-update-info:** Gitea servers and GitHub don't announce themselves, and need a token anyway.
+- **docs-supported-devices, dynamic-devices, stale-devices:** a service integration; its only device is the Gitea server or GitHub account of each config entry, which comes and goes with the entry.
 - **entity-category, entity-disabled-by-default:** the two sensors per server are the main entities, and there are no noisy ones.
 - **entity-device-class:** no device class fits a count of integrations, and update entities update software, not firmware.
 
@@ -97,7 +99,7 @@ Translations other than English are not part of the scale; the project is Englis
 
 ## Testing
 
-With Python 3.14 (what Home Assistant 2026.11 runs on):
+With Python 3.14 (what Home Assistant 2026.12 runs on):
 
 ```sh
 scripts/install-tools.sh      # .venv with ruff (pinned by hash) and the test requirements; Node.js if missing
@@ -106,9 +108,9 @@ scripts/check.sh              # ruff, mypy, pytest with coverage, node --test, a
 
 Without the scripts: `python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt`, `python -m pip install -r requirements_test.txt`, `ruff check && ruff format --check`, `mypy`, `pytest --cov=custom_components/gitea_marketplace --cov-fail-under=95`, `node --test tests/frontend/*.test.mjs`, `python3 scripts/build_package.py`.
 
-`requirements_test.txt` pins `pytest-homeassistant-custom-component`, which brings the matching Home Assistant release. Its newest release is built on Home Assistant 2026.10.4 and none exists for 2026.11 yet, so the tests run on 2026.10.4 while the integration targets 2026.11; move the pin forward as soon as one is out. A vulnerability scan of the test environment (for example `pip-audit`) reports old Pillow and orjson from Home Assistant 2026.10.4; they only run in the tests, never in the integration, and go away with the next pin.
+`requirements_test.txt` pins `pytest-homeassistant-custom-component`, which brings the matching Home Assistant release. Its newest release is built on Home Assistant 2026.10.4 and none exists for 2026.11 or 2026.12 yet, so the tests run on 2026.10.4 while the integration targets 2026.12; move the pin forward as soon as one is out. A vulnerability scan of the test environment (for example `pip-audit`) reports old Pillow and orjson from Home Assistant 2026.10.4; they only run in the tests, never in the integration, and go away with the next pin.
 
-Tests set the integration up the way Home Assistant does and replace the Gitea client with an in-memory Gitea (`tests/fake_gitea.py`); `tests/test_api.py` tests the client itself against mocked HTTP responses. Nothing reaches the network. The panel's views are pure functions from state to HTML, tested with Node's built-in runner and no packages. [tests/README.md](../tests/README.md) lists what each file checks.
+Tests set the integration up the way Home Assistant does and replace the Gitea client with an in-memory Gitea (`tests/fake_gitea.py`); `tests/test_api.py` and `tests/test_github.py` test the Gitea and GitHub clients themselves against mocked HTTP responses. Nothing reaches the network. The panel's views are pure functions from state to HTML, tested with Node's built-in runner and no packages. [tests/README.md](../tests/README.md) lists what each file checks.
 
 ### Test and release files
 

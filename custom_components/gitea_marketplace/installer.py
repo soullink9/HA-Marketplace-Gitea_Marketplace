@@ -82,9 +82,14 @@ class NotManagedError(InstallError):
     """The integration was not installed by Gitea Marketplace."""
 
 
+# Every "Restart required" repair issue id starts with this; repairs.py
+# offers a restart for them.
+RESTART_ISSUE_PREFIX = "restart_required_"
+
+
 def restart_issue_id(domain: str) -> str:
     """Return the repair issue id asking for a restart after a change to a domain."""
-    return f"restart_required_{domain}"
+    return f"{RESTART_ISSUE_PREFIX}{domain}"
 
 
 class Installer:
@@ -341,13 +346,14 @@ class Installer:
     def _ask_for_restart(self, domain: str, name: str) -> None:
         """Raise a repair issue: the new code only runs after a restart.
 
-        Gitea Marketplace never reloads integrations itself.
+        Gitea Marketplace never reloads integrations or restarts by itself;
+        the issue's fix (repairs.py) restarts Home Assistant when asked to.
         """
         ir.async_create_issue(
             self._hass,
             DOMAIN,
             restart_issue_id(domain),
-            is_fixable=False,
+            is_fixable=True,
             is_persistent=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="restart_required",

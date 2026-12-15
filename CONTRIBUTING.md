@@ -5,7 +5,7 @@ Gitea Marketplace lives on Gitea, which push-mirrors to the public copy on
 
 ## Checking a change
 
-With Python 3.14 (what Home Assistant 2026.11 runs on) and Node.js 20 or newer:
+With Python 3.14 (what Home Assistant 2026.12 runs on) and Node.js 20 or newer:
 
 ```sh
 python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
@@ -51,14 +51,14 @@ lists what each file checks.
 
 ### The Marketplace
 
-`hacs.json` names the integration and the minimum Home Assistant version, `2026.11.0`. It doesn't set `zip_release`:
+`hacs.json` names the integration and the minimum Home Assistant version, `2026.12.0`. It doesn't set `zip_release`:
 the Home Assistant Marketplace installs `custom_components/gitea_marketplace/` straight from the tag. When the code
 needs a newer Home Assistant, raise the minimum in `hacs.json`, the README's and [Installation](docs/Installation.md)'s
 **Needs** lines and here; `tests/test_release.py` fails if they differ.
 
 ### Only the latest Home Assistant
 
-Gitea Marketplace supports only the current Home Assistant release (2026.11). No compatibility code for older
+Gitea Marketplace supports only the current Home Assistant release (2026.12). No compatibility code for older
 releases; new Home Assistant behaviour is opted in to straight away.
 
 ## Commits

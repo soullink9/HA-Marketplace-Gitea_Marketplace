@@ -9,14 +9,13 @@ import pytest
 
 from custom_components.gitea_marketplace.const import (
     CONF_INCLUDE_PUBLIC_REPOSITORIES,
-    CONF_REPOSITORIES,
     DOMAIN,
 )
 from custom_components.gitea_marketplace.installer import InstallError
 from custom_components.gitea_marketplace.models import integration_id
 
 from .conftest import setup_entry
-from .fake_gitea import INSTANCE, TOKEN, FakeGitea, FakeRepo, integration_files, manifest
+from .fake_gitea import INSTANCE, FakeGitea, FakeRepo, integration_files, manifest
 
 EXAMPLE_ID = integration_id(f"{INSTANCE}/owner/example", "example")
 
@@ -107,70 +106,11 @@ async def test_uninstall_refuses_unmanaged(ws) -> None:
     assert response["error"]["code"] == "uninstall_failed"
 
 
-async def test_settings_never_contain_the_token(ws) -> None:
-    response = await ws("settings")
-    [instance] = response["result"]["instances"]
-    assert instance["instance"] == INSTANCE
-    assert instance["update_interval"] == 24
-    assert instance["include_public_repositories"] is True
-    assert TOKEN not in str(response)
-
-
-async def test_change_settings(ws, hass: HomeAssistant) -> None:
-    entry_id = (await ws("settings"))["result"]["instances"][0]["entry_id"]
-    response = await ws("settings/update", entry_id=entry_id, update_interval=6, include_prereleases=True)
-    assert response["success"]
-    entry = hass.config_entries.async_get_entry(entry_id)
-    assert entry.options["update_interval"] == 6
-    assert entry.options["include_prereleases"] is True
-
-    response = await ws("settings/update", entry_id=entry_id, include_public_repositories=False)
-    assert entry.options[CONF_INCLUDE_PUBLIC_REPOSITORIES] is False
-
-    response = await ws("settings/update", entry_id=entry_id, update_interval=0)
-    assert not response["success"]
-
-
-async def test_add_and_remove_repository(ws, hass: HomeAssistant, gitea: FakeGitea) -> None:
-    repo = gitea.add(FakeRepo("team", "extra"))
-    repo.set_branch("main", integration_files("extra"), "e" * 40)
-    entry_id = (await ws("settings"))["result"]["instances"][0]["entry_id"]
-
-    assert (await ws("repository/add", entry_id=entry_id, owner="team", name="missing"))["error"]["code"] == (
-        "repository_not_found"
-    )
-    response = await ws("repository/add", entry_id=entry_id, owner="team", name="extra")
-    assert response["success"]
-    assert hass.config_entries.async_get_entry(entry_id).options[CONF_REPOSITORIES][0]["name"] == "extra"
-
-    response = await ws("repository/remove", entry_id=entry_id, owner="team", name="extra")
-    assert response["success"]
-    assert hass.config_entries.async_get_entry(entry_id).options[CONF_REPOSITORIES] == []
-
-
-async def test_repository_changes_answer_without_reloading(ws, hass: HomeAssistant, gitea: FakeGitea) -> None:
-    # Removing a repository used to wait for all of Home Assistant to be
-    # idle (and reload the entry), which left the panel busy. Now only this
-    # instance syncs, and the answer already reflects the change.
-    repo = gitea.add(FakeRepo("team", "extra", member=False))
-    repo.set_branch("main", integration_files("extra"), "e" * 40)
-    entry_id = (await ws("settings"))["result"]["instances"][0]["entry_id"]
-    entry = hass.config_entries.async_get_entry(entry_id)
-    coordinator = entry.runtime_data
-
-    with patch.object(hass, "async_block_till_done", side_effect=AssertionError("waited for everything")):
-        assert (await ws("repository/add", entry_id=entry_id, owner="team", name="extra"))["success"]
-        domains = {row["domain"] for row in (await ws("integrations"))["result"]["integrations"]}
-        assert "extra" in domains
-
-        response = await ws("repository/remove", entry_id=entry_id, owner="team", name="extra")
-        assert response["success"]
-        assert response["result"]["instances"][0]["repositories"] == []
-        domains = {row["domain"] for row in (await ws("integrations"))["result"]["integrations"]}
-        assert "extra" not in domains
-
-    # The same coordinator kept running: nothing was reloaded.
-    assert entry.runtime_data is coordinator
+async def test_no_settings_commands(ws) -> None:
+    """Settings live in the integration's options; the panel can't change them."""
+    for command in ("settings", "settings/update", "repository/add", "repository/remove"):
+        response = await ws(command)
+        assert response["error"]["code"] == "unknown_command", command
 
 
 async def test_refresh(ws, gitea: FakeGitea) -> None:
@@ -189,9 +129,11 @@ async def test_public_repositories_of_other_accounts(ws, hass: HomeAssistant, gi
     response = await ws("refresh")
     assert {row["domain"] for row in response["result"]["integrations"]} == {"example", "shared"}
 
-    # Ticked off: only the account's own repositories.
-    entry_id = (await ws("settings"))["result"]["instances"][0]["entry_id"]
-    await ws("settings/update", entry_id=entry_id, include_public_repositories=False)
+    # Ticked off in the options: only the account's own repositories.
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_INCLUDE_PUBLIC_REPOSITORIES: False})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
     response = await ws("integrations")
     assert {row["domain"] for row in response["result"]["integrations"]} == {"example"}
 
@@ -237,15 +179,8 @@ async def test_panel_is_registered(hass: HomeAssistant, config_dir: str) -> None
     assert kwargs["module_url"].startswith("/gitea_marketplace_static/gitea-marketplace.js?v=")
 
 
-async def test_unknown_integration_and_instance(ws) -> None:
+async def test_unknown_integration(ws) -> None:
     assert (await ws("integration", integration_id="nowhere/owner/repo/none"))["error"]["code"] == "not_found"
-    for command, data in (
-        ("settings/update", {"update_interval": 6}),
-        ("repository/add", {"owner": "team", "name": "extra"}),
-        ("repository/remove", {"owner": "team", "name": "extra"}),
-    ):
-        response = await ws(command, entry_id="not-an-entry", **data)
-        assert response["error"]["code"] == "not_found", command
 
 
 @pytest.mark.parametrize(

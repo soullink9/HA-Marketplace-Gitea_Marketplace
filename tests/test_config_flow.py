@@ -12,6 +12,7 @@ from custom_components.gitea_marketplace.api import GiteaAuthError, GiteaConnect
 from custom_components.gitea_marketplace.config_flow import async_validate_repository
 from custom_components.gitea_marketplace.const import (
     CONF_DISCOVERY,
+    CONF_FORGE,
     CONF_INCLUDE_PRERELEASES,
     CONF_INCLUDE_PUBLIC_REPOSITORIES,
     CONF_NAME,
@@ -25,6 +26,8 @@ from custom_components.gitea_marketplace.const import (
     CONF_USERNAME,
     CONF_VERIFY_SSL,
     DOMAIN,
+    FORGE_GITEA,
+    FORGE_GITHUB,
 )
 
 from .conftest import make_entry, setup_entry
@@ -51,8 +54,12 @@ def flow_gitea(gitea: FakeGitea) -> Generator[FakeGitea]:
         yield gitea
 
 
-async def start(hass: HomeAssistant) -> dict:
-    return await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+async def start(hass: HomeAssistant, forge: str = FORGE_GITEA) -> dict:
+    """Start setup and pick the kind of server from the first menu."""
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == [FORGE_GITEA, FORGE_GITHUB]
+    return await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": forge})
 
 
 async def test_successful_setup(hass: HomeAssistant, flow_gitea: FakeGitea, config_dir: str) -> None:
@@ -64,6 +71,7 @@ async def test_successful_setup(hass: HomeAssistant, flow_gitea: FakeGitea, conf
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {
+        CONF_FORGE: FORGE_GITEA,
         CONF_URL: BASE_URL,
         CONF_USERNAME: USERNAME,
         CONF_TOKEN: TOKEN,
@@ -329,3 +337,81 @@ async def test_nothing_to_remove(hass: HomeAssistant, gitea: FakeGitea, config_d
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "remove_repository"})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "no_repositories"
+
+
+# ----------------------------------------------------------------------
+# GitHub
+# ----------------------------------------------------------------------
+
+
+@pytest.fixture
+def flow_github(gitea: FakeGitea) -> Generator[FakeGitea]:
+    """The fake server, standing in for the GitHub client of the config flow and of setup."""
+
+    def create(session, token):
+        gitea.token = token
+        return gitea
+
+    with (
+        patch("custom_components.gitea_marketplace.config_flow.GitHubClient", side_effect=create),
+        patch("custom_components.gitea_marketplace.GitHubClient", side_effect=create),
+    ):
+        yield gitea
+
+
+async def test_github_setup(hass: HomeAssistant, flow_github: FakeGitea, config_dir: str) -> None:
+    result = await start(hass, FORGE_GITHUB)
+    assert result["step_id"] == "github"
+
+    flow_github.valid_token = "github-token"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: "wrong"})
+    assert result["errors"] == {"base": "invalid_auth"}
+
+    flow_github.fail_with = GiteaConnectionError("down")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: "github-token"})
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    flow_github.fail_with = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_TOKEN: "github-token", CONF_UPDATE_INTERVAL: 6}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == f"{USERNAME} @ github.com"
+    assert result["data"] == {
+        CONF_FORGE: FORGE_GITHUB,
+        CONF_URL: "https://github.com",
+        CONF_USERNAME: USERNAME,
+        CONF_TOKEN: "github-token",
+        CONF_VERIFY_SSL: True,
+    }
+    assert result["options"][CONF_UPDATE_INTERVAL] == 6
+    assert result["result"].unique_id == f"github.com:{USERNAME}"
+
+
+async def test_github_reconfigure_and_options(hass: HomeAssistant, flow_github: FakeGitea, config_dir: str) -> None:
+    result = await start(hass, FORGE_GITHUB)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: TOKEN})
+    await hass.async_block_till_done()
+    entry = result["result"]
+
+    # Only the token can change: GitHub's address is fixed.
+    result = await start_reconfigure(hass, entry)
+    assert result["step_id"] == "reconfigure_github"
+    flow_github.valid_token = "new-token"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: "new-token"})
+    await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_TOKEN] == "new-token"
+    assert entry.data[CONF_URL] == "https://github.com"
+
+    # GitHub has no "every public repository" switch.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
+    assert CONF_INCLUDE_PUBLIC_REPOSITORIES not in {str(key) for key in result["data_schema"].schema}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_UPDATE_INTERVAL: 3, CONF_DISCOVERY: False, CONF_INCLUDE_PRERELEASES: True, CONF_TRACK_BLUEPRINTS: True},
+    )
+    await hass.async_block_till_done()
+    assert entry.options[CONF_UPDATE_INTERVAL] == 3

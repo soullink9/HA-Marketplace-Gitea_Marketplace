@@ -101,8 +101,8 @@ async def test_prerelease_detection(hass: HomeAssistant, gitea: FakeGitea, confi
 
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_INCLUDE_PRERELEASES: True})
-    # As the panel does it: the running coordinator syncs with the new options.
-    await entry.runtime_data.async_apply_options()
+    # As the options flow does it: the entry reloads with the new options.
+    await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
     state = hass.states.get("update.example")

@@ -185,18 +185,6 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
             translation_placeholders={"url": self.client.base_url},
         )
 
-    async def async_apply_options(self) -> None:
-        """Use changed options at once, without reloading the entry.
-
-        Discovery, pre-releases and the repositories added by hand are read
-        from the options on every sync, so a sync is enough; only the
-        schedule has to be set again. The repository caches are kept, so
-        this is much quicker than a reload's full rescan.
-        """
-        hours = self.config_entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS)
-        self.update_interval = update_interval(hours)
-        await self.async_refresh()
-
     async def _async_list_repositories(self) -> list[dict[str, Any]]:
         """The repositories discovery offers; empty with discovery off.
 

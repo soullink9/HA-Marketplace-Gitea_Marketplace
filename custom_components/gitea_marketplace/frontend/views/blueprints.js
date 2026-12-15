@@ -1,0 +1,98 @@
+// Blueprints: every saved blueprint Gitea Marketplace follows (one with a
+// source link), those with an update first, and the details of one.
+
+import { actionButton, escapeHtml, link } from "../lib/html.js";
+import { sortBlueprints } from "../lib/filter.js";
+import { listSection } from "../components/integration-list.js";
+import { releaseNotes } from "../components/release-list.js";
+import { toolbar } from "./integrations.js";
+
+const DOMAIN_NAMES = { automation: "Automation", script: "Script" };
+
+/** "Automation blueprint", "Script blueprint", or the domain as it is. */
+export function blueprintKind(blueprint) {
+  return `${DOMAIN_NAMES[blueprint.domain] || blueprint.domain} blueprint`;
+}
+
+function blueprintIcon(size = "small") {
+  return `<div class="icon ${size} placeholder blueprint-icon" aria-hidden="true">B</div>`;
+}
+
+/** True if the blueprint matches every word of the search. */
+function matches(blueprint, search) {
+  const words = String(search || "").toLowerCase().split(/\s+/).filter(Boolean);
+  const text = [blueprint.name, blueprint.domain, blueprint.path].join(" ").toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+export function blueprintRow(blueprint) {
+  const data = { key: blueprint.key };
+  const update = blueprint.update_available ? actionButton("update-blueprint", "Update", data, "primary") : "";
+  const label = blueprint.update_available
+    ? `Gitea Marketplace · ${blueprint.available_version} available`
+    : `Gitea Marketplace · ${blueprintKind(blueprint)}`;
+  const problem = blueprint.problem
+    ? ` <span class="badge warning" title="${escapeHtml(blueprint.problem)}">Source unavailable</span>`
+    : "";
+  return `
+    <li class="row" data-blueprint="${escapeHtml(blueprint.key)}">
+      ${blueprintIcon()}
+      <div class="row-text">
+        <span class="row-name">${escapeHtml(blueprint.name)}${problem}</span>
+        <span class="row-managed">${escapeHtml(label)}</span>
+      </div>
+      <div class="actions">${update}${actionButton("blueprint-details", "Details", data, "secondary")}</div>
+    </li>`;
+}
+
+/** state.blueprintsEnabled is false while "Follow blueprint updates" is off. */
+export function blueprintsView(state) {
+  if (state.blueprintsEnabled === false) {
+    return `<div class="empty-state"><p>Blueprint updates are turned off. Turn on <strong>Follow blueprint updates</strong> in Settings &gt; Devices &amp; services &gt; Gitea Marketplace &gt; Configure.</p></div>`;
+  }
+  const shown = sortBlueprints(state.blueprints).filter((item) => matches(item, state.search));
+  if (shown.length === 0) {
+    const empty =
+      (state.blueprints || []).length === 0
+        ? "No followed blueprints yet. Blueprints imported from a link (Settings &gt; Automations &amp; scenes &gt; Blueprints &gt; Import) show up here."
+        : "No blueprints match the search.";
+    return `${toolbar(state.search)}<div class="empty-state"><p>${empty}</p></div>`;
+  }
+  return `${toolbar(state.search)}${listSection("Followed blueprints", shown.map(blueprintRow))}`;
+}
+
+export function blueprintDetails(blueprint) {
+  const facts = [
+    ["Kind", escapeHtml(blueprintKind(blueprint))],
+    ["File", `<code>blueprints/${escapeHtml(blueprint.domain)}/${escapeHtml(blueprint.path)}</code>`],
+    ["Installed", escapeHtml(blueprint.installed_version)],
+    ["Source", link(blueprint.source_url, blueprint.source_url)],
+  ];
+  if (blueprint.update_available) {
+    facts.splice(3, 0, ["Available", `<strong>${escapeHtml(blueprint.available_version)}</strong>`]);
+  }
+  if (blueprint.problem) {
+    facts.push(["Problem", escapeHtml(blueprint.problem)]);
+  }
+  const rows = facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join("");
+  const update = blueprint.update_available
+    ? actionButton("update-blueprint", "Update", { key: blueprint.key }, "primary")
+    : "";
+  const notes = blueprint.update_available && blueprint.notes
+    ? `<h3 class="section-title">What's new</h3>${releaseNotes(blueprint.notes)}`
+    : "";
+  return `
+    <section class="details">
+      <button type="button" class="back" data-action="back">← Back</button>
+      <header class="hero card">
+        ${blueprintIcon("large")}
+        <div class="title">
+          <h2>${escapeHtml(blueprint.name)}</h2>
+          <p class="description">Followed by Gitea Marketplace</p>
+        </div>
+        <div class="actions">${update}</div>
+      </header>
+      <div class="card facts"><dl>${rows}</dl></div>
+      ${notes}
+    </section>`;
+}

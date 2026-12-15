@@ -1,7 +1,7 @@
-// One integration as a card in the Repositories and Installed views.
+// What an integration's state is, in words, badges and buttons. Used by the
+// details view; the list rows (integration-list.js) show less.
 
-import { actionButton, escapeHtml, formatDate } from "../lib/html.js";
-import { integrationIcon } from "./icon.js";
+import { actionButton } from "../lib/html.js";
 
 /** The status line: installed version, available version, development flag. */
 export function statusText(integration) {
@@ -72,38 +72,4 @@ export function badges(integration) {
     found.push('<span class="badge warning">Repository unavailable</span>');
   }
   return found.length ? `<div class="badges">${found.join("")}</div>` : "";
-}
-
-export function repositoryCard(integration, icons = {}) {
-  const released = formatDate(integration.latest_release_date);
-  const hint = integration.ha_marketplace_managed
-    ? '<p class="hint ha-marketplace-hint">Update it in the Home Assistant Marketplace.</p>'
-    : "";
-  return `
-    <article class="card" data-integration="${escapeHtml(integration.id)}">
-      <header class="card-head">
-        ${integrationIcon(integration, icons[integration.id])}
-        <div class="title">
-          <h3>${escapeHtml(integration.name)}</h3>
-          <p class="meta"><code>${escapeHtml(integration.domain)}</code> · ${escapeHtml(integration.repository)}
-            <span class="instance">@ ${escapeHtml(integration.instance)}</span></p>
-        </div>
-      </header>
-      ${badges(integration)}
-      <p class="description">${escapeHtml(integration.description) || '<span class="empty">No description.</span>'}</p>
-      ${hint}
-      <footer class="card-foot">
-        <p class="status">${escapeHtml(statusText(integration))}${
-          released ? `<span class="date"> · released ${escapeHtml(released)}</span>` : ""
-        }</p>
-        <div class="actions">${cardActions(integration)}</div>
-      </footer>
-    </article>`;
-}
-
-export function cardList(integrations, emptyText, icons = {}) {
-  if (integrations.length === 0) {
-    return `<div class="empty-state"><p>${escapeHtml(emptyText)}</p></div>`;
-  }
-  return `<div class="cards">${integrations.map((item) => repositoryCard(item, icons)).join("")}</div>`;
 }

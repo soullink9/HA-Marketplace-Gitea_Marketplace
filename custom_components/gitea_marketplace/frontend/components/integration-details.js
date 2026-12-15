@@ -2,7 +2,7 @@
 // release history and the install and update controls.
 
 import { escapeHtml, link, actionButton } from "../lib/html.js";
-import { badges, cardActions, statusText } from "./repository-card.js";
+import { badges, cardActions, statusText } from "./status.js";
 import { integrationIcon } from "./icon.js";
 import { releaseList } from "./release-list.js";
 
@@ -66,7 +66,7 @@ export function integrationDetails(details, icon = null) {
   const facts = [
     ["Domain", `<code>${escapeHtml(details.domain)}</code>`],
     ["Repository", link(details.repository_url, details.repository)],
-    ["Gitea", escapeHtml(details.instance)],
+    ["Server", escapeHtml(details.instance)],
     ["Status", escapeHtml(statusText(details))],
   ];
   if (details.installed) {

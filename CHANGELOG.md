@@ -2,6 +2,23 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.14
+
+Gitea Marketplace now needs **Home Assistant 2026.12** or newer, works with **private GitHub repositories**, and has a cleaner panel.
+
+- **GitHub as a source.** Add the integration again and pick **GitHub** to connect a GitHub account with a read-only access token. Integrations in its repositories, private ones too, are discovered, installed and updated exactly like those on a Gitea server, and blueprints linked to its repositories are checked and updated with its token. [Settings](docs/Settings.md#connecting-github) explains the token; [Privacy](docs/Privacy.md) lists the new requests. Setup now starts by asking **A Gitea server** or **GitHub**.
+- **A cleaner panel.** The Integrations tab is a compact list (icon, name, what manages it, **Details**) in three sections: **Installed** (those with an update first, with their **Update** button), **Available**, and **Managed by the Home Assistant Marketplace** at the bottom. Description, versions, releases, Install and Remove are on the details page.
+- **A Blueprints tab** lists every blueprint Gitea Marketplace follows, those with an update first, with **Update** and **Details** (file, versions, source and what's new).
+- **No more Updates and Settings tabs.** Updates are at the top of each tab, and each tab counts its own. Settings live only under **Settings → Devices & services → Gitea Marketplace → Configure**, where they already were; saving there reloads the entry and syncs it at once.
+- **Restart from the repair.** The "Restart required" repair after an install, update or removal now has a **Restart** button, as the Home Assistant Marketplace's own repair does, instead of only Ignore.
+
+### Repository
+
+- Minimum Home Assistant 2026.11.0 → 2026.12.0 (`hacs.json`, README, Installation, CONTRIBUTING); Home Assistant 2026.12.2 is current. Checked and already current: `actions/setup-python` v7.1.0, `home-assistant/actions/hassfest` 2026.11.0 (its newest tag), `hacs/action` at `1ebf01c`, ruff 0.17.7 and mypy 2.4.1. `pytest-homeassistant-custom-component` stays at 0.13.375 (Home Assistant 2026.10.4), still its newest release. The Gitea jobs' `python:3.14-trixie` image moves to its new digest (still Python 3.14.11, rebuilt on 2026-12-08 with newer Debian trixie packages).
+- New `github.py` (`GitHubClient`, a `GiteaClient` that changes only what differs: headers, paging, raw files, archives and attachments through a redirect, rate limits, file links) and `repairs.py` (the restart fix flow); `manifest.json` now depends on `repairs`. New config entry key `forge` (`gitea` or `github`); entries without it are Gitea servers, so no migration is needed.
+- Removed the panel's settings WebSocket commands (`settings`, `settings/update`, `repository/add`, `repository/remove`) and the coordinator's `async_apply_options`, which only they used.
+- Panel: new `views/integrations.js`, `views/blueprints.js` and `components/integration-list.js`; `components/repository-card.js` is now `components/status.js`; the Repositories, Installed, Updates and Settings views are gone. Tests: new `test_github.py`, `test_repairs.py`, `frontend/integrations.test.mjs` and `frontend/blueprints.test.mjs`; config flow tests for GitHub.
+
 ## 2026.12.13
 
 Gitea Marketplace now meets every rule of Home Assistant's integration quality scale up to **Platinum**: Bronze, Silver, Gold and Platinum. How it installs and updates integrations doesn't change.

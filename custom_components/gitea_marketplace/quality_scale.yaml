@@ -101,7 +101,7 @@ rules:
   discovery:
     status: exempt
     comment: |
-      Gitea doesn't announce itself over zeroconf, SSDP, DHCP or any other
+      Neither Gitea nor GitHub announces itself over zeroconf, SSDP, DHCP or any other
       discovery protocol Home Assistant supports, and needs an access token anyway.
   docs-data-update:
     status: done
@@ -154,7 +154,9 @@ rules:
   reconfiguration-flow: done
   repair-issues:
     status: done
-    comment: A repair asks for a restart after an integration was installed, updated or removed.
+    comment: |
+      A repair asks for a restart after an integration was installed, updated or
+      removed; its fix flow (repairs.py) restarts Home Assistant after a confirmation.
   stale-devices:
     status: exempt
     comment: |

@@ -2,7 +2,7 @@
 
 It follows the install records where an entity needs to (the status
 sensors and the integration update entities), describes the device of one
-Gitea instance, and opts in to Home Assistant 2026.11's in-place entity ID
+Gitea server or GitHub account, and opts in to Home Assistant 2026.11's in-place entity ID
 changes.
 """
 
@@ -16,12 +16,12 @@ from .coordinator import GiteaMarketplaceCoordinator
 
 
 def instance_device_info(coordinator: GiteaMarketplaceCoordinator) -> DeviceInfo:
-    """Return the device of one Gitea instance (a service, not hardware)."""
+    """Return the device of one Gitea server or GitHub account (a service, not hardware)."""
     entry = coordinator.config_entry
     return DeviceInfo(
         identifiers={(DOMAIN, entry.entry_id)},
         name=f"{NAME} {coordinator.instance}",
-        manufacturer="Gitea",
+        manufacturer=coordinator.client.forge,
         entry_type=DeviceEntryType.SERVICE,
         configuration_url=entry.data[CONF_URL],
     )

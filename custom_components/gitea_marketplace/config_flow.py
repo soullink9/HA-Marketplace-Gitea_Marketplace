@@ -1,12 +1,14 @@
-"""Config flow: connect to a Gitea server, and change settings later.
+"""Config flow: connect to a Gitea server or a GitHub account, and change settings later.
 
-Setup asks for the Gitea URL, the username, a personal access token,
-certificate verification and the update interval. The token is checked
+Setup first asks which: a Gitea server (its URL, the username, a personal
+access token, certificate verification and the update interval) or GitHub
+(a personal access token and the update interval). The token is checked
 against the server before anything is saved, and is kept only in the config
 entry (Home Assistant's storage for credentials).
 
-The options flow changes the update interval, discovery and pre-releases,
-and adds or removes repositories by hand.
+The options flow is the only place for settings: the update interval,
+discovery, pre-releases and blueprint updates, and repositories added or
+removed by hand. The panel has no settings of its own.
 """
 
 from collections.abc import Mapping
@@ -37,6 +39,7 @@ from .api import (
 )
 from .const import (
     CONF_DISCOVERY,
+    CONF_FORGE,
     CONF_INCLUDE_PRERELEASES,
     CONF_INCLUDE_PUBLIC_REPOSITORIES,
     CONF_NAME,
@@ -56,10 +59,13 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL_HOURS,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
+    FORGE_GITEA,
+    FORGE_GITHUB,
     MAX_UPDATE_INTERVAL_HOURS,
     MIN_UPDATE_INTERVAL_HOURS,
     NAME,
 )
+from .github import GITHUB_URL, GitHubClient
 from .repository import async_check_repository_access
 
 EXAMPLE_URL = "https://gitea.example.com"
@@ -77,10 +83,25 @@ class UsernameMismatch(Exception):
     """The token belongs to another account than the username given."""
 
 
-async def async_validate_credentials(hass: HomeAssistant, url: str, username: str, token: str, verify_ssl: bool) -> str:
-    """Check the token against Gitea; return the account's login name."""
+async def async_validate_credentials(
+    hass: HomeAssistant,
+    url: str,
+    username: str | None,
+    token: str,
+    verify_ssl: bool,
+    forge: str = FORGE_GITEA,
+) -> str:
+    """Check the token against Gitea or GitHub; return the account's login name.
+
+    With a username, the token must belong to that account. A new GitHub
+    account has none: the token says whose it is.
+    """
     session = async_get_clientsession(hass, verify_ssl=verify_ssl)
-    client = GiteaClient(session, url, token)
+    client: GiteaClient
+    if forge == FORGE_GITHUB:
+        client = GitHubClient(session, token)
+    else:
+        client = GiteaClient(session, url, token)
     try:
         user = await client.get_user()
     except GiteaAuthError as err:
@@ -88,7 +109,7 @@ async def async_validate_credentials(hass: HomeAssistant, url: str, username: st
     except GiteaError as err:
         raise CannotConnect from err
     login = user.get("login") or ""
-    if login.lower() != username.strip().lower():
+    if not login or (username is not None and login.lower() != username.strip().lower()):
         raise UsernameMismatch
     return login
 
@@ -132,8 +153,22 @@ def _interval_selector() -> selector.NumberSelector:
     )
 
 
+def _token_selector() -> selector.TextSelector:
+    return selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+
+
+def _forge(entry: ConfigEntry) -> str:
+    """Whether an entry is a Gitea server or GitHub (older entries are Gitea)."""
+    forge: str = entry.data.get(CONF_FORGE, FORGE_GITEA)
+    return forge
+
+
+def _forge_name(entry: ConfigEntry) -> str:
+    return "GitHub" if _forge(entry) == FORGE_GITHUB else "Gitea"
+
+
 class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Connect Home Assistant to a Gitea server."""
+    """Connect Home Assistant to a Gitea server or a GitHub account."""
 
     # Bump MINOR_VERSION (or VERSION, for a change older code can't read)
     # whenever what is stored in entry.data or entry.options changes, and add
@@ -142,6 +177,60 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
     MINOR_VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask where the integrations come from: a Gitea server or GitHub."""
+        return self.async_show_menu(
+            step_id="user", menu_options=[FORGE_GITEA, FORGE_GITHUB], description_placeholders={"name": NAME}
+        )
+
+    async def async_step_github(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for a GitHub token, and check it."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                login = await async_validate_credentials(
+                    self.hass, GITHUB_URL, None, user_input[CONF_TOKEN], True, FORGE_GITHUB
+                )
+            except InvalidAuth:
+                errors["base"] = "invalid_auth"
+            except CannotConnect, UsernameMismatch:
+                errors["base"] = "cannot_connect"
+            else:
+                await self.async_set_unique_id(f"{instance_id(GITHUB_URL)}:{login.lower()}")
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=f"{login} @ {instance_id(GITHUB_URL)}",
+                    data={
+                        CONF_FORGE: FORGE_GITHUB,
+                        CONF_URL: GITHUB_URL,
+                        CONF_USERNAME: login,
+                        CONF_TOKEN: user_input[CONF_TOKEN],
+                        CONF_VERIFY_SSL: True,
+                    },
+                    options={
+                        CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL]),
+                        CONF_DISCOVERY: DEFAULT_DISCOVERY,
+                        CONF_INCLUDE_PRERELEASES: DEFAULT_INCLUDE_PRERELEASES,
+                        CONF_REPOSITORIES: [],
+                    },
+                )
+
+        defaults = user_input or {}
+        return self.async_show_form(
+            step_id="github",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required(CONF_TOKEN): _token_selector(),
+                    probatio.Required(
+                        CONF_UPDATE_INTERVAL,
+                        default=defaults.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS),
+                    ): _interval_selector(),
+                }
+            ),
+            errors=errors,
+            description_placeholders={"name": NAME},
+        )
+
+    async def async_step_gitea(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the Gitea address, account and token, and check them."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -165,6 +254,7 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(
                     title=f"{login} @ {instance_id(url)}",
                     data={
+                        CONF_FORGE: FORGE_GITEA,
                         CONF_URL: url,
                         CONF_USERNAME: login,
                         CONF_TOKEN: user_input[CONF_TOKEN],
@@ -186,9 +276,7 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
                     selector.TextSelectorConfig(type=selector.TextSelectorType.URL)
                 ),
                 probatio.Required(CONF_USERNAME, default=defaults.get(CONF_USERNAME, "")): str,
-                probatio.Required(CONF_TOKEN): selector.TextSelector(
-                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
-                ),
+                probatio.Required(CONF_TOKEN): _token_selector(),
                 probatio.Required(
                     CONF_UPDATE_INTERVAL,
                     default=defaults.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS),
@@ -197,7 +285,7 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(
-            step_id="user",
+            step_id="gitea",
             data_schema=schema,
             errors=errors,
             # Example addresses go in as placeholders: hassfest refuses URLs
@@ -221,6 +309,7 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
                     entry.data[CONF_USERNAME],
                     user_input[CONF_TOKEN],
                     entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+                    _forge(entry),
                 )
             except InvalidAuth:
                 errors["base"] = "invalid_auth"
@@ -233,17 +322,12 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=probatio.Schema(
-                {
-                    probatio.Required(CONF_TOKEN): selector.TextSelector(
-                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
-                    )
-                }
-            ),
+            data_schema=probatio.Schema({probatio.Required(CONF_TOKEN): _token_selector()}),
             errors=errors,
             description_placeholders={
                 CONF_USERNAME: entry.data[CONF_USERNAME],
                 CONF_URL: entry.data[CONF_URL],
+                "forge": _forge_name(entry),
             },
         )
 
@@ -255,12 +339,21 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
         record and repository id is tied to it.
         """
         entry = self._get_reconfigure_entry()
+        github = _forge(entry) == FORGE_GITHUB
         errors: dict[str, str] = {}
         if user_input is not None:
+            if github:
+                # GitHub's address never changes; only the token can.
+                user_input = {CONF_URL: GITHUB_URL, CONF_VERIFY_SSL: True, **user_input}
             url = normalize_base_url(user_input[CONF_URL])
             try:
                 login = await async_validate_credentials(
-                    self.hass, url, entry.data[CONF_USERNAME], user_input[CONF_TOKEN], user_input[CONF_VERIFY_SSL]
+                    self.hass,
+                    url,
+                    entry.data[CONF_USERNAME],
+                    user_input[CONF_TOKEN],
+                    user_input[CONF_VERIFY_SSL],
+                    _forge(entry),
                 )
             except InvalidAuth:
                 errors["base"] = "invalid_auth"
@@ -281,6 +374,13 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
 
         defaults = user_input or entry.data
+        if github:
+            return self.async_show_form(
+                step_id="reconfigure_github",
+                data_schema=probatio.Schema({probatio.Required(CONF_TOKEN): _token_selector()}),
+                errors=errors,
+                description_placeholders={CONF_USERNAME: entry.data[CONF_USERNAME]},
+            )
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=probatio.Schema(
@@ -288,15 +388,17 @@ class GiteaMarketplaceConfigFlow(ConfigFlow, domain=DOMAIN):
                     probatio.Required(CONF_URL, default=defaults.get(CONF_URL, "")): selector.TextSelector(
                         selector.TextSelectorConfig(type=selector.TextSelectorType.URL)
                     ),
-                    probatio.Required(CONF_TOKEN): selector.TextSelector(
-                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
-                    ),
+                    probatio.Required(CONF_TOKEN): _token_selector(),
                     probatio.Required(CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)): bool,
                 }
             ),
             errors=errors,
             description_placeholders={CONF_USERNAME: entry.data[CONF_USERNAME], CONF_URL: entry.data[CONF_URL]},
         )
+
+    async def async_step_reconfigure_github(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The form of a GitHub account's reconfigure step: only the token."""
+        return await self.async_step_reconfigure(user_input)
 
     @staticmethod
     @callback
@@ -334,28 +436,24 @@ class GiteaMarketplaceOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             options[CONF_UPDATE_INTERVAL] = int(user_input[CONF_UPDATE_INTERVAL])
             options[CONF_DISCOVERY] = user_input[CONF_DISCOVERY]
-            options[CONF_INCLUDE_PUBLIC_REPOSITORIES] = user_input[CONF_INCLUDE_PUBLIC_REPOSITORIES]
+            if CONF_INCLUDE_PUBLIC_REPOSITORIES in user_input:
+                options[CONF_INCLUDE_PUBLIC_REPOSITORIES] = user_input[CONF_INCLUDE_PUBLIC_REPOSITORIES]
             options[CONF_INCLUDE_PRERELEASES] = user_input[CONF_INCLUDE_PRERELEASES]
             options[CONF_TRACK_BLUEPRINTS] = user_input[CONF_TRACK_BLUEPRINTS]
             return self.async_create_entry(data=options)
 
-        return self.async_show_form(
-            step_id="settings",
-            data_schema=probatio.Schema(
-                {
-                    probatio.Required(
-                        CONF_UPDATE_INTERVAL, default=options[CONF_UPDATE_INTERVAL]
-                    ): _interval_selector(),
-                    probatio.Required(CONF_DISCOVERY, default=options[CONF_DISCOVERY]): bool,
-                    probatio.Required(
-                        CONF_INCLUDE_PUBLIC_REPOSITORIES,
-                        default=options[CONF_INCLUDE_PUBLIC_REPOSITORIES],
-                    ): bool,
-                    probatio.Required(CONF_INCLUDE_PRERELEASES, default=options[CONF_INCLUDE_PRERELEASES]): bool,
-                    probatio.Required(CONF_TRACK_BLUEPRINTS, default=options[CONF_TRACK_BLUEPRINTS]): bool,
-                }
-            ),
-        )
+        fields: dict[Any, Any] = {
+            probatio.Required(CONF_UPDATE_INTERVAL, default=options[CONF_UPDATE_INTERVAL]): _interval_selector(),
+            probatio.Required(CONF_DISCOVERY, default=options[CONF_DISCOVERY]): bool,
+        }
+        # GitHub can't list every public repository (see github.py).
+        if _forge(self.config_entry) == FORGE_GITEA:
+            fields[
+                probatio.Required(CONF_INCLUDE_PUBLIC_REPOSITORIES, default=options[CONF_INCLUDE_PUBLIC_REPOSITORIES])
+            ] = bool
+        fields[probatio.Required(CONF_INCLUDE_PRERELEASES, default=options[CONF_INCLUDE_PRERELEASES])] = bool
+        fields[probatio.Required(CONF_TRACK_BLUEPRINTS, default=options[CONF_TRACK_BLUEPRINTS])] = bool
+        return self.async_show_form(step_id="settings", data_schema=probatio.Schema(fields))
 
     async def async_step_add_repository(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Add a repository by hand, once Gitea confirms the account can read it."""

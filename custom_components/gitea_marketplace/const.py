@@ -18,6 +18,11 @@ CONF_URL: Final = "url"
 CONF_USERNAME: Final = "username"
 CONF_TOKEN: Final = "token"
 CONF_VERIFY_SSL: Final = "verify_ssl"
+# Which kind of server the entry is: a Gitea server or GitHub. Entries made
+# before GitHub was supported have no forge and are Gitea servers.
+CONF_FORGE: Final = "forge"
+FORGE_GITEA: Final = "gitea"
+FORGE_GITHUB: Final = "github"
 
 # Config entry options (changeable later, in the options flow or the panel).
 CONF_UPDATE_INTERVAL: Final = "update_interval"
