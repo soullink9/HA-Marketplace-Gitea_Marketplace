@@ -1,7 +1,7 @@
 // The details view of one integration: description, repository, versions,
 // release history and the install and update controls.
 
-import { escapeHtml, link, actionButton } from "../lib/html.js";
+import { downloadsText, escapeHtml, link, actionButton } from "../lib/html.js";
 import { badges, cardActions, statusText } from "./status.js";
 import { integrationIcon } from "./icon.js";
 import { releaseList } from "./release-list.js";
@@ -92,7 +92,7 @@ export function sourcesCard(details) {
       <li class="row" data-source="${escapeHtml(source.id)}">
         <div class="row-text">
           <span class="row-name">${escapeHtml(source.instance)}</span>
-          <span class="row-managed">${link(source.repository_url, source.repository)} · ${version}</span>
+          <span class="row-managed">${link(source.repository_url, source.repository)} · ${version}${source.downloads_total != null ? ` · ${escapeHtml(downloadsText(source.downloads_total))} in all` : ""}</span>
         </div>
         <div class="actions">${action}</div>
       </li>`;
@@ -106,6 +106,23 @@ export function sourcesCard(details) {
     <ul class="rows sources">${items.join("")}</ul>`;
 }
 
+/**
+ * The Downloads fact: the release on offer and all releases together, as
+ * Gitea or GitHub count them (attachment downloads only). Read from the
+ * server; Gitea Marketplace counts nothing itself.
+ */
+export function downloadsFact(details) {
+  if ((details.releases || []).length === 0) {
+    return null;
+  }
+  if (details.downloads_total === null || details.downloads_total === undefined) {
+    return "Not counted (its releases have no attachments; source archive downloads aren't counted)";
+  }
+  const latest = downloadsText(details.downloads_latest);
+  const total = `${downloadsText(details.downloads_total)} across all releases`;
+  return latest ? `${latest} of this release · ${total}` : total;
+}
+
 export function integrationDetails(details, icon = null) {
   const facts = [
     ["Domain", `<code>${escapeHtml(details.domain)}</code>`],
@@ -115,6 +132,10 @@ export function integrationDetails(details, icon = null) {
   ];
   if (details.installed) {
     facts.push(["Installed from", escapeHtml(details.installed_ref)]);
+  }
+  const downloads = downloadsFact(details);
+  if (downloads) {
+    facts.push(["Downloads", escapeHtml(downloads)]);
   }
   if (details.homeassistant) {
     facts.push(["Needs Home Assistant", escapeHtml(details.homeassistant)]);

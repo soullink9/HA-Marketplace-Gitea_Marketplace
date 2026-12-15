@@ -2,6 +2,14 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.14.7
+
+- **Download counts.** An integration's details show **Downloads**: the downloads of the release on offer and the total across all releases, as Gitea or GitHub count them. Each release shows its own count, and each repository under **Sources** its total. Only release attachments are counted by the servers (not source archives), so releases without attachments show "Not counted". The numbers come with the release list Gitea Marketplace already reads; nothing new is sent anywhere. See [Download counts](docs/Usage.md#the-gitea-marketplace-panel).
+
+### Repository
+
+- `repository.py`: `release_downloads` (sum of the attachments' `download_count`) fills the new `Release.downloads`; `download_totals` gives the latest and total. The `integrations` and `integration` WebSocket results carry `downloads_latest` and `downloads_total` (also per source). Panel: `downloadsText` in `lib/html.js`, `downloadsFact` in `components/integration-details.js`, counts in the release list. Tests in `test_sources.py` and `frontend/integrations.test.mjs`.
+
 ## 2026.12.14.6
 
 - **No more duplicate integrations with Gitea and GitHub both set up.** An integration found in two repositories (for example a Gitea repository and its push mirror on GitHub) is now one row instead of two. Its details have a **Sources** section: before installing, pick the repository with **Install from here**; once installed, it shows which one it came from (the row says the server too, as in "Gitea Marketplace · git.home.lan") and offers **Switch to this source** for the other. See [The same integration in several repositories](docs/Usage.md#what-is-offered).

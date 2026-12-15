@@ -60,6 +60,18 @@ export function formatDate(value) {
   return date.toLocaleDateString();
 }
 
+/**
+ * A download count in words: "1 download", "1,234 downloads". Gitea and
+ * GitHub count downloads of release attachments only, so null (nothing
+ * counted) is "" and the caller says so.
+ */
+export function downloadsText(count) {
+  if (count === null || count === undefined) {
+    return "";
+  }
+  return `${Number(count).toLocaleString("en-US")} download${count === 1 ? "" : "s"}`;
+}
+
 /** A button that triggers a panel action, with its data as attributes. */
 export function actionButton(action, label, data = {}, kind = "") {
   const attributes = Object.entries(data)

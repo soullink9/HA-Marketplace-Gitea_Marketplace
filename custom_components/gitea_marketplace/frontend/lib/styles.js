@@ -165,7 +165,7 @@ export const styles = `
   .hero .title { min-width: 0; flex: 1; }
   .card h3 { margin: 0; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { margin: 2px 0 0; color: var(--gm-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .instance, .date, .version { color: var(--gm-muted); font-size: 13px; }
+  .instance, .date, .version, .downloads { color: var(--gm-muted); font-size: 13px; }
   .description { margin: 0; flex: 1; line-height: 1.45; color: var(--primary-text-color); }
   .hint { margin: 0; font-size: 13px; }
   .status { margin: 0; font-size: 14px; color: var(--gm-muted); }

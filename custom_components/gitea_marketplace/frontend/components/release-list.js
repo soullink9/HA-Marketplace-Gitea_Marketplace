@@ -1,6 +1,6 @@
 // The release history of an integration, with release notes.
 
-import { actionButton, escapeHtml, formatDate, link } from "../lib/html.js";
+import { actionButton, downloadsText, escapeHtml, formatDate, link } from "../lib/html.js";
 
 /**
  * Release notes are shown as plain text with their line breaks kept.
@@ -23,6 +23,7 @@ export function releaseList(details) {
       badges.push('<span class="badge installed">Installed</span>');
     }
     const date = formatDate(release.published_at);
+    const downloads = downloadsText(release.downloads);
     // The Home Assistant Marketplace manages it: versions are chosen there.
     const install = details.ha_marketplace_managed
       ? ""
@@ -33,6 +34,7 @@ export function releaseList(details) {
           <h4>${link(release.url, release.name || release.tag)}</h4>
           <span class="version">${escapeHtml(release.version)}</span>
           ${date ? `<span class="date">${escapeHtml(date)}</span>` : ""}
+          ${downloads ? `<span class="downloads">${escapeHtml(downloads)}</span>` : ""}
           <div class="badges">${badges.join("")}</div>
           <span class="spacer"></span>
           ${install}

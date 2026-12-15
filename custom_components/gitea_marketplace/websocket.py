@@ -20,7 +20,7 @@ from .icons import png_data_url
 from .installer import ExistingInstallationError, HaMarketplaceManagedError, InstallError
 from .manager import GiteaMarketplace
 from .models import InstallRecord, Integration, Repository, integration_id
-from .repository import pending_update
+from .repository import download_totals, pending_update
 from .version import is_newer
 
 PREFIX = DOMAIN
@@ -90,6 +90,7 @@ def _integration_summary(
 
     available = repository.available if repository else None
     latest = repository.latest_release if repository else None
+    downloads_latest, downloads_total = download_totals(repository.releases, latest) if repository else (None, None)
     installed = record if managed_here else None
     present = marketplace.installer.is_present(domain)
     ha_marketplace = marketplace.ha_marketplace_entry(domain)
@@ -106,6 +107,9 @@ def _integration_summary(
         "available_ref": available.ref if available else None,
         "available_development": available.is_development if available else False,
         "latest_release_date": latest.published_at if latest else None,
+        # Read from Gitea or GitHub (release attachments only); never counted or sent by us.
+        "downloads_latest": downloads_latest,
+        "downloads_total": downloads_total,
         "update_available": installed is not None and pending_update(installed, repository),
         # custom_components/<domain> exists but isn't managed from this
         # repository: installing needs confirmation to replace it.
@@ -149,6 +153,8 @@ SOURCE_FIELDS = (
     "available_version",
     "available_ref",
     "available_development",
+    "downloads_latest",
+    "downloads_total",
     "reachable",
 )
 

@@ -130,7 +130,30 @@ def release_from_gitea(data: dict[str, Any]) -> Release:
         published_at=data.get("published_at") or data.get("created_at"),
         prerelease=bool(data.get("prerelease")),
         is_release=True,
+        downloads=release_downloads(data),
     )
+
+
+def release_downloads(data: dict[str, Any]) -> int | None:
+    """The download count of a release: the sum over its attachments (Gitea and GitHub alike).
+
+    None without attachments: neither counts downloads of the source
+    archives, so a release installed from its archive has no count.
+    """
+    assets = data.get("assets")
+    if not isinstance(assets, list) or not assets:
+        return None
+    return sum(
+        count
+        for asset in assets
+        if isinstance(asset, dict) and isinstance(count := asset.get("download_count"), int) and count >= 0
+    )
+
+
+def download_totals(releases: list[Release], latest: Release | None) -> tuple[int | None, int | None]:
+    """(downloads of the latest release, downloads of all releases); None where nothing is counted."""
+    counted = [release.downloads for release in releases if release.downloads is not None]
+    return (latest.downloads if latest else None), (sum(counted) if counted else None)
 
 
 def development_version(branch: str, commit: str | None) -> str:

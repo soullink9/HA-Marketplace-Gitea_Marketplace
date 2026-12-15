@@ -1,4 +1,4 @@
-"""One integration in several repositories (a Gitea repository and its GitHub mirror): one row, a choice of source."""
+"""One integration in several repositories (a Gitea repository and its GitHub mirror), and download counts."""
 
 from pathlib import Path
 
@@ -54,6 +54,8 @@ async def test_the_same_integration_twice_is_one_row(
         "available_version": "1.2.0",
         "available_ref": "v1.2.0",
         "available_development": False,
+        "downloads_latest": None,
+        "downloads_total": None,
         "reachable": True,
     }
 
@@ -91,6 +93,8 @@ def row(source: str, instance: str = INSTANCE, version: str | None = "1.0.0", in
         "available_version": version,
         "available_ref": f"v{version}" if version else None,
         "available_development": False,
+        "downloads_latest": None,
+        "downloads_total": None,
         "reachable": True,
     }
 
@@ -121,3 +125,53 @@ def test_merge_keeps_other_integrations_apart_and_in_order() -> None:
     assert merged[1]["instance"] == "git.home.lan"
     assert [source["instance"] for source in merged[1]["sources"]] == ["git.home.lan", "github.com"]
     assert len(merged[0]["sources"]) == 1
+
+
+# ----------------------------------------------------------------------
+# Download counts, as Gitea and GitHub report them
+# ----------------------------------------------------------------------
+
+
+def test_release_downloads_add_up_the_attachments() -> None:
+    from custom_components.gitea_marketplace.repository import release_downloads
+
+    assert release_downloads({"assets": [{"download_count": 3}, {"download_count": 4}]}) == 7
+    assert release_downloads({"assets": [{"download_count": 3}, {"download_count": -1}, {"name": "x"}, "junk"]}) == 3
+    assert release_downloads({"assets": []}) is None
+    assert release_downloads({}) is None
+
+
+async def test_download_counts_in_the_panel(
+    hass: HomeAssistant, hass_ws_client, gitea: FakeGitea, config_dir: str
+) -> None:
+    repo = add_example(gitea, "owner", "1.2.0")
+    repo.add_release("v1.0.0", integration_files("example", "1.0.0"))
+    repo.add_release("v1.1.0", integration_files("example", "1.1.0"))  # no attachments: not counted
+    repo.add_release("v1.3.0", integration_files("example", "1.3.0"))
+    by_tag = {release["tag_name"]: release for release in repo.releases}
+    by_tag["v1.3.0"]["assets"] = [{"name": "example.zip", "download_count": 40}]
+    by_tag["v1.2.0"]["assets"] = [
+        {"name": "example.zip", "download_count": 100},
+        {"name": "a.txt", "download_count": 2},
+    ]
+    by_tag["v1.0.0"]["assets"] = [{"name": "example.zip", "download_count": 8}]
+    ws = await client_for(hass, hass_ws_client)
+
+    [row] = (await ws("integrations"))["result"]["integrations"]
+    assert (row["downloads_latest"], row["downloads_total"]) == (40, 150)
+    assert row["sources"][0]["downloads_total"] == 150
+
+    details = (await ws("integration", integration_id=EXAMPLE_ID))["result"]
+    assert {release["tag"]: release["downloads"] for release in details["releases"]} == {
+        "v1.3.0": 40,
+        "v1.2.0": 102,
+        "v1.1.0": None,
+        "v1.0.0": 8,
+    }
+
+
+async def test_no_attachments_no_counts(hass: HomeAssistant, hass_ws_client, gitea: FakeGitea, config_dir: str) -> None:
+    add_example(gitea, "owner", "1.2.0")
+    ws = await client_for(hass, hass_ws_client)
+    [row] = (await ws("integrations"))["result"]["integrations"]
+    assert (row["downloads_latest"], row["downloads_total"]) == (None, None)

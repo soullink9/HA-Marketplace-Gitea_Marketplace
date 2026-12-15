@@ -15,6 +15,8 @@ Gitea Marketplace needs no account anywhere, sends no usage data and has no trac
 
 Integration icons are fetched by Home Assistant from your Gitea server (or read from `custom_components`) and handed to the panel as image data, so your browser asks no outside icon service, such as Home Assistant's brands server, which would learn which integrations you look at. The icons of the update entities in **Settings → Updates** come from your Home Assistant too: the installed integration's own `brand/icon.png`, or a picture that ships with Gitea Marketplace, through a signed link that works only while Home Assistant runs. Nothing is asked of Home Assistant's brands server for them.
 
+The download counts in the panel are the numbers Gitea and GitHub already include in each release (the `download_count` of its attachments). Gitea Marketplace only shows them; it keeps no count of its own and reports nothing. As with any download, installing a release attachment is counted by that server.
+
 ## Telemetry
 
 There is none, in the integration or in the repository's workflows and tools. Every workflow sets `GH_TELEMETRY=false` and `DO_NOT_TRACK=1`, and a test (`tests/test_release.py`) fails if a workflow lacks either. What was checked:

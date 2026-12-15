@@ -39,6 +39,9 @@ class Release:
     # False for a tag without a release: tags can be installed but are not
     # treated as published releases (the Marketplace convention).
     is_release: bool = True
+    # How often its attachments were downloaded, as Gitea or GitHub count
+    # it; None when it has no attachments (source archives aren't counted).
+    downloads: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-safe dict, for the panel and diagnostics."""

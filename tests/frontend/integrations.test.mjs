@@ -95,3 +95,24 @@ test("one repository: no Sources section", () => {
   assert.ok(!html.includes(">Sources<"));
   assert.equal(count(html, 'data-action="install"'), 1);
 });
+
+test("download counts: this release and all releases, per release, per source", () => {
+  const releases = [
+    { tag: "v1.3.0", version: "1.3.0", name: "v1.3.0", body: "", downloads: 40 },
+    { tag: "v1.2.0", version: "1.2.0", name: "v1.2.0", body: "", downloads: 1 },
+    { tag: "v1.1.0", version: "1.1.0", name: "v1.1.0", body: "", downloads: null },
+  ];
+  const html = integrationDetails(integration({ releases, downloads_latest: 40, downloads_total: 1234 }));
+  assert.ok(html.includes("40 downloads of this release · 1,234 downloads across all releases"));
+  assert.ok(html.includes('<span class="downloads">1 download</span>'));
+  assert.equal(count(html, 'class="downloads"'), 2);
+
+  const none = integrationDetails(integration({ releases, downloads_latest: null, downloads_total: null }));
+  assert.ok(none.includes("Not counted"));
+  assert.ok(!integrationDetails(integration({ releases: [] })).includes(">Downloads<"));
+
+  const sources = integrationDetails(
+    integration({ ...GITEA, sources: [{ ...GITEA, downloads_total: 7 }, GITHUB], releases: [] }),
+  );
+  assert.ok(sources.includes("· 7 downloads in all"));
+});
