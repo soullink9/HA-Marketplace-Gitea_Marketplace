@@ -104,8 +104,11 @@ test("download counts: this release and all releases, per release, per source", 
   ];
   const html = integrationDetails(integration({ releases, downloads_latest: 40, downloads_total: 1234 }));
   assert.ok(html.includes("40 downloads of this release · 1,234 downloads across all releases"));
-  assert.ok(html.includes('<span class="downloads">1 download</span>'));
-  assert.equal(count(html, 'class="downloads"'), 2);
+  // Only the release shown has its count; another is shown when picked.
+  assert.ok(html.includes('<span class="downloads">40 downloads</span>'));
+  assert.equal(count(html, 'class="downloads"'), 1);
+  const older = integrationDetails(integration({ releases, downloads_latest: 40, downloads_total: 1234 }), null, "v1.2.0");
+  assert.ok(older.includes('<span class="downloads">1 download</span>'));
 
   const none = integrationDetails(integration({ releases, downloads_latest: null, downloads_total: null }));
   assert.ok(none.includes("Not counted"));

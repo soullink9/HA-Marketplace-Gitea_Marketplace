@@ -2,6 +2,15 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.19
+
+- **One release at a time.** An integration's details no longer list every release. **Releases** shows the release on offer (the newest, or the newest stable one when pre-releases are off) with its notes, and a **Version** drop-down shows any other release, tag or the default branch instead, with **Install this version**. The separate **Install a specific version** picker is gone: the drop-down does both. See [Usage](docs/Usage.md#the-gitea-marketplace-panel).
+- **Release notes are formatted.** Release notes and blueprint descriptions are rendered as Markdown, as on Gitea and GitHub (headings, lists, task lists, bold, italic, code, quotes, tables, links, and line breaks kept), instead of raw text. Raw HTML is still shown as text, only http and https links are made, and images become links rather than being loaded. See [Release notes](docs/Usage.md#the-gitea-marketplace-panel) and [Privacy](docs/Privacy.md).
+
+### Repository
+
+- Panel: new `lib/markdown.js` (`renderMarkdown`, no packages); `components/release-list.js` renders the picked version (`releaseList(details, pickedRef)`, `defaultRef`, `installableRefs` moved here); the panel keeps `pickedRefs` per integration and redraws on the `release` drop-down; the `install-selected` form and its submit handler are removed; Markdown styles in `lib/styles.js`. New `frontend/markdown.test.mjs`, updated release-list, details and download tests.
+
 ## 2026.12.14.9
 
 - **The icon stays when you switch sources.** Showing another source of a merged integration (GitHub instead of Gitea, say) lost the icon: the panel had only loaded icons for the rows of the list. It now loads the icon of the source shown, and when that repository has none, shows the icon of another source of the same integration.

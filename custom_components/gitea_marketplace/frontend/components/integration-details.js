@@ -1,42 +1,11 @@
 // The details view of one integration: description, repository, versions,
-// release history and the install and update controls.
+// releases (one at a time, see release-list.js) and the install and update
+// controls.
 
 import { downloadsText, escapeHtml, link, actionButton } from "../lib/html.js";
 import { badges, cardActions, statusText } from "./status.js";
 import { integrationIcon } from "./icon.js";
 import { releaseList } from "./release-list.js";
-
-/** Every ref that can be installed: releases, other tags, and the default branch. */
-export function installableRefs(details) {
-  const refs = (details.releases || []).map((release) => ({
-    ref: release.tag,
-    label: `${release.version}${release.prerelease ? " (pre-release)" : ""}`,
-  }));
-  for (const tag of details.tags || []) {
-    refs.push({ ref: tag, label: `${tag} (tag)` });
-  }
-  if (details.default_branch) {
-    refs.push({ ref: details.default_branch, label: `${details.default_branch} (development)` });
-  }
-  return refs;
-}
-
-function versionPicker(details) {
-  const refs = installableRefs(details);
-  if (refs.length === 0 || details.ha_marketplace_managed) {
-    return "";
-  }
-  const options = refs
-    .map((item) => `<option value="${escapeHtml(item.ref)}">${escapeHtml(item.label)}</option>`)
-    .join("");
-  return `
-    <form class="version-picker" data-action="install-selected" data-id="${escapeHtml(details.id)}">
-      <label>Install a specific version
-        <select name="ref">${options}</select>
-      </label>
-      <button type="submit" class="secondary">Install</button>
-    </form>`;
-}
 
 /**
  * The notice for an integration the Home Assistant Marketplace manages:
@@ -127,7 +96,11 @@ export function downloadsFact(details) {
   return latest ? `${latest} of this release · ${total}` : total;
 }
 
-export function integrationDetails(details, icon = null) {
+/**
+ * The details page. `pickedRef` is the version picked in the Releases
+ * drop-down; without one, the release on offer is shown.
+ */
+export function integrationDetails(details, icon = null, pickedRef = null) {
   const facts = [
     ["Domain", `<code>${escapeHtml(details.domain)}</code>`],
     ["Repository", link(details.repository_url, details.repository)],
@@ -164,9 +137,8 @@ export function integrationDetails(details, icon = null) {
       ${sourcesCard(details)}
       <div class="card facts">
         <dl>${rows}</dl>
-        ${versionPicker(details)}
       </div>
       <h3 class="section-title">Releases</h3>
-      ${releaseList(details)}
+      ${releaseList(details, pickedRef)}
     </section>`;
 }

@@ -53,6 +53,8 @@ class GiteaMarketplacePanel extends HTMLElement {
       // The integration id, or the blueprint key, whose details are shown.
       selected: null,
       selectedBlueprint: null,
+      // Integration id -> the version picked in its Releases drop-down.
+      pickedRefs: {},
       search: "",
       confirm: null,
       busy: false,
@@ -71,7 +73,6 @@ class GiteaMarketplacePanel extends HTMLElement {
       <main></main>
       <div id="dialog"></div>`;
     this.shadowRoot.addEventListener("click", (event) => this._onClick(event));
-    this.shadowRoot.addEventListener("submit", (event) => this._onSubmit(event));
     this.shadowRoot.addEventListener("input", (event) => this._onInput(event));
     this.shadowRoot.addEventListener("change", (event) => this._onInput(event));
     this._onPopState = () => this._applyView(viewFromQuery(window.location.search));
@@ -471,22 +472,14 @@ class GiteaMarketplacePanel extends HTMLElement {
     }
   }
 
-  async _onSubmit(event) {
-    const form = event.target;
-    event.preventDefault();
-    if (this.state.busy) {
-      return;
-    }
-    const data = new FormData(form);
-    if (form.dataset.action === "install-selected") {
-      await this._askToInstallRef(form.dataset.id, data.get("ref"));
-    }
-  }
-
   _onInput(event) {
     const input = event.target.dataset && event.target.dataset.input;
     if (input === "search") {
       this.state.search = event.target.value;
+      this._render();
+    } else if (input === "release" && event.type === "change") {
+      // Show another version in the Releases section.
+      this.state.pickedRefs[event.target.dataset.id] = event.target.value;
       this._render();
     }
   }
@@ -498,7 +491,7 @@ class GiteaMarketplacePanel extends HTMLElement {
   _content() {
     if (this.state.selected && this.state.details[this.state.selected]) {
       const details = this.state.details[this.state.selected];
-      return integrationDetails(details, iconForDetails(this.state.icons, details));
+      return integrationDetails(details, iconForDetails(this.state.icons, details), this.state.pickedRefs[details.id]);
     }
     const blueprint = this.state.selectedBlueprint
       && this.state.blueprints.find((item) => item.key === this.state.selectedBlueprint);

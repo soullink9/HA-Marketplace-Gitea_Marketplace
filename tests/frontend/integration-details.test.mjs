@@ -4,28 +4,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { integrationDetails, installableRefs } from "../../custom_components/gitea_marketplace/frontend/components/integration-details.js";
+import { integrationDetails } from "../../custom_components/gitea_marketplace/frontend/components/integration-details.js";
 
 import { HA_MARKETPLACE_MANAGED, details, integration } from "./fixtures.mjs";
 
-test("details offer every release, other tags and the default branch", () => {
-  const refs = installableRefs(details());
-  assert.deepEqual(
-    refs.map((item) => item.ref),
-    ["v1.3.0", "v1.4.0b1", "v1.0.0", "main"],
-  );
-  assert.ok(refs[3].label.includes("development"));
-  assert.deepEqual(
-    installableRefs(details({ default_branch: null })).map((item) => item.ref),
-    ["v1.3.0", "v1.4.0b1", "v1.0.0"],
-  );
+test("details show one release with a version drop-down, no separate picker", () => {
   const html = integrationDetails(details());
-  assert.ok(html.includes('data-action="install-selected"'));
+  assert.ok(html.includes('data-input="release"'));
+  assert.ok(!html.includes('data-action="install-selected"'));
+  assert.equal(html.split('class="release card"').length - 1, 1);
   assert.ok(html.includes('data-action="install"'));
   assert.ok(!html.includes('data-action="details"'));
+  assert.ok(integrationDetails(details(), null, "v1.4.0b1").includes("Pre-release"));
 });
 
-test("details of a Home Assistant Marketplace integration: notice, discreet take control, no version picker", () => {
+test("details of a Home Assistant Marketplace integration: notice, discreet take control, no install buttons", () => {
   const html = integrationDetails(details({ ...HA_MARKETPLACE_MANAGED }));
   assert.ok(html.includes("ha-marketplace-notice"));
   assert.ok(html.includes("someone/marketplace_thing"));

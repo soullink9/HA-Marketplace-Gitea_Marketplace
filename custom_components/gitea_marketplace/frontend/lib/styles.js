@@ -218,8 +218,6 @@ export const styles = `
   .facts dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; margin: 0; }
   .facts dt { color: var(--gm-muted); }
   .facts dd { margin: 0; overflow-wrap: anywhere; }
-  .version-picker { display: flex; gap: 8px; align-items: end; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--gm-border); flex-wrap: wrap; }
-  .version-picker label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--gm-muted); }
   .section-title { margin: 8px 0 12px; font-size: 18px; font-weight: 500; }
   .sources-hint { margin: 0 0 8px; }
   .source-pick {
@@ -245,22 +243,39 @@ export const styles = `
     font-weight: 500;
   }
   .group-title:first-of-type { margin-top: 8px; }
-  ul.releases { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+  .release-picker { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .release-picker label { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--gm-muted); }
+  .release-picker select { min-width: 220px; max-width: 100%; }
   .release header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .release h4 { margin: 0; font-size: 15px; font-weight: 500; }
+  .release h4 { margin: 0; font-size: 16px; font-weight: 500; }
   .release .spacer { flex: 1; }
-  .notes {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    background: var(--secondary-background-color);
-    border-radius: 8px;
-    padding: 10px 14px;
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.45;
-    max-height: 320px;
-    overflow-y: auto;
-  }
+  .notes { overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; margin: 0; }
+  .notes.empty { color: var(--gm-muted); }
+  /* Blueprint descriptions sit on the page, not in a release card. */
+  .details > .notes { background: var(--gm-surface); border: 1px solid var(--gm-border); border-radius: var(--gm-radius); padding: 16px; }
+  /* Release notes and blueprint descriptions are Markdown (lib/markdown.js). */
+  .markdown > :first-child { margin-top: 0; }
+  .markdown > :last-child { margin-bottom: 0; }
+  .markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre, .markdown .table { margin: 0 0 10px; }
+  .markdown h4, .markdown h5, .markdown h6 { margin: 18px 0 6px; font-weight: 500; line-height: 1.3; }
+  .markdown h4 { font-size: 18px; }
+  .markdown h5 { font-size: 16px; }
+  .markdown h6 { font-size: 14px; }
+  .markdown ul, .markdown ol { padding-left: 22px; }
+  .markdown li + li { margin-top: 3px; }
+  .markdown li > ul, .markdown li > ol { margin: 3px 0 0; }
+  .markdown li.task { list-style: none; margin-left: -20px; }
+  .markdown li.task input { margin: 0 4px 0 0; padding: 0; vertical-align: middle; }
+  .markdown a { color: var(--primary-color); }
+  .markdown code { font-family: var(--code-font-family, ui-monospace, monospace); font-size: 0.9em; background: var(--secondary-background-color); border-radius: 4px; padding: 1px 5px; }
+  .markdown pre { background: var(--secondary-background-color); border-radius: 8px; padding: 10px 14px; overflow-x: auto; }
+  .markdown pre code { background: none; padding: 0; font-size: 13px; }
+  .markdown blockquote { border-left: 3px solid var(--gm-border); padding-left: 12px; color: var(--gm-muted); }
+  .markdown hr { border: 0; border-top: 1px solid var(--gm-border); margin: 14px 0; }
+  .markdown .table { overflow-x: auto; }
+  .markdown table { border-collapse: collapse; font-size: 13px; }
+  .markdown th, .markdown td { border: 1px solid var(--gm-border); padding: 5px 10px; text-align: left; }
+  .markdown th { font-weight: 500; background: var(--secondary-background-color); }
 
   /* Dialog --------------------------------------------------------------- */
   .dialog-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }

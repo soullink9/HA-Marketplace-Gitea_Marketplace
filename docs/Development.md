@@ -36,7 +36,7 @@ custom_components/gitea_marketplace/
   images/            blueprint.png and integration.png (256 px), pictures of the update entities
   frontend/          the panel: plain JavaScript modules, no framework, no build
     gitea-marketplace.js   the <gitea-marketplace-panel> element: state, actions
-    lib/                   WebSocket calls, HTML escaping, filters, confirmations, styles, the route in the address bar
+    lib/                   WebSocket calls, HTML escaping, Markdown, filters, confirmations, styles, the route in the address bar
     views/                 the Integrations tab (three sections) and the Blueprints tab
     components/            list rows, icon, status, details, release list, confirm dialog
 tests/               pytest with Home Assistant's test framework; tests/frontend/ for the panel
@@ -136,7 +136,7 @@ Tests set the integration up the way Home Assistant does and replace the Gitea c
 
 The panel is served from `custom_components/gitea_marketplace/frontend/` as it is: no build step, no framework, no packages. It uses Home Assistant's theme variables for its colours, and talks to Home Assistant only through the WebSocket commands in `websocket.py`. Every file of it is served under `/gitea_marketplace_static/<version>/`, so after an update every module (not only the entry module) has a new URL: a browser never mixes cached files of two versions, and the files may be cached as long as the browser likes.
 
-All text that comes from a repository (names, descriptions, release notes) is escaped before it is shown, and only http and https links are made clickable. Release notes are shown as plain text.
+All text that comes from a repository (names, descriptions, release notes) is escaped before it is shown, and only http and https links are made clickable. Release notes and blueprint descriptions are Markdown, rendered by `lib/markdown.js` (written for the panel, no packages): it escapes every character first, so raw HTML shows as text, HTML comments are dropped, links are made only through `safeUrl`, and images become links rather than being loaded.
 
 ## The icon and logo
 
