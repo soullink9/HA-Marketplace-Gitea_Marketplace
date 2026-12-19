@@ -7,11 +7,22 @@ import { integrationRow, listSection } from "../components/integration-list.js";
 import { integrationSections } from "../lib/filter.js";
 import { actionButton, escapeHtml } from "../lib/html.js";
 
-// checking: a check for updates is running; the rest of the panel stays usable.
+/**
+ * The label of the Check for updates button. checking is false, or the
+ * running check's progress ({ done, total }, total 0 until it is known).
+ */
+export function checkLabel(checking) {
+  if (!checking) {
+    return "Check for updates";
+  }
+  const { done = 0, total = 0 } = checking === true ? {} : checking;
+  return total > 0 ? `Checking for updates… ${Math.min(done, total)} of ${total}` : "Checking for updates…";
+}
+
+// checking: see checkLabel. While it runs only the button waits; the rest
+// of the panel stays usable.
 export function toolbar(search, checking = false) {
-  const check = checking
-    ? actionButton("refresh", "Checking for updates…", {}, "secondary", { disabled: true })
-    : actionButton("refresh", "Check for updates", {}, "secondary");
+  const check = actionButton("refresh", checkLabel(checking), {}, "secondary", { disabled: Boolean(checking) });
   return `
     <div class="toolbar">
       <input type="search" name="search" placeholder="Search" aria-label="Search" value="${escapeHtml(search)}" data-input="search">

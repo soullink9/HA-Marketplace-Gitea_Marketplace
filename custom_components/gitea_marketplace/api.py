@@ -6,10 +6,18 @@ https://example.com/gitea.
 
 The access token is sent in the Authorization header and is never part of a
 URL, a log line or an exception message.
+
+Answers that carry an ETag or Last-Modified are kept in memory (see
+_get_validated), and the next request for the same thing asks "changed
+since?". An unchanged answer is then a bodyless 304, which on GitHub also
+leaves the rate limit alone. Downloads are never kept.
 """
 
 import asyncio
+from collections import OrderedDict
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
+import json
 import logging
 from typing import Any
 from urllib.parse import quote
@@ -17,6 +25,7 @@ from urllib.parse import quote
 import aiohttp
 from yarl import URL
 
+from .check import CURRENT_CHECK
 from .const import (
     DOWNLOAD_TIMEOUT_SECONDS,
     MAX_PAGES,
@@ -30,6 +39,22 @@ _LOGGER = logging.getLogger(__name__)
 
 # Answers that mean "try again in a moment" rather than "this is wrong".
 RETRYABLE_STATUSES = {502, 503, 504}
+
+# The answers kept for "changed since?" requests, per client: at most this
+# many bytes in all (the least recently used go first), and none larger
+# than the per-answer limit.
+VALIDATED_CACHE_MAX_BYTES = 16 * 1024 * 1024
+VALIDATED_CACHE_MAX_ANSWER_BYTES = 1024 * 1024
+
+
+@dataclass(slots=True)
+class _ValidatedAnswer:
+    """An answer kept for the next "changed since?" request."""
+
+    etag: str | None
+    last_modified: str | None
+    body: bytes
+    total_count: str | None  # X-Total-Count of a paged list
 
 
 class GiteaError(Exception):
@@ -157,6 +182,8 @@ class GiteaClient:
         self.base_url = normalize_base_url(base_url)
         self._api_url = f"{self.base_url}/api/v1"
         self._token = token
+        self._validated: OrderedDict[tuple[str, str, tuple[tuple[str, str], ...]], _ValidatedAnswer] = OrderedDict()
+        self._validated_bytes = 0
 
     def file_from_url(self, url: str) -> tuple[str, str, str, str] | None:
         """Split a link to a file on this server into (owner, repository, ref, path).
@@ -183,14 +210,26 @@ class GiteaClient:
         params: dict[str, Any] | None = None,
         timeout: int = REQUEST_TIMEOUT_SECONDS,
         accept: str | None = None,
+        conditions: dict[str, str] | None = None,
     ) -> aiohttp.ClientResponse:
         """GET an API path, retrying rate limits and temporary failures.
 
         accept replaces the Accept header (GitHub serves raw files that way).
-        Returns the response with its body still unread; the caller reads it.
+        conditions are If-None-Match / If-Modified-Since headers; with them a
+        304 is returned as it is. Returns the response with its body still
+        unread; the caller reads it.
+
+        During a check from the panel (see check.py) a rate limit is not
+        waited out: it fails at once, and so does every later request of this
+        client in that check.
         """
         url = f"{self._api_url}{path}"
         headers = self._headers if accept is None else {**self._headers, "Accept": accept}
+        if conditions:
+            headers = {**headers, **conditions}
+        check = CURRENT_CHECK.get()
+        if check is not None and id(self) in check.rate_limited:
+            raise GiteaRateLimitError(f"{self.forge} at {self.base_url} is rate limiting requests; try again later")
         attempt = 0
         while True:
             attempt += 1
@@ -216,7 +255,9 @@ class GiteaClient:
 
             if response.status == 429:
                 response.release()
-                if attempt >= MAX_RETRIES:
+                if check is not None:
+                    check.rate_limited.add(id(self))
+                if attempt >= MAX_RETRIES or check is not None:
                     raise GiteaRateLimitError(
                         f"{self.forge} at {self.base_url} is rate limiting requests; try again later"
                     )
@@ -230,8 +271,61 @@ class GiteaClient:
                 await self._wait_before_retry(attempt, None)
                 continue
 
-            self._raise_for_status(response, path)
+            if response.status == 304 and conditions:
+                return response
+            try:
+                self._raise_for_status(response, path)
+            except GiteaRateLimitError:
+                if check is not None:
+                    check.rate_limited.add(id(self))
+                raise
             return response
+
+    async def _get_validated(
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        accept: str | None = None,
+        max_bytes: int | None = None,
+    ) -> tuple[bytes, str | None]:
+        """GET an API path: (body, X-Total-Count), asking "changed since?" when possible.
+
+        With max_bytes, a larger answer raises GiteaResponseError.
+        """
+        key = (path, accept or "", tuple(sorted((name, str(value)) for name, value in (params or {}).items())))
+        kept = self._validated.get(key)
+        conditions: dict[str, str] = {}
+        if kept is not None:
+            if kept.etag:
+                conditions["If-None-Match"] = kept.etag
+            if kept.last_modified:
+                conditions["If-Modified-Since"] = kept.last_modified
+        response = await self._request(path, params, accept=accept, conditions=conditions)
+        if response.status == 304 and kept is not None:
+            response.release()
+            self._validated.move_to_end(key)
+            return kept.body, kept.total_count
+
+        body = await (self._read_limited(response, max_bytes) if max_bytes is not None else response.read())
+        total_count = response.headers.get("X-Total-Count")
+        etag = response.headers.get("ETag")
+        last_modified = response.headers.get("Last-Modified")
+        # Another request for the same thing may have replaced it meanwhile.
+        if (replaced := self._validated.pop(key, None)) is not None:
+            self._validated_bytes -= len(replaced.body)
+        if (etag or last_modified) and len(body) <= VALIDATED_CACHE_MAX_ANSWER_BYTES:
+            self._validated[key] = _ValidatedAnswer(etag, last_modified, body, total_count)
+            self._validated_bytes += len(body)
+            while self._validated_bytes > VALIDATED_CACHE_MAX_BYTES:
+                _key, dropped = self._validated.popitem(last=False)
+                self._validated_bytes -= len(dropped.body)
+        return body, total_count
+
+    def _parse_json(self, body: bytes, path: str) -> Any:
+        try:
+            return json.loads(body)
+        except ValueError as err:
+            raise GiteaResponseError(f"{self.forge} sent invalid JSON for {path}") from err
 
     @staticmethod
     async def _wait_before_retry(attempt: int, retry_after: str | None) -> None:
@@ -264,11 +358,8 @@ class GiteaClient:
         raise GiteaResponseError(f"{self.forge} answered HTTP {status} for {path}")
 
     async def _get_json(self, path: str, params: dict[str, Any] | None = None) -> Any:
-        response = await self._request(path, params)
-        try:
-            return await response.json(content_type=None)
-        except ValueError as err:
-            raise GiteaResponseError(f"{self.forge} sent invalid JSON for {path}") from err
+        body, _total = await self._get_validated(path, params)
+        return self._parse_json(body, path)
 
     async def _get_object(self, path: str) -> dict[str, Any]:
         """Return a JSON object (not a list or a bare value) from the API."""
@@ -287,12 +378,8 @@ class GiteaClient:
         seen = 0
         for page in range(1, MAX_PAGES + 1):
             page_params = {**(params or {}), "page": page, self.page_size_parameter: PAGE_SIZE}
-            response = await self._request(path, page_params)
-            total = response.headers.get("X-Total-Count")
-            try:
-                body = await response.json(content_type=None)
-            except ValueError as err:
-                raise GiteaResponseError(f"{self.forge} sent invalid JSON for {path}") from err
+            raw, total = await self._get_validated(path, page_params)
+            body = self._parse_json(raw, path)
 
             # Most list endpoints send a plain list; /repos/search wraps it
             # in {"ok": ..., "data": [...]}.
@@ -381,12 +468,10 @@ class GiteaClient:
         """
         api_path = f"/repos/{_quote(owner)}/{_quote(name)}/raw/{_quote_path(path)}"
         try:
-            response = await self._request(api_path, {"ref": ref})
+            body, _total = await self._get_validated(api_path, {"ref": ref}, max_bytes=max_bytes)
         except GiteaNotFoundError:
             return None
-        if max_bytes is not None:
-            return await self._read_limited(response, max_bytes)
-        return await response.read()
+        return body
 
     # ------------------------------------------------------------------
     # Downloads

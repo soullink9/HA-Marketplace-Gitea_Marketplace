@@ -2,6 +2,19 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.19.3
+
+- **Check for updates is quicker.** The blueprint folders of the repositories you follow are now read a few files at a time instead of one after another, and each blueprint's source and icon are fetched together.
+- **Unchanged answers cost almost nothing.** Answers a server marks with an `ETag` or `Last-Modified` are kept in memory, and the next check asks "changed since?". An unchanged answer is then a 304 with no body, which on GitHub also leaves your rate limit alone (with a token). Kept only in memory, at most 16 MB per server; see [Privacy](docs/Privacy.md).
+- **Progress on the button.** While a check runs, the button shows how far it got, for example **Checking for updates… 12 of 40**. The panel asks every few seconds and only redraws when something changed, so an open drop-down or your scroll position is not reset.
+- **No waiting out rate limits from the panel.** When a server or GitHub rate-limits during a check you started, that source is skipped at once (it used to wait up to a minute per request, three times), and its last known state stays. The scheduled check still waits and retries.
+
+### Repository
+
+- New `check.py`: `ManualCheck` (progress, rate-limited clients) in the context variable `CURRENT_CHECK`, set by `GiteaMarketplace._async_check_for_updates`; `add_work` / `work_done` in the coordinator scans, blueprint fetches and discovery. `gitea_marketplace/refresh` answers `progress: {done, total}` and waits 3 s (was 15).
+- `GiteaClient._get_validated`: conditional GETs with an in-memory LRU (`VALIDATED_CACHE_MAX_BYTES` 16 MB, answers up to 1 MB); `_get_json`, `_get_paged` and `get_file` (Gitea and GitHub) use it. `_request` takes `conditions` and fails fast on a rate limit during a manual check.
+- `BlueprintCoordinator.async_discover` searches repositories and reads files in parallel (`PARALLEL_FETCHES`). Panel: `checkLabel`, `_updateCheckButton`. New tests in `test_api.py`, `test_github.py`, `test_websocket.py`, `frontend/integrations.test.mjs`.
+
 ## 2026.12.19.2
 
 - **Check for updates no longer locks the panel.** Pressing **Check for updates** dimmed the whole panel and blocked every click until every server, repository and blueprint had been read again, which can take minutes. It looked hung, although the check was working in the background. Now only the button changes, to **Checking for updates…**, while the rest of the panel stays usable, and the lists fill in as results arrive. The servers and the blueprints are read at the same time, so the check is also quicker, and it finishes even if you leave the panel. See [Usage](docs/Usage.md#the-gitea-marketplace-panel).

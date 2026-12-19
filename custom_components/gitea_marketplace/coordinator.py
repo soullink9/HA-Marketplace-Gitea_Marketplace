@@ -21,6 +21,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import GiteaAuthError, GiteaClient, GiteaError
+from .check import add_work, work_done
 from .const import (
     CONF_DISCOVERY,
     CONF_INCLUDE_PRERELEASES,
@@ -151,6 +152,7 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
 
         semaphore = asyncio.Semaphore(PARALLEL_SCANS)
         previous = self.data or {}
+        add_work(len(to_scan))
 
         async def scan(repo_id: str, item: tuple[dict[str, Any], str | None, bool]) -> Repository | None:
             data, ref, manual = item
@@ -164,6 +166,8 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
                     # last known state is kept.
                     _LOGGER.warning("Could not read %s: %s", data.get("full_name"), err)
                     return previous.get(repo_id)
+                finally:
+                    work_done()
 
         ids = list(to_scan)
         try:

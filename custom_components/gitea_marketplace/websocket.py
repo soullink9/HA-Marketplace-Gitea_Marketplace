@@ -362,7 +362,14 @@ async def ws_refresh(hass: HomeAssistant, connection: websocket_api.ActiveConnec
     await asyncio.wait({check}, timeout=CHECK_FOR_UPDATES_WAIT_SECONDS)
     if check.done() and (error := check.exception()) is not None:
         raise error
-    connection.send_result(msg["id"], {"integrations": _all_integrations(marketplace), "done": check.done()})
+    connection.send_result(
+        msg["id"],
+        {
+            "integrations": _all_integrations(marketplace),
+            "done": check.done(),
+            "progress": marketplace.check_progress.as_dict(),
+        },
+    )
 
 
 @websocket_api.require_admin

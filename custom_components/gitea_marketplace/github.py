@@ -138,12 +138,10 @@ class GitHubClient(GiteaClient):
         """Return a file's raw content at a ref, or None if it doesn't exist."""
         api_path = f"/repos/{_quote(owner)}/{_quote(name)}/contents/{_quote_path(path)}"
         try:
-            response = await self._request(api_path, {"ref": ref}, accept=RAW_TYPE)
+            body, _total = await self._get_validated(api_path, {"ref": ref}, accept=RAW_TYPE, max_bytes=max_bytes)
         except GiteaNotFoundError:
             return None
-        if max_bytes is not None:
-            return await self._read_limited(response, max_bytes)
-        return await response.read()
+        return body
 
     async def download_archive(self, owner: str, name: str, ref: str, max_bytes: int) -> bytes:
         """Download the zip archive of a repository at a ref.

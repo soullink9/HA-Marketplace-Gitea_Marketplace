@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 import { managedBy } from "../../custom_components/gitea_marketplace/frontend/components/integration-list.js";
 import { integrationDetails } from "../../custom_components/gitea_marketplace/frontend/components/integration-details.js";
-import { integrationsView } from "../../custom_components/gitea_marketplace/frontend/views/integrations.js";
+import { checkLabel, integrationsView } from "../../custom_components/gitea_marketplace/frontend/views/integrations.js";
 
 import { ALL, HA_MARKETPLACE_MANAGED, INSTALLED, UP_TO_DATE, count, integration, state } from "./fixtures.mjs";
 
@@ -158,4 +158,14 @@ test("Check for updates shows that it runs and leaves the rest usable", () => {
   // Only that button waits: rows and their Details buttons stay as they are.
   assert.equal(count(checking, 'data-action="details"'), ALL.length);
   assert.equal(count(checking, " disabled"), 1);
+});
+
+test("the check shows how far it got once the total is known", () => {
+  assert.equal(checkLabel(false), "Check for updates");
+  assert.equal(checkLabel({ done: 0, total: 0 }), "Checking for updates…");
+  assert.equal(checkLabel({ done: 12, total: 40 }), "Checking for updates… 12 of 40");
+  // The total can grow while servers are listed; never "41 of 40".
+  assert.equal(checkLabel({ done: 41, total: 40 }), "Checking for updates… 40 of 40");
+  const html = integrationsView(state({ integrations: ALL, checking: { done: 3, total: 9 } }));
+  assert.ok(html.includes("disabled>Checking for updates… 3 of 9<"));
 });

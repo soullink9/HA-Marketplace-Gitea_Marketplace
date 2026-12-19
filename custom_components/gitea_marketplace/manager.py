@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
+from .check import CURRENT_CHECK, ManualCheck
 from .const import REF_TYPE_BRANCH, REF_TYPE_RELEASE, REF_TYPE_TAG, SIGNAL_INSTALLED_CHANGED
 from .coordinator import GiteaMarketplaceCoordinator
 from .ha_marketplace import HaMarketplaceEntry, HaMarketplaceRegistry
@@ -61,6 +62,8 @@ class GiteaMarketplace:
         # The last check the panel's "Check for updates" started, running
         # or done (see async_check_for_updates).
         self.last_check: asyncio.Task[None] | None = None
+        # Its progress, for the panel.
+        self.check_progress = ManualCheck()
 
     # ------------------------------------------------------------------
     # Checking for updates
@@ -75,12 +78,15 @@ class GiteaMarketplace:
         the same time.
         """
         if self.last_check is None or self.last_check.done():
+            self.check_progress = ManualCheck()
             self.last_check = self.hass.async_create_background_task(
                 self._async_check_for_updates(), "gitea_marketplace check for updates"
             )
         return self.last_check
 
     async def _async_check_for_updates(self) -> None:
+        # Seen by everything this check runs (see check.py).
+        CURRENT_CHECK.set(self.check_progress)
         checks = [coordinator.async_refresh() for coordinator in self.coordinators.values()]
         if self.blueprints is not None:
             checks.append(self.blueprints.async_refresh())

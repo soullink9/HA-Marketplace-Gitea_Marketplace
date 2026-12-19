@@ -13,7 +13,7 @@ import { blueprintConfirmation, installConfirmation, newBlueprintConfirmation, t
 import { confirmDialog } from "./components/confirm-dialog.js";
 import { integrationDetails } from "./components/integration-details.js";
 import { iconForDetails } from "./components/icon.js";
-import { integrationsView } from "./views/integrations.js";
+import { checkLabel, integrationsView } from "./views/integrations.js";
 import { availableDetails, blueprintDetails, blueprintsView } from "./views/blueprints.js";
 import { queryFromView, viewFromQuery } from "./lib/route.js";
 
@@ -58,7 +58,8 @@ class GiteaMarketplacePanel extends HTMLElement {
       search: "",
       confirm: null,
       busy: false,
-      // "Check for updates" is running. Unlike busy, the panel stays usable.
+      // "Check for updates" is running: false, or its progress { done, total }.
+      // Unlike busy, the panel stays usable.
       checking: false,
       loaded: false,
       message: null,
@@ -225,17 +226,28 @@ class GiteaMarketplacePanel extends HTMLElement {
     if (this.state.checking) {
       return;
     }
-    this.state.checking = true;
+    this.state.checking = { done: 0, total: 0 };
     this.state.message = null;
     this._render();
     try {
       let result = null;
       do {
         result = await api.refresh(this._hass, result !== null);
-        // Show what is known so far, also between the rounds.
-        this.state.integrations = result.integrations;
-        this._setBlueprints(await api.listBlueprints(this._hass));
-        this._renderSoon();
+        this.state.checking = result.progress || this.state.checking;
+        // Redraw only when the lists changed, so a drop-down or a scroll
+        // position isn't reset every few seconds; else just the button.
+        const blueprints = await api.listBlueprints(this._hass);
+        const changed =
+          JSON.stringify(result.integrations) !== JSON.stringify(this.state.integrations) ||
+          JSON.stringify(blueprints) !== JSON.stringify(this._lastBlueprints);
+        this._lastBlueprints = blueprints;
+        if (changed) {
+          this.state.integrations = result.integrations;
+          this._setBlueprints(blueprints);
+          this._renderSoon();
+        } else {
+          this._updateCheckButton();
+        }
       } while (result.done === false && this.isConnected);
       // The details shown are read again; the rest load when opened.
       const selected = this.state.selected;
@@ -253,6 +265,14 @@ class GiteaMarketplacePanel extends HTMLElement {
     }
     const details = this.state.selected && this.state.details[this.state.selected];
     this._loadIcons(details ? [details.id, ...(details.sources || []).map((source) => source.id)] : []);
+  }
+
+  // Just the Check for updates button's label (see _checkForUpdates).
+  _updateCheckButton() {
+    const button = this.shadowRoot.querySelector('[data-action="refresh"]');
+    if (button) {
+      button.textContent = checkLabel(this.state.checking);
+    }
   }
 
   _integration(integrationId) {

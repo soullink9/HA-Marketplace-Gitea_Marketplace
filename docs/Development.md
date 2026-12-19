@@ -16,6 +16,7 @@ custom_components/gitea_marketplace/
   models.py          repository, integration, release and install record data
   version.py         tag names, version comparison, latest release
   repository.py      reading a repository: integrations, manifest.json, hacs.json, releases
+  check.py           progress and rate limits of a check started from the panel
   coordinator.py     scheduled sync, one DataUpdateCoordinator per Gitea server
   manager.py         state shared by all servers: install records, installer, lookups
   ha_marketplace.py  reads which integrations the Home Assistant Marketplace manages

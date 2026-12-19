@@ -14,6 +14,7 @@ from custom_components.gitea_marketplace.api import (
     GiteaRateLimitError,
     GiteaResponseError,
 )
+from custom_components.gitea_marketplace.check import CURRENT_CHECK, ManualCheck
 from custom_components.gitea_marketplace.github import GitHubClient, github_file
 
 API = "https://api.github.com"
@@ -101,6 +102,19 @@ async def test_rate_limit_is_reported(client: GitHubClient, aioclient_mock: Aioh
     aioclient_mock.get(f"{API}/user", status=403, headers={"X-RateLimit-Remaining": "0"})
     with pytest.raises(GiteaRateLimitError):
         await client.get_user()
+
+
+async def test_rate_limit_ends_a_manual_check(client: GitHubClient, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{API}/user", status=403, headers={"X-RateLimit-Remaining": "0"})
+    check = ManualCheck()
+    token = CURRENT_CHECK.set(check)
+    try:
+        for _ in range(2):
+            with pytest.raises(GiteaRateLimitError):
+                await client.get_user()
+    finally:
+        CURRENT_CHECK.reset(token)
+    assert aioclient_mock.call_count == 1
 
 
 async def test_archive_download(client: GitHubClient, aioclient_mock: AiohttpClientMocker) -> None:

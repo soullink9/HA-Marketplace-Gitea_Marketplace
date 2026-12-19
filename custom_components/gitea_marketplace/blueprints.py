@@ -58,6 +58,7 @@ from homeassistant.util import yaml as yaml_util
 from yarl import URL
 
 from .api import GiteaClient, GiteaError
+from .check import add_work, work_done
 from .const import (
     BACKUP_DIRECTORY,
     BLUEPRINT_BACKUP_DIRECTORY,
@@ -439,19 +440,23 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
         semaphore = asyncio.Semaphore(PARALLEL_FETCHES)
         urls = sorted({tracked.source_url for tracked in saved.values()})
 
-        async def fetch(url: str) -> BlueprintCopy | str:
+        add_work(len(urls))
+
+        async def fetch(url: str) -> tuple[BlueprintCopy | str, bytes | None]:
+            """The source copy (or why it can't be read) and its icon."""
             async with semaphore:
                 try:
-                    return await self.async_fetch(url)
-                except BlueprintUpdateError as err:
-                    return str(err)
+                    try:
+                        result: BlueprintCopy | str = await self.async_fetch(url)
+                    except BlueprintUpdateError as err:
+                        result = str(err)
+                    return result, await self.async_fetch_icon(url)
+                finally:
+                    work_done()
 
-        async def fetch_icon(url: str) -> bytes | None:
-            async with semaphore:
-                return await self.async_fetch_icon(url)
-
-        results = dict(zip(urls, await asyncio.gather(*(fetch(url) for url in urls)), strict=True))
-        icons = dict(zip(urls, await asyncio.gather(*(fetch_icon(url) for url in urls)), strict=True))
+        fetched = dict(zip(urls, await asyncio.gather(*(fetch(url) for url in urls)), strict=True))
+        results = {url: result for url, (result, _icon) in fetched.items()}
+        icons = {url: icon for url, (_result, icon) in fetched.items()}
 
         previous = self.data or {}
         for key, tracked in saved.items():
@@ -597,17 +602,30 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
             installed.add((file.repository_key, file.path))
             roots.setdefault((file.repository_key, file.search_root[0]), file)
 
-        available: dict[str, AvailableBlueprint] = {}
-        for root in roots.values():
+        # Repositories are searched, and their files read, a few at a time.
+        semaphore = asyncio.Semaphore(PARALLEL_FETCHES)
+
+        async def read(root: RepositoryFile, path: str, sha: str) -> AvailableBlueprint | None:
+            async with semaphore:
+                try:
+                    return await self._read_blueprint(root, path, sha)
+                finally:
+                    work_done()
+
+        async def search(root: RepositoryFile) -> list[AvailableBlueprint | None]:
             try:
-                files = await self._list_yaml_files(root)
+                async with semaphore:
+                    files = await self._list_yaml_files(root)
             except GiteaError as err:
                 _LOGGER.debug("Could not search %s/%s for blueprints: %s", root.owner, root.repository, err)
-                continue
-            for path, sha in files:
-                if (root.repository_key, path) in installed:
-                    continue
-                item = await self._read_blueprint(root, path, sha)
+                return []
+            wanted = [(path, sha) for path, sha in files if (root.repository_key, path) not in installed]
+            add_work(len(wanted))
+            return await asyncio.gather(*(read(root, path, sha) for path, sha in wanted))
+
+        available: dict[str, AvailableBlueprint] = {}
+        for found in await asyncio.gather(*(search(root) for root in roots.values())):
+            for item in found:
                 if item is not None and item.domain in domains:
                     available[item.source_url] = item
         return available

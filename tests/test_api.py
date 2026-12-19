@@ -23,6 +23,7 @@ from custom_components.gitea_marketplace.api import (
     instance_id,
     normalize_base_url,
 )
+from custom_components.gitea_marketplace.check import CURRENT_CHECK, ManualCheck
 from custom_components.gitea_marketplace.const import PAGE_SIZE
 
 from .fake_gitea import BASE_URL, TOKEN
@@ -297,3 +298,80 @@ async def test_attachment_download_fails(client: GiteaClient, aioclient_mock: Ai
     aioclient_mock.get(f"{BASE_URL}/owner/repo/thing.zip", exc=aiohttp.ClientConnectionError("down"))
     with pytest.raises(GiteaConnectionError, match="Could not download"):
         await client.download_release_asset("owner", "repo", "v1.0.0", "thing.zip", 1024)
+
+
+async def test_unchanged_answer_is_reused(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    """The second request asks "changed since?"; a 304 reuses the kept answer."""
+    statuses = iter([200, 304])
+
+    async def answer(method, url, data):
+        if next(statuses) == 304:
+            return AiohttpClientMockResponse(method, url, status=304)
+        return AiohttpClientMockResponse(
+            method,
+            url,
+            json=[{"name": "v1.0"}],
+            headers={"ETag": '"abc"', "Last-Modified": "Sat, 19 Dec 2026 10:00:00 GMT", "X-Total-Count": "1"},
+        )
+
+    aioclient_mock.get(f"{API}/repos/o/r/tags", side_effect=answer)
+    assert await client.list_tags("o", "r") == [{"name": "v1.0"}]
+    assert await client.list_tags("o", "r") == [{"name": "v1.0"}]
+    first, second = (call[3] for call in aioclient_mock.mock_calls)
+    assert "If-None-Match" not in first
+    assert second["If-None-Match"] == '"abc"'
+    assert second["If-Modified-Since"] == "Sat, 19 Dec 2026 10:00:00 GMT"
+
+
+async def test_changed_answer_replaces_the_kept_one(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    versions = iter([(b"one", '"1"'), (b"two", '"2"'), (b"three", None)])
+
+    async def answer(method, url, data):
+        body, etag = next(versions)
+        return AiohttpClientMockResponse(method, url, text=body.decode(), headers={"ETag": etag} if etag else {})
+
+    aioclient_mock.get(f"{API}/repos/o/r/raw/a.yaml", side_effect=answer)
+    assert await client.get_file("o", "r", "a.yaml", "main") == b"one"
+    assert await client.get_file("o", "r", "a.yaml", "main") == b"two"
+    assert aioclient_mock.mock_calls[1][3]["If-None-Match"] == '"1"'
+    # Without a validator nothing is kept, so nothing is asked next time.
+    assert await client.get_file("o", "r", "a.yaml", "main") == b"three"
+    assert client._validated_bytes == 0
+
+
+async def test_kept_answers_are_bounded(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    for name in ("a", "b", "c", "big"):
+        body = "x" * (2000 if name == "big" else 400)
+        aioclient_mock.get(f"{API}/repos/o/r/raw/{name}", text=body, headers={"ETag": f'"{name}"'})
+    with (
+        patch("custom_components.gitea_marketplace.api.VALIDATED_CACHE_MAX_BYTES", 1000),
+        patch("custom_components.gitea_marketplace.api.VALIDATED_CACHE_MAX_ANSWER_BYTES", 1500),
+    ):
+        for name in ("a", "b", "c", "big"):
+            await client.get_file("o", "r", name, "main")
+    # "a" went first; "big" is never kept.
+    assert [key[0].rsplit("/", 1)[1] for key in client._validated] == ["b", "c"]
+    assert client._validated_bytes == 800
+
+
+async def test_manual_check_does_not_wait_out_a_rate_limit(
+    client: GiteaClient, aioclient_mock: AiohttpClientMocker, no_sleep: AsyncMock
+) -> None:
+    """During a check from the panel the first 429 ends this client's requests."""
+    aioclient_mock.get(f"{API}/user", status=429, headers={"Retry-After": "60"})
+    aioclient_mock.get(f"{API}/repos/o/r", json={"full_name": "o/r"})
+    check = ManualCheck()
+    token = CURRENT_CHECK.set(check)
+    try:
+        with pytest.raises(GiteaRateLimitError):
+            await client.get_user()
+        assert aioclient_mock.call_count == 1
+        no_sleep.assert_not_awaited()
+        # Later requests in the same check don't reach the server at all.
+        with pytest.raises(GiteaRateLimitError):
+            await client.get_repository("o", "r")
+        assert aioclient_mock.call_count == 1
+    finally:
+        CURRENT_CHECK.reset(token)
+    # Outside the check the client works as before.
+    assert (await client.get_repository("o", "r"))["full_name"] == "o/r"

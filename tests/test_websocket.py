@@ -121,6 +121,8 @@ async def test_refresh(ws, gitea: FakeGitea) -> None:
     response = await ws("refresh")
     assert {row["domain"] for row in response["result"]["integrations"]} == {"example", "second"}
     assert response["result"]["done"] is True
+    # Both repositories were counted and read.
+    assert response["result"]["progress"] == {"done": 2, "total": 2}
 
 
 async def test_slow_check_answers_early_and_goes_on(ws, hass: HomeAssistant) -> None:
@@ -142,6 +144,7 @@ async def test_slow_check_answers_early_and_goes_on(ws, hass: HomeAssistant) -> 
         first = await ws("refresh")
         assert first["success"]
         assert first["result"]["done"] is False
+        assert first["result"]["progress"] == {"done": 0, "total": 0}
         # What is known so far is still listed.
         assert [row["domain"] for row in first["result"]["integrations"]] == ["example"]
 

@@ -110,9 +110,9 @@ DOWNLOAD_TIMEOUT_SECONDS: Final = 300
 # check can wait a little longer.
 BLUEPRINT_FETCH_TIMEOUT_SECONDS: Final = 30
 # How long the panel's "Check for updates" waits for the check before it
-# answers with what is known so far (the check goes on in the background
-# and the panel asks again).
-CHECK_FOR_UPDATES_WAIT_SECONDS: Final = 15
+# answers with what is known so far and its progress (the check goes on in
+# the background and the panel asks again).
+CHECK_FOR_UPDATES_WAIT_SECONDS: Final = 3
 
 # Kinds of ref an integration can be installed from.
 REF_TYPE_RELEASE: Final = "release"
