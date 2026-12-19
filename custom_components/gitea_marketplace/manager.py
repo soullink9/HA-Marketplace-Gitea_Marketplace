@@ -58,6 +58,34 @@ class GiteaMarketplace:
         # One installation at a time: two installs of the same domain must
         # never race on the same directory.
         self._lock = asyncio.Lock()
+        # The last check the panel's "Check for updates" started, running
+        # or done (see async_check_for_updates).
+        self.last_check: asyncio.Task[None] | None = None
+
+    # ------------------------------------------------------------------
+    # Checking for updates
+    # ------------------------------------------------------------------
+
+    def async_check_for_updates(self) -> asyncio.Task[None]:
+        """Read every server and blueprint source again; return the running check.
+
+        Runs in the background, so it finishes even when the panel that
+        asked is closed. While a check runs, asking again joins it instead
+        of starting a second one. The servers and the blueprints are read at
+        the same time.
+        """
+        if self.last_check is None or self.last_check.done():
+            self.last_check = self.hass.async_create_background_task(
+                self._async_check_for_updates(), "gitea_marketplace check for updates"
+            )
+        return self.last_check
+
+    async def _async_check_for_updates(self) -> None:
+        checks = [coordinator.async_refresh() for coordinator in self.coordinators.values()]
+        if self.blueprints is not None:
+            checks.append(self.blueprints.async_refresh())
+        await asyncio.gather(*checks)
+        await self.ha_marketplace.async_refresh(self.hass)
 
     # ------------------------------------------------------------------
     # Lookups

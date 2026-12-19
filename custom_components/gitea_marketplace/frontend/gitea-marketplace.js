@@ -58,6 +58,8 @@ class GiteaMarketplacePanel extends HTMLElement {
       search: "",
       confirm: null,
       busy: false,
+      // "Check for updates" is running. Unlike busy, the panel stays usable.
+      checking: false,
       loaded: false,
       message: null,
     };
@@ -209,6 +211,48 @@ class GiteaMarketplacePanel extends HTMLElement {
       this.state.busy = false;
       this._render();
     }
+  }
+
+  /**
+   * "Check for updates": reads every server and blueprint source again.
+   *
+   * This can take minutes with many repositories, so the panel is not
+   * locked meanwhile; only the button shows that the check runs. Home
+   * Assistant answers after a while even when the check is not done yet
+   * (done: false); the panel then asks again about that check.
+   */
+  async _checkForUpdates() {
+    if (this.state.checking) {
+      return;
+    }
+    this.state.checking = true;
+    this.state.message = null;
+    this._render();
+    try {
+      let result = null;
+      do {
+        result = await api.refresh(this._hass, result !== null);
+        // Show what is known so far, also between the rounds.
+        this.state.integrations = result.integrations;
+        this._setBlueprints(await api.listBlueprints(this._hass));
+        this._renderSoon();
+      } while (result.done === false && this.isConnected);
+      // The details shown are read again; the rest load when opened.
+      const selected = this.state.selected;
+      this.state.details = selected && this.state.details[selected] ? { [selected]: this.state.details[selected] } : {};
+      if (selected) {
+        await this._loadDetails(selected);
+      }
+      this.state.icons = {};
+      this.state.message = { kind: "info", text: "Repository information is up to date." };
+    } catch (error) {
+      this.state.message = { kind: "error", text: (error && error.message) || String(error) };
+    } finally {
+      this.state.checking = false;
+      this._render();
+    }
+    const details = this.state.selected && this.state.details[this.state.selected];
+    this._loadIcons(details ? [details.id, ...(details.sources || []).map((source) => source.id)] : []);
   }
 
   _integration(integrationId) {
@@ -446,14 +490,7 @@ class GiteaMarketplacePanel extends HTMLElement {
         await this._askToUninstall({ ...this._integration(id), domain });
         break;
       case "refresh":
-        await this._run(async () => {
-          const list = await api.refresh(this._hass);
-          this.state.integrations = list.integrations;
-          this._setBlueprints(await api.listBlueprints(this._hass));
-          this.state.details = {};
-          this.state.icons = {};
-        }, "Repository information is up to date.");
-        this._loadIcons();
+        await this._checkForUpdates();
         break;
       case "confirm": {
         const pending = this.state.confirm;

@@ -7,11 +7,15 @@ import { integrationRow, listSection } from "../components/integration-list.js";
 import { integrationSections } from "../lib/filter.js";
 import { actionButton, escapeHtml } from "../lib/html.js";
 
-export function toolbar(search) {
+// checking: a check for updates is running; the rest of the panel stays usable.
+export function toolbar(search, checking = false) {
+  const check = checking
+    ? actionButton("refresh", "Checking for updates…", {}, "secondary", { disabled: true })
+    : actionButton("refresh", "Check for updates", {}, "secondary");
   return `
     <div class="toolbar">
       <input type="search" name="search" placeholder="Search" aria-label="Search" value="${escapeHtml(search)}" data-input="search">
-      ${actionButton("refresh", "Check for updates", {}, "secondary")}
+      ${check}
     </div>`;
 }
 
@@ -25,11 +29,11 @@ export function integrationsView(state) {
     listSection("Managed by the Home Assistant Marketplace", rows(sections.haMarketplace), "ha-marketplace"),
   ].join("");
   if (body) {
-    return `${toolbar(state.search)}${body}`;
+    return `${toolbar(state.search, state.checking)}${body}`;
   }
   const empty =
     state.integrations.length === 0
       ? "No integrations found yet. Add a Gitea server or GitHub account under Settings &gt; Devices &amp; services, or check its options."
       : "No integrations match the search.";
-  return `${toolbar(state.search)}<div class="empty-state"><p>${empty}</p></div>`;
+  return `${toolbar(state.search, state.checking)}<div class="empty-state"><p>${empty}</p></div>`;
 }

@@ -14,6 +14,7 @@ import probatio
 
 from .blueprints import AvailableBlueprint, BlueprintUpdateError, TrackedBlueprint
 from .const import (
+    CHECK_FOR_UPDATES_WAIT_SECONDS,
     DOMAIN,
 )
 from .icons import png_data_url
@@ -337,17 +338,31 @@ async def ws_uninstall(hass: HomeAssistant, connection: websocket_api.ActiveConn
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/refresh"})
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{PREFIX}/refresh",
+        # Asking again after `done: false`: wait for that check, never start
+        # a second one when it has just ended.
+        probatio.Optional("follow_up", default=False): bool,
+    }
+)
 @websocket_api.async_response
 async def ws_refresh(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Read every Gitea instance again now."""
+    """Check every server and blueprint source for updates now.
+
+    With many repositories a check can take minutes, so this waits at most
+    CHECK_FOR_UPDATES_WAIT_SECONDS. `done` is false when the check is still
+    running; the panel then asks again with follow_up, which joins it.
+    """
     marketplace = _marketplace(hass)
-    coordinators = list(marketplace.coordinators.values())
-    await asyncio.gather(*(coordinator.async_refresh() for coordinator in coordinators))
-    if marketplace.blueprints is not None:
-        await marketplace.blueprints.async_refresh()
-    await marketplace.ha_marketplace.async_refresh(hass)
-    connection.send_result(msg["id"], {"integrations": _all_integrations(marketplace)})
+    check = marketplace.last_check
+    if not msg["follow_up"] or check is None:
+        check = marketplace.async_check_for_updates()
+    # asyncio.wait never cancels the check, unlike asyncio.timeout.
+    await asyncio.wait({check}, timeout=CHECK_FOR_UPDATES_WAIT_SECONDS)
+    if check.done() and (error := check.exception()) is not None:
+        raise error
+    connection.send_result(msg["id"], {"integrations": _all_integrations(marketplace), "done": check.done()})
 
 
 @websocket_api.require_admin

@@ -73,10 +73,11 @@ export function downloadsText(count) {
 }
 
 /** A button that triggers a panel action, with its data as attributes. */
-export function actionButton(action, label, data = {}, kind = "") {
+export function actionButton(action, label, data = {}, kind = "", { disabled = false } = {}) {
   const attributes = Object.entries(data)
     .map(([key, value]) => ` data-${key}="${escapeHtml(value)}"`)
     .join("");
   const className = kind ? ` class="${escapeHtml(kind)}"` : "";
-  return `<button type="button" data-action="${escapeHtml(action)}"${attributes}${className}>${escapeHtml(label)}</button>`;
+  const disabledAttribute = disabled ? " disabled" : "";
+  return `<button type="button" data-action="${escapeHtml(action)}"${attributes}${className}${disabledAttribute}>${escapeHtml(label)}</button>`;
 }

@@ -147,3 +147,15 @@ test("a source without its own icon shows the other source's", async () => {
   assert.equal(iconForDetails({}, details), null);
   assert.equal(iconForDetails({}, { id: "x" }), null);
 });
+
+test("Check for updates shows that it runs and leaves the rest usable", () => {
+  const idle = integrationsView(state({ integrations: ALL }));
+  assert.ok(idle.includes(">Check for updates<"));
+  assert.ok(!idle.includes(" disabled"));
+
+  const checking = integrationsView(state({ integrations: ALL, checking: true }));
+  assert.ok(checking.includes('data-action="refresh" class="secondary" disabled>Checking for updates…<'));
+  // Only that button waits: rows and their Details buttons stay as they are.
+  assert.equal(count(checking, 'data-action="details"'), ALL.length);
+  assert.equal(count(checking, " disabled"), 1);
+});

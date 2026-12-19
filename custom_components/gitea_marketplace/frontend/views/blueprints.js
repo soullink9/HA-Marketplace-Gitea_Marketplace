@@ -119,16 +119,16 @@ export function blueprintsView(state) {
       (state.blueprints || []).length === 0
         ? "No followed blueprints yet. Blueprints imported from a link (Settings &gt; Automations &amp; scenes &gt; Blueprints &gt; Import) show up here."
         : "No blueprints match the search.";
-    return `${toolbar(state.search)}<div class="empty-state"><p>${empty}</p></div>`;
+    return `${toolbar(state.search, state.checking)}<div class="empty-state"><p>${empty}</p></div>`;
   }
   if (available.length === 0) {
-    return `${toolbar(state.search)}${kindSections(shown, blueprintRow)}`;
+    return `${toolbar(state.search, state.checking)}${kindSections(shown, blueprintRow)}`;
   }
   // Installed first, then what else the followed repositories have.
   const installed = shown.length
     ? `<h2 class="group-title">Installed</h2>${kindSections(shown, blueprintRow)}`
     : "";
-  return `${toolbar(state.search)}${installed}<h2 class="group-title">Not installed</h2>${kindSections(available, availableRow)}`;
+  return `${toolbar(state.search, state.checking)}${installed}<h2 class="group-title">Not installed</h2>${kindSections(available, availableRow)}`;
 }
 
 /** The details of a blueprint that could be installed. */

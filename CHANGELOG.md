@@ -2,6 +2,14 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.19.2
+
+- **Check for updates no longer locks the panel.** Pressing **Check for updates** dimmed the whole panel and blocked every click until every server, repository and blueprint had been read again, which can take minutes. It looked hung, although the check was working in the background. Now only the button changes, to **Checking for updates…**, while the rest of the panel stays usable, and the lists fill in as results arrive. The servers and the blueprints are read at the same time, so the check is also quicker, and it finishes even if you leave the panel. See [Usage](docs/Usage.md#the-gitea-marketplace-panel).
+
+### Repository
+
+- WebSocket `gitea_marketplace/refresh` waits at most `CHECK_FOR_UPDATES_WAIT_SECONDS` (15) and answers `done: false` while the check still runs; `follow_up: true` asks about that check without starting another. The check is a background task in `GiteaMarketplace.async_check_for_updates` (one at a time; pressing again joins it). Panel: `_checkForUpdates` with `state.checking` instead of the busy lock; `actionButton` takes `disabled`. New tests in `test_websocket.py` and `frontend/integrations.test.mjs`.
+
 ## 2026.12.19
 
 - **One release at a time.** An integration's details no longer list every release. **Releases** shows the release on offer (the newest, or the newest stable one when pre-releases are off) with its notes, and a **Version** drop-down shows any other release, tag or the default branch instead, with **Install this version**. The separate **Install a specific version** picker is gone: the drop-down does both. See [Usage](docs/Usage.md#the-gitea-marketplace-panel).

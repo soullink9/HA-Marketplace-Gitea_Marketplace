@@ -37,4 +37,5 @@ export const updateBlueprint = (hass, key) =>
 export const installBlueprint = (hass, sourceUrl) =>
   hass.callWS({ type: `${PREFIX}/blueprint/install`, source_url: sourceUrl, confirm: true });
 
-export const refresh = (hass) => hass.callWS({ type: `${PREFIX}/refresh` });
+// follow_up: ask again about the check an earlier call left running.
+export const refresh = (hass, followUp = false) => hass.callWS({ type: `${PREFIX}/refresh`, follow_up: followUp });

@@ -93,6 +93,7 @@ export const styles = `
   /* Controls ---------------------------------------------------------- */
   .toolbar { display: flex; gap: 8px; margin-bottom: var(--gm-gap); flex-wrap: wrap; }
   .toolbar input[type="search"] { flex: 1; min-width: 200px; }
+  .toolbar button[disabled] { opacity: 0.6; cursor: progress; }
   input, select {
     font: inherit;
     color: var(--primary-text-color);

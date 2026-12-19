@@ -1,5 +1,6 @@
 """The panel's WebSocket commands and the panel registration."""
 
+import asyncio
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -119,6 +120,54 @@ async def test_refresh(ws, gitea: FakeGitea) -> None:
     repo.set_branch("main", integration_files("second"), "f" * 40)
     response = await ws("refresh")
     assert {row["domain"] for row in response["result"]["integrations"]} == {"example", "second"}
+    assert response["result"]["done"] is True
+
+
+async def test_slow_check_answers_early_and_goes_on(ws, hass: HomeAssistant) -> None:
+    """A long check doesn't keep the panel waiting; asking again joins it."""
+    release = asyncio.Event()
+    started = 0
+
+    async def slow_refresh() -> None:
+        nonlocal started
+        started += 1
+        await release.wait()
+
+    marketplace = hass.data[DOMAIN]
+    [coordinator] = marketplace.coordinators.values()
+    with (
+        patch("custom_components.gitea_marketplace.websocket.CHECK_FOR_UPDATES_WAIT_SECONDS", 0.01),
+        patch.object(coordinator, "async_refresh", slow_refresh),
+    ):
+        first = await ws("refresh")
+        assert first["success"]
+        assert first["result"]["done"] is False
+        # What is known so far is still listed.
+        assert [row["domain"] for row in first["result"]["integrations"]] == ["example"]
+
+        # Pressing the button again joins the running check.
+        second = await ws("refresh")
+        assert second["result"]["done"] is False
+        assert started == 1
+
+        # The panel's follow-up after the check ended doesn't start another.
+        release.set()
+        await hass.async_block_till_done(wait_background_tasks=True)
+        third = await ws("refresh", follow_up=True)
+        assert third["result"]["done"] is True
+        assert started == 1
+
+        # A new press starts a new check.
+        fourth = await ws("refresh")
+        assert fourth["result"]["done"] is True
+        assert started == 2
+
+
+async def test_failed_check_is_reported(ws, hass: HomeAssistant) -> None:
+    [coordinator] = hass.data[DOMAIN].coordinators.values()
+    with patch.object(coordinator, "async_refresh", AsyncMock(side_effect=RuntimeError("boom"))):
+        response = await ws("refresh")
+    assert response["success"] is False
 
 
 async def test_public_repositories_of_other_accounts(ws, hass: HomeAssistant, gitea: FakeGitea) -> None:
