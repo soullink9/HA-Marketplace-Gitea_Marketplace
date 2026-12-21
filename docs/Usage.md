@@ -2,26 +2,27 @@
 
 ## The Gitea Marketplace panel
 
-**Gitea Marketplace** in the sidebar (administrators only) shows the integrations of every configured Gitea server and GitHub account together, in two tabs. Each tab's count is its number of updates.
+**Gitea Marketplace** in the sidebar (administrators only) shows the integrations, dashboard cards and themes of every configured Gitea server and GitHub account together, and the blueprints it follows, in four tabs. Each tab's count is its number of updates.
 
 - **Integrations**: one compact row per integration, with its icon, its name, what manages it and a **Details** button, in three sections:
   1. **Installed**: installed by Gitea Marketplace, with the server it came from ("Gitea Marketplace · git.home.lan"). Those with an update come first, with an **Update** button and the version on offer.
   2. **Available**: everything else: not installed, or installed by hand (outside any marketplace).
   3. **Managed by the Home Assistant Marketplace**: left to it (see below).
+- **Dashboard cards** and **Themes**: the same rows and details for cards and themes, in the sections **Installed** and **Available** (see [Dashboard cards](#dashboard-cards) and [Themes](#themes)).
 - **Blueprints**: every saved blueprint Gitea Marketplace follows (see [Blueprint updates](#blueprint-updates)), in a section per kind (automation, script, template), those with an update first. Each row says where the blueprint comes from, as in "Script blueprint · soullink9 · Gitea" or "Automation blueprint · Home Assistant Core · GitHub", with **Update** and **Details** (the file, the source, the saved and the new version, the source link and what's new). Under **Not installed** come the other blueprints in the repositories of the followed ones, also by kind, with **Install** (see [More blueprints from the same repositories](#more-blueprints-from-the-same-repositories)).
-- **Details** of an integration: description, repository, server, current version, download counts, **Install**, **Update** and **Remove**, and under **Releases** one version at a time: the release on offer (the newest, or the newest stable one when pre-releases are off) with its notes. The **Version** drop-down shows any other release, tag or the default branch instead, each with **Install this version**. Release notes are shown formatted, as on Gitea and GitHub (see **Release notes** below).
+- **Details** of an integration, card or theme: description, repository, server, current version, download counts, **Install**, **Update**, **Roll back to …** (after an update, see [Backups and rollback](#backups-and-rollback)) and **Remove**, and under **Releases** one version at a time: the release on offer (the newest, or the newest stable one when pre-releases are off) with its notes. The **Version** drop-down shows any other release, tag or the default branch instead, each with **Install this version**. Release notes are shown formatted, as on Gitea and GitHub (see **Release notes** below).
 
 **Download counts.** **Downloads** in the details shows two numbers, read from Gitea or GitHub: the downloads of the release on offer and the total across all its releases. The release shown under **Releases** has its own count, and each repository under **Sources** its total. Gitea and GitHub only count downloads of release attachments (such as the `.zip` of a `zip_release` integration), not of the source archives, so an integration whose releases have no attachments shows "Not counted". Gitea Marketplace counts nothing itself and sends nothing anywhere: the numbers are what the server already reports with each release.
 
 **Release notes.** Release notes and blueprint descriptions are Markdown, shown the way Gitea and GitHub show them: headings, lists (task lists too), bold and italic, code, quotes, tables and links, and a single line break stays a line break. They are written by the repository's author, so the panel shows any HTML in them as text, makes links only to http and https addresses, and turns images into links instead of loading them (your browser fetches nothing from the notes on its own).
 
-Search filters both tabs (blueprints also by where they come from), and **Check for updates** syncs every server and blueprint at once. While it runs, the button reads **Checking for updates… 12 of 40** (repositories and blueprint files read so far; the total can still grow while servers are listed) and the rest of the panel stays usable. With many repositories this can take a few minutes, and it carries on if you leave the panel. Servers, repositories and blueprint files are read a few at a time, and anything a server says is unchanged since the last check is not read again. If a server or GitHub rate-limits during this check, that source is skipped at once instead of waited for, and its last known state stays until the next check (the scheduled check still waits and retries). The address bar follows the panel (`?tab=blueprints`, `?integration=…`, `&blueprint=…`), so the browser's Back and Forward buttons move between tabs and details inside the panel, and a reload or a bookmark opens the same view. There is no Settings tab: settings are under **Settings → Devices & services → Gitea Marketplace → Configure** (see [Settings](Settings.md)).
+Search filters both tabs (blueprints also by where they come from), and **Check for updates** syncs every server and blueprint at once. While it runs, the button reads **Checking for updates… 12 of 40** (repositories and blueprint files read so far; the total can still grow while servers are listed) and the rest of the panel stays usable. With many repositories this can take a few minutes, and it carries on if you leave the panel. Servers, repositories and blueprint files are read a few at a time, and anything a server says is unchanged since the last check is not read again. If a server or GitHub rate-limits during this check, that source is skipped at once instead of waited for, and its last known state stays until the next check (the scheduled check still waits and retries). The address bar follows the panel (`?tab=cards`, `?tab=themes`, `?tab=blueprints`, `?integration=…`, `&blueprint=…`), so the browser's Back and Forward buttons move between tabs and details inside the panel, and a reload or a bookmark opens the same view. There is no Settings tab: settings are under **Settings → Devices & services → Gitea Marketplace → Configure** (see [Settings](Settings.md)).
 
-Every install, update and removal asks for confirmation first, and says what will be replaced, when a version is older than the installed one, or when it is a development version.
+Every install, update, roll back and removal asks for confirmation first, and says what will be replaced, when a version is older than the installed one, or when it is a development version.
 
 ### Icons
 
-Each integration shows its brand icon, `brand/icon.png` in the integration directory (the file Home Assistant shows for it too). It is read from `custom_components/<domain>/brand/` when the integration is there, otherwise from the repository (on Gitea or GitHub) at the version on offer, once per version. Home Assistant passes it to the panel, so your browser never contacts Gitea, GitHub or any icon service. Integrations without one get a coloured letter tile. Only PNG files up to 512 KB are shown.
+Each integration shows its brand icon (cards and themes have none and keep their letter tile), `brand/icon.png` in the integration directory (the file Home Assistant shows for it too). It is read from `custom_components/<domain>/brand/` when the integration is there, otherwise from the repository (on Gitea or GitHub) at the version on offer, once per version. Home Assistant passes it to the panel, so your browser never contacts Gitea, GitHub or any icon service. Integrations without one get a coloured letter tile. Only PNG files up to 512 KB are shown.
 
 ## Integrations managed by the Home Assistant Marketplace
 
@@ -66,17 +67,49 @@ A directory in `custom_components` that Gitea Marketplace didn't install, or tha
 
 Downloaded code is never run during installation. Home Assistant loads it after a restart: a **Restart required** repair under **Settings → System → Repairs** says so, and its **Restart** button restarts Home Assistant after one confirmation, as the Home Assistant Marketplace's own repair does.
 
+## Dashboard cards
+
+A repository is offered as a dashboard card (the Home Assistant Marketplace's "Dashboard" category) when it has a `hacs.json` and no integration, and its JavaScript module is found where the Home Assistant Marketplace looks for it:
+
+- attached to the release on offer, as `<name>.js` or as `<name>.zip` (a ZIP holding `<name>.js` with the files it loads, at its top or in one folder),
+- else in the repository root (every `.js` file there is installed) or in `dist/` (everything in it is installed).
+
+`<name>` is `hacs.json`'s `filename`, or else the repository name, also without a `lovelace-` prefix and as `.umd.js` or `-bundle.js`. With `content_in_root`, only that file in the root is used.
+
+Installing copies the files to `<config>/www/gitea_marketplace/<repository name>/` and adds the module as a **dashboard resource** (**Settings → Dashboards → Resources**), as `/gitea_marketplace_files/<repository name>/<module>?v=<version>`. Home Assistant serves that address itself, so a new card works without a restart: reload an open dashboard and add the card. An update changes the version in the resource so browsers load the new file, and removing the card removes its resource too.
+
+When your resources are kept in YAML (`lovelace: resource_mode: yaml`), Gitea Marketplace never edits them: the card's details show the lines to add under `lovelace: resources:`. They also say when the resource was deleted by hand, with the address to add again.
+
+Cards installed by the Home Assistant Marketplace live in `www/community/` and are left alone; the same card can be in both places, so remove one of them.
+
+A card runs in the browser of everyone who opens a dashboard with it, so the install confirmation reminds you to install only cards you trust.
+
+## Themes
+
+A repository is offered as a theme when it has a `hacs.json` and YAML files in `themes/` (with `content_in_root`, only the root file `hacs.json` names in `filename`). It is named after its main file: `hacs.json`'s `filename`, else the first YAML file in `themes/`.
+
+Installing copies the theme's files to `<config>/themes/<file name>/`, the folder the Home Assistant Marketplace uses, and reloads the themes, so no restart is needed: pick it under your profile or on a dashboard. Every file is checked first the way Home Assistant reads it: valid YAML, no tags such as `!include` or `!secret`, and valid theme settings. A file that fails is refused before anything changes, because a broken theme would stop Home Assistant from loading `configuration.yaml` at the next start.
+
+Home Assistant reads that folder only when `configuration.yaml` includes it:
+
+```yaml
+frontend:
+  themes: !include_dir_merge_named themes
+```
+
+If it doesn't, the theme's details say so, with these lines. Add them once and restart Home Assistant.
+
 ## Updates
 
-Each integration installed by Gitea Marketplace gets an update entity, `update.<domain>`, under **Settings → Updates** like any other update:
+Each integration installed by Gitea Marketplace gets an update entity, `update.<domain>`, under **Settings → Updates** like any other update (`update.card_<folder>` for a card, `update.theme_<folder>` for a theme):
 
 - installed and latest version,
 - release notes and a link to the release on Gitea or GitHub,
-- an Install button with progress.
+- an Install button with progress, and a **Back up** switch that first makes a full Home Assistant backup (see [Backups and rollback](#backups-and-rollback)).
 
 An update is offered only when the available version is newer than the installed one, so nothing is ever downgraded automatically. Development (branch) installs are offered an update for every new commit on their branch.
 
-After an update, restart Home Assistant to load the new code (the **Restart required** repair has a button for it). The integration is not reloaded in place.
+After an update of an integration, restart Home Assistant to load the new code (the **Restart required** repair has a button for it). The integration is not reloaded in place. Cards and themes need no restart.
 
 To check for updates now, use the update entity's **Check for updates** (the `homeassistant.update_entity` action).
 
@@ -137,13 +170,17 @@ Make it square, ideally 256 × 256 px; only PNG files of at most 512 KB are used
 
 ## Backups and rollback
 
-Each update goes through a staging directory in `<config>/.gitea_marketplace/`. The old version is moved to `<config>/.gitea_marketplace/backups/` and the new one moved into place. If that fails, the old version is put back. The newest backup of each integration is kept; removing an integration also moves it there.
+Each update goes through a staging directory in `<config>/.gitea_marketplace/`. The old version is moved to `<config>/.gitea_marketplace/backups/` and the new one moved into place. If that fails, the old version is put back. The newest backup of each integration, card and theme is kept; removing one also moves it there.
+
+**Roll back.** After an update, the details show **Roll back to <version>** with the version that was installed before. It puts that copy back (after a confirmation), with no download, and keeps the newer version as the backup in its place, so the same button then reads **Roll back to <newer version>** and goes forward again. An integration needs a restart afterwards, as after any update; a card's dashboard resource and a theme follow straight away. The update entity offers the newer version again. Only a version Gitea Marketplace installed from the same repository can be rolled back to: after taking over a folder installed by hand or from another repository there is no version to name, and the button doesn't show. It also doesn't show once the backup is gone (deleted by hand, or replaced by the backup of a removal).
+
+**A full backup first.** The update dialog under **Settings → Updates** has a **Back up** switch for Gitea Marketplace's update entities too. With it on, Home Assistant makes a full backup with the settings of your automatic backups (**Settings → System → Backups**), and the update only starts once the backup is done. Without the Backup integration the update stops with a message instead of going ahead without a backup.
 
 Before a blueprint update, the saved file is copied to `<config>/.gitea_marketplace/backups/blueprints/<domain>/<path>`; if saving the new copy fails, it is put back. The copy from the last update of each blueprint is kept.
 
 ## Removing
 
-Only integrations installed by Gitea Marketplace can be removed by it. Removing deletes `<config>/custom_components/<domain>/` (keeping a backup) and the install record. The integration's config entries stay until you delete them under **Settings → Devices & services**; a restart unloads the code.
+Only integrations, cards and themes installed by Gitea Marketplace can be removed by it. Removing deletes `<config>/custom_components/<domain>/` (keeping a backup) and the install record. The integration's config entries stay until you delete them under **Settings → Devices & services**; a restart unloads the code. Removing a card deletes `www/gitea_marketplace/<folder>/` and its dashboard resource (dashboards that still use it show an error in its place); removing a theme deletes `themes/<folder>/` and reloads the themes. Neither needs a restart.
 
 ## How data is updated
 
@@ -175,8 +212,16 @@ What was installed, from where and at which version is kept in `<config>/.storag
   "ref_type": "release",
   "installed_at": "2026-11-27T00:00:00Z",
   "installed_commit": null,
-  "source": "gitea_marketplace"
+  "source": "gitea_marketplace",
+  "kind": "integration",
+  "filename": null,
+  "themes": null,
+  "previous_version": "1.1.0",
+  "previous_ref": "v1.1.0",
+  "previous_ref_type": "release",
+  "previous_commit": null,
+  "backup": "example_integration-20261220T203000000000"
 }
 ```
 
-This record, not `manifest.json`, decides whether Gitea Marketplace manages an integration.
+This record, not `manifest.json`, decides whether Gitea Marketplace manages an integration. Cards and themes have records too: their `domain` is `card:<folder>` or `theme:<folder>`, `kind` says which, `filename` is a card's module and `themes` the names in a theme's files. The `previous_` keys and `backup` name the version before the last update and its copy in `.gitea_marketplace/backups/`, for **Roll back**; records from older versions simply have none.

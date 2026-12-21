@@ -14,10 +14,11 @@ import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .check import CURRENT_CHECK, ManualCheck
-from .const import REF_TYPE_BRANCH, REF_TYPE_RELEASE, REF_TYPE_TAG, SIGNAL_INSTALLED_CHANGED
+from .const import DOMAIN, REF_TYPE_BRANCH, REF_TYPE_RELEASE, REF_TYPE_TAG, SIGNAL_INSTALLED_CHANGED
 from .coordinator import GiteaMarketplaceCoordinator
 from .ha_marketplace import HaMarketplaceEntry, HaMarketplaceRegistry
 from .icons import IconCache
@@ -231,6 +232,29 @@ class GiteaMarketplace:
             )
         self._installed_changed()
         return record
+
+    async def async_rollback(self, domain: str) -> InstallRecord:
+        """Go back to the version installed before the last update (see Installer.async_rollback)."""
+        record = self.store.get(domain)
+        if record is None:
+            raise InstallError(f"{domain} was not installed by Gitea Marketplace")
+        location = self.find_integration(f"{record.repository_id}#{domain}")
+        name = location.integration.name if location is not None else domain
+        async with self._lock:
+            rolled_back = await self.installer.async_rollback(domain, name)
+        self._installed_changed()
+        return rolled_back
+
+    async def async_create_backup(self) -> None:
+        """Make a full Home Assistant backup, with the settings of the automatic backups.
+
+        Offered before an update (the "Back up" switch of the update
+        dialog). Raises HomeAssistantError when the backup integration is
+        not set up or the backup fails.
+        """
+        if not self.hass.services.has_service("backup", "create_automatic"):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="backup_unavailable")
+        await self.hass.services.async_call("backup", "create_automatic", {}, blocking=True)
 
     async def async_uninstall(self, domain: str) -> InstallRecord:
         """Remove an integration that Gitea Marketplace installed."""

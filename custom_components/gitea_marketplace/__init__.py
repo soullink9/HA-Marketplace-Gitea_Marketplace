@@ -1,4 +1,4 @@
-"""Gitea Marketplace: install and update integrations from Gitea and GitHub repositories.
+"""Gitea Marketplace: install and update integrations, dashboard cards and themes from Gitea and GitHub repositories.
 
 Each config entry is one Gitea server and account, or one GitHub account. They share one
 GiteaMarketplace object (see manager.py) with the install records and the
@@ -34,6 +34,7 @@ from .const import (
     PLATFORMS,
 )
 from .coordinator import GiteaMarketplaceCoordinator
+from .dashboard import async_serve_card_files
 from .github import GitHubClient
 from .icons import PictureView
 from .manager import GiteaMarketplace
@@ -60,6 +61,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_commands(hass)
     # Serves the pictures of the update entities (see icons.py).
     hass.http.register_view(PictureView(hass))
+    # Serves the dashboard cards it installs (see dashboard.py).
+    await async_serve_card_files(hass)
     # The panel needs the frontend, which every normal installation runs.
     if "frontend" in hass.config.components:
         await async_register_panel(hass)

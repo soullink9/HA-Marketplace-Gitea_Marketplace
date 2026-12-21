@@ -1,11 +1,12 @@
-// Integrations: every integration in three sections. Installed by Gitea
-// Marketplace at the top (those with an update first), everything else in
-// the middle, and those the Home Assistant Marketplace manages at the
-// bottom.
+// Integrations, Dashboard cards and Themes: every item of the tab's kind in
+// three sections. Installed by Gitea Marketplace at the top (those with an
+// update first), everything else in the middle, and integrations the Home
+// Assistant Marketplace manages at the bottom.
 
 import { integrationRow, listSection } from "../components/integration-list.js";
 import { integrationSections } from "../lib/filter.js";
 import { actionButton, escapeHtml } from "../lib/html.js";
+import { KIND_INTEGRATION, kindInfo, kindOfTab, ofKind } from "../lib/kinds.js";
 
 /**
  * The label of the Check for updates button. checking is false, or the
@@ -32,7 +33,9 @@ export function toolbar(search, checking = false) {
 
 export function integrationsView(state) {
   const icons = state.icons || {};
-  const sections = integrationSections(state.integrations, state.search);
+  const kind = kindOfTab(state.tab) || KIND_INTEGRATION;
+  const items = ofKind(state.integrations, kind);
+  const sections = integrationSections(items, state.search);
   const rows = (items) => items.map((item) => integrationRow(item, icons[item.id]));
   const body = [
     listSection("Installed", rows(sections.installed)),
@@ -42,9 +45,7 @@ export function integrationsView(state) {
   if (body) {
     return `${toolbar(state.search, state.checking)}${body}`;
   }
-  const empty =
-    state.integrations.length === 0
-      ? "No integrations found yet. Add a Gitea server or GitHub account under Settings &gt; Devices &amp; services, or check its options."
-      : "No integrations match the search.";
+  const info = kindInfo(kind);
+  const empty = items.length === 0 ? info.empty : info.noMatch;
   return `${toolbar(state.search, state.checking)}<div class="empty-state"><p>${empty}</p></div>`;
 }

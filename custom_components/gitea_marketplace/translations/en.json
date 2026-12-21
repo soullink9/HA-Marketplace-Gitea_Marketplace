@@ -191,6 +191,9 @@
     },
     "blueprint_update_failed": {
       "message": "Updating the blueprint {blueprint} failed: {error}"
+    },
+    "backup_unavailable": {
+      "message": "No backup was made: the Backup integration is not set up. Update without a backup, or set it up under Settings > System > Backups."
     }
   }
 }

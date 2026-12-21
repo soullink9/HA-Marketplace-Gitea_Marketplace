@@ -9,7 +9,8 @@ import * as api from "./lib/api.js";
 import { styles } from "./lib/styles.js";
 import { escapeHtml } from "./lib/html.js";
 import { blueprintsWithUpdates, integrationsWithUpdates } from "./lib/filter.js";
-import { blueprintConfirmation, installConfirmation, newBlueprintConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
+import { RESTART_NOTE, blueprintConfirmation, changeNote, installConfirmation, newBlueprintConfirmation, rollbackConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
+import { KIND_CARD, KIND_INTEGRATION, KIND_THEME, kindInfo, kindOf, kindOfTab, ofKind } from "./lib/kinds.js";
 import { confirmDialog } from "./components/confirm-dialog.js";
 import { integrationDetails } from "./components/integration-details.js";
 import { iconForDetails } from "./components/icon.js";
@@ -24,11 +25,10 @@ const HISTORY_MARK = "giteaMarketplace";
 // Settings are not here: they live in the integration's options
 // (Settings > Devices & services > Gitea Marketplace > Configure).
 const TABS = [
-  ["integrations", "Integrations"],
+  ...[KIND_INTEGRATION, KIND_CARD, KIND_THEME].map((kind) => [kindInfo(kind).tab, kindInfo(kind).label]),
   ["blueprints", "Blueprints"],
 ];
 
-const RESTART_NOTE = "Restart Home Assistant to load the change (Settings > System > Repairs shows it too).";
 
 // Gitea Marketplace's own icon (brand/icon.png, served by panel.py).
 const APP_ICON_URL = "/gitea_marketplace_brand/icon.png";
@@ -137,7 +137,8 @@ class GiteaMarketplacePanel extends HTMLElement {
   _loadIcons(extra = []) {
     // Every row's icon, and those of the other sources of the details shown
     // (they are not rows of the list).
-    const ids = [...this.state.integrations.map((integration) => integration.id), ...extra];
+    // Cards and themes have no brand icon: their letter tile stays.
+    const ids = [...ofKind(this.state.integrations, KIND_INTEGRATION).map((integration) => integration.id), ...extra];
     const added = [...new Set(ids)].filter((id) => !(id in this.state.icons));
     for (const id of added) {
       this.state.icons[id] = null;
@@ -292,13 +293,14 @@ class GiteaMarketplacePanel extends HTMLElement {
       confirmation,
       run: () =>
         this._run(async () => {
-          await api.install(this._hass, integration.id, ref, confirmation.overwrite, confirmation.takeOver);
+          const result = await api.install(this._hass, integration.id, ref, confirmation.overwrite, confirmation.takeOver);
           await this._reload(integration.id);
           if (open) {
             // Installed from another source: its details are now the integration's.
             await this._go({ tab: this.state.tab, integration: integration.id }, { replace: true });
           }
-        }, `${integration.name} ${version} is installed from ${integration.instance}. ${RESTART_NOTE}`),
+          this._done(`${integration.name} ${version} is installed from ${integration.instance}. ${changeNote(result)}`);
+        }),
     };
     this._render();
   }
@@ -353,9 +355,28 @@ class GiteaMarketplacePanel extends HTMLElement {
     this._askToInstall(details, version, ref, development);
   }
 
+  _askToRollBack(item) {
+    this.state.confirm = {
+      confirmation: rollbackConfirmation(item),
+      run: () =>
+        this._run(async () => {
+          const result = await api.rollback(this._hass, item.domain);
+          await this._reload(item.id);
+          this._done(`${item.name} is back on ${item.previous_version}. ${changeNote(result)}`);
+        }),
+    };
+    this._render();
+  }
+
+  // The message after an action that ran: set inside the action, because
+  // what it says depends on Home Assistant's answer.
+  _done(text) {
+    this.state.message = { kind: "info", text: text.trim() };
+  }
+
   async _askToUninstall(integration) {
     let configEntries = 0;
-    if (integration.reachable) {
+    if (integration.reachable && kindOf(integration) === KIND_INTEGRATION) {
       const details = await this._loadDetails(integration.id);
       configEntries = details.config_entries;
     }
@@ -363,11 +384,12 @@ class GiteaMarketplacePanel extends HTMLElement {
       confirmation: uninstallConfirmation(integration, configEntries),
       run: () =>
         this._run(async () => {
-          await api.uninstall(this._hass, integration.domain);
+          const result = await api.uninstall(this._hass, integration.domain);
           await this._reload();
           // Its details are gone: back to the list, in place of the details' history entry.
           await this._go({ tab: this.state.tab }, { replace: true });
-        }, `${integration.name} is removed. ${RESTART_NOTE}`),
+          this._done(`${integration.name} is removed. ${result && result.restart_required === false ? "" : RESTART_NOTE}`);
+        }),
     };
     this._render();
   }
@@ -509,6 +531,9 @@ class GiteaMarketplacePanel extends HTMLElement {
       case "uninstall":
         await this._askToUninstall({ ...this._integration(id), domain });
         break;
+      case "rollback":
+        this._askToRollBack(this._integration(id));
+        break;
       case "refresh":
         await this._checkForUpdates();
         break;
@@ -563,12 +588,21 @@ class GiteaMarketplacePanel extends HTMLElement {
     return this.state.tab === "blueprints" ? blueprintsView(this.state) : integrationsView(this.state);
   }
 
+  // The updates each tab counts.
+  _updates() {
+    const updates = { blueprints: blueprintsWithUpdates(this.state.blueprints).length };
+    for (const [tab] of TABS) {
+      const kind = kindOfTab(tab);
+      if (kind) {
+        updates[tab] = integrationsWithUpdates(ofKind(this.state.integrations, kind)).length;
+      }
+    }
+    return updates;
+  }
+
   _render() {
     // Each tab counts its own updates.
-    const updates = {
-      integrations: integrationsWithUpdates(this.state.integrations).length,
-      blueprints: blueprintsWithUpdates(this.state.blueprints).length,
-    };
+    const updates = this._updates();
     this.shadowRoot.querySelector("nav.tabs").innerHTML = TABS.map(([tab, label]) => {
       const count = updates[tab] > 0 ? ` <span class="count" title="Updates">${updates[tab]}</span>` : "";
       const active = tab === this.state.tab ? " active" : "";

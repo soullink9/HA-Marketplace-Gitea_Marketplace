@@ -2,6 +2,23 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.20
+
+- **Dashboard cards.** A repository with a `hacs.json` and a card's JavaScript module (in its root, in `dist/`, or attached to the release as the file or a ZIP) is offered under a new **Dashboard cards** tab. Installing it copies the card to `www/gitea_marketplace/<repository>/`, which Home Assistant serves at `/gitea_marketplace_files/`, and adds it as a dashboard resource, so it works without a restart: reload the dashboard and add the card. Updates change the version in the resource so browsers load the new file, and removing the card removes the resource. With resources kept in YAML, the card's details show the lines to add instead. See [Dashboard cards](docs/Usage.md#dashboard-cards).
+- **Themes.** A repository with a `hacs.json` and YAML files in `themes/` is offered under a new **Themes** tab. Installing it checks every file the way Home Assistant reads it (valid YAML, no `!include` or `!secret`, valid theme settings), copies it to `themes/<name>/` and reloads the themes, no restart needed. When `configuration.yaml` doesn't include the themes folder, the theme's details say so, with the lines to add. See [Themes](docs/Usage.md#themes).
+- **Roll back.** After an update, the details of an integration, card or theme have **Roll back to <version>**: it puts the version from before the update back from the copy kept then, without a download, and keeps the newer one in its place so you can go forward again the same way. See [Backups and rollback](docs/Usage.md#backups-and-rollback).
+- **Full backup before an update.** The update dialog's **Back up** switch now works for Gitea Marketplace's update entities, blueprints included: Home Assistant makes a full backup with your automatic backup settings first, and the update starts once it is done. Without the Backup integration the update stops with a message rather than going ahead without one. See [Privacy](docs/Privacy.md) for where such a backup goes.
+- **Corrected:** Troubleshooting still said only Gitea was supported; GitHub has been a source since 2026.12.14.
+
+### Repository
+
+- Cards and themes are an `Integration` with `kind` (`card`, `theme`) and the key `card:<folder>` / `theme:<folder>` in place of a domain (`models.item_key`, `split_item_key`), so install records, ids, update entities and the panel are shared. `RepositoryScanner._find_theme` / `_find_card` (only with a `hacs.json`, only without an integration); `Release.assets` holds attachment names.
+- `installer.py`: `_async_stage_card` (attachment, ZIP attachment or source archive), `_extract_theme` (yaml.safe_load plus the frontend's `CONFIG_SCHEMA`), `async_rollback`, `NothingToRollBackError`; `_swap_in` returns the backup. `InstallRecord` gained `kind`, `filename`, `themes` and `previous_version` / `previous_ref` / `previous_ref_type` / `previous_commit` / `backup` (older records load unchanged).
+- New `dashboard.py`: serves `www/gitea_marketplace` at `/gitea_marketplace_files`, sets and removes the dashboard resource (storage mode only), reloads themes and checks they loaded.
+- Update entities: `UpdateEntityFeature.BACKUP` (`GiteaMarketplace.async_create_backup` calls `backup.create_automatic`), `update.card_<folder>` / `update.theme_<folder>`, attribute `kind`. The Integrations sensor counts integrations only; the Updates sensor counts all three.
+- WebSocket: rows carry `kind`, `folder`, `restart_required`, `previous_version`, and `resource_url` / `resource_listed` or `themes` / `themes_loaded`; new `gitea_marketplace/rollback`; install and uninstall answer `restart_required` by kind.
+- Panel: new `lib/kinds.js`; **Dashboard cards** and **Themes** tabs (`?tab=cards`, `?tab=themes`) share the Integrations view; **Roll back to …** on the details; setup notices for cards and themes; confirmations and messages by kind. New `tests/test_cards_themes.py`, `tests/test_cards_themes_panel.py`, `tests/frontend/kinds.test.mjs`.
+
 ## 2026.12.19.3
 
 - **Check for updates is quicker.** The blueprint folders of the repositories you follow are now read a few files at a time instead of one after another, and each blueprint's source and icon are fetched together.

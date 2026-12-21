@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import GiteaMarketplaceConfigEntry
-from .const import DOMAIN
+from .const import DOMAIN, KIND_INTEGRATION
 from .coordinator import GiteaMarketplaceCoordinator
 from .entity import GiteaMarketplaceEntity, instance_device_info
 from .manager import GiteaMarketplace
@@ -38,10 +38,12 @@ class GiteaSensorDescription(SensorEntityDescription):
 
 
 def _integrations(coordinator: GiteaMarketplaceCoordinator) -> list[str]:
+    # Integrations only; the updates below count cards and themes too.
     return sorted(
         integration.domain
         for repository in (coordinator.data or {}).values()
         for integration in repository.integrations
+        if integration.kind == KIND_INTEGRATION
     )
 
 

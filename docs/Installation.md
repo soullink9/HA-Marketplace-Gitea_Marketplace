@@ -29,6 +29,6 @@ Gitea Marketplace can also manage itself once its repository is on your Gitea: i
 
 ## Removing
 
-1. Under **Settings → Devices & services → Gitea Marketplace**, delete each Gitea server's and GitHub account's entry. Integrations it installed stay installed; remove them first in the panel if you want them gone.
+1. Under **Settings → Devices & services → Gitea Marketplace**, delete each Gitea server's and GitHub account's entry. Integrations, cards and themes it installed stay installed; remove them first in the panel if you want them gone (a card's dashboard resource goes with it then).
 2. Remove Gitea Marketplace in the Home Assistant Marketplace, or delete `/config/custom_components/gitea_marketplace/` by hand, and restart.
 3. Optionally delete `/config/.gitea_marketplace/` (backups) and `/config/.storage/gitea_marketplace.installed` (install records).

@@ -49,6 +49,7 @@ from .const import (
     DOMAIN,
     IMAGES_DIRECTORY,
     INTEGRATION_PICTURE,
+    KIND_INTEGRATION,
     MAX_ICON_BYTES,
     PICTURE_URL,
 )
@@ -115,7 +116,9 @@ class IconCache:
         return png_data_url(await self.async_local_png(domain))
 
     async def async_icon(self, location: IntegrationLocation, integration_id: str) -> str | None:
-        """Return the integration's icon as a data: URL, or None if it has none."""
+        """Return the integration's icon as a data: URL, or None if it has none (cards and themes have none)."""
+        if location.integration.kind != KIND_INTEGRATION:
+            return None
         local = await self.async_local_icon(location.integration.domain)
         if local is not None:
             return local

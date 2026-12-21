@@ -16,7 +16,11 @@ from .blueprints import AvailableBlueprint, BlueprintUpdateError, TrackedBluepri
 from .const import (
     CHECK_FOR_UPDATES_WAIT_SECONDS,
     DOMAIN,
+    KIND_CARD,
+    KIND_INTEGRATION,
+    KIND_THEME,
 )
+from .dashboard import async_load_resources, card_resource_listed, resource_url, themes_loaded
 from .icons import png_data_url
 from .installer import ExistingInstallationError, HaMarketplaceManagedError, InstallError
 from .manager import GiteaMarketplace
@@ -38,6 +42,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_blueprint_update,
         ws_blueprint_install,
         ws_install,
+        ws_rollback,
         ws_uninstall,
         ws_refresh,
     ):
@@ -94,11 +99,23 @@ def _integration_summary(
     downloads_latest, downloads_total = download_totals(repository.releases, latest) if repository else (None, None)
     installed = record if managed_here else None
     present = marketplace.installer.is_present(domain)
-    ha_marketplace = marketplace.ha_marketplace_entry(domain)
+    kind = integration.kind if integration else (record.kind if record else KIND_INTEGRATION)
+    ha_marketplace = marketplace.ha_marketplace_entry(domain) if kind == KIND_INTEGRATION else None
+    folder = integration.folder if integration else domain.partition(":")[2] or domain
 
     return {
         **source,
         "domain": domain,
+        "kind": kind,
+        "folder": folder,
+        # Only integrations need a restart; cards and themes work right away.
+        "restart_required": kind == KIND_INTEGRATION,
+        # The version before the last update, while its backup is kept: the
+        # panel offers to roll back to it.
+        "previous_version": (
+            installed.previous_version if installed and marketplace.installer.backup_exists(installed) else None
+        ),
+        **_kind_details(marketplace, kind, folder, installed),
         "name": integration.name if integration else domain,
         "installed": installed is not None,
         "installed_version": installed.installed_version if installed else None,
@@ -124,6 +141,25 @@ def _integration_summary(
         "ha_marketplace_version": ha_marketplace.version if ha_marketplace else None,
         "reachable": repository is not None,
     }
+
+
+def _kind_details(
+    marketplace: GiteaMarketplace, kind: str, folder: str, installed: InstallRecord | None
+) -> dict[str, Any]:
+    """What an installed card or theme needs to work: its dashboard resource, or the themes include."""
+    if installed is None:
+        return {}
+    if kind == KIND_CARD and installed.filename:
+        version = installed.installed_commit or installed.installed_version
+        return {
+            "resource_url": resource_url(folder, installed.filename, version),
+            # None in YAML mode: the panel shows the line to add by hand.
+            "resource_listed": card_resource_listed(marketplace.hass, folder),
+        }
+    if kind == KIND_THEME:
+        themes = installed.themes or []
+        return {"themes": themes, "themes_loaded": themes_loaded(marketplace.hass, themes)}
+    return {}
 
 
 def _all_integrations(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
@@ -230,9 +266,10 @@ def _sources(marketplace: GiteaMarketplace, domain: str) -> list[dict[str, Any]]
 @websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/integrations"})
 @websocket_api.async_response
 async def ws_integrations(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """List every integration of every Gitea instance, installed or not."""
+    """List every integration, card and theme of every Gitea instance, installed or not."""
     marketplace = _marketplace(hass)
     await marketplace.ha_marketplace.async_refresh(hass)
+    await async_load_resources(hass)
     connection.send_result(msg["id"], {"integrations": _all_integrations(marketplace)})
 
 
@@ -242,9 +279,10 @@ async def ws_integrations(hass: HomeAssistant, connection: websocket_api.ActiveC
 )
 @websocket_api.async_response
 async def ws_integration(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Details of one integration: versions, release history and notes."""
+    """Details of one integration, card or theme: versions, release history and notes."""
     marketplace = _marketplace(hass)
     await marketplace.ha_marketplace.async_refresh(hass)
+    await async_load_resources(hass)
     location = marketplace.find_integration(msg["integration_id"])
     if location is None:
         connection.send_error(msg["id"], "not_found", "Unknown integration")
@@ -262,7 +300,10 @@ async def ws_integration(hass: HomeAssistant, connection: websocket_api.ActiveCo
             "default_branch": None if repository.hacs.hide_default_branch else repository.default_branch,
             "releases": [release.as_dict() for release in repository.releases],
             "tags": [tag for tag in repository.tags if tag not in tags_with_release],
-            "config_entries": len(hass.config_entries.async_entries(domain)),
+            "config_entries": (
+                len(hass.config_entries.async_entries(domain)) if location.integration.kind == KIND_INTEGRATION else 0
+            ),
+            "filename": location.integration.filename,
             "homeassistant": repository.hacs.homeassistant,
             # Every repository this integration is in, to pick where to install from.
             "sources": _sources(marketplace, domain),
@@ -286,7 +327,7 @@ async def ws_integration(hass: HomeAssistant, connection: websocket_api.ActiveCo
 )
 @websocket_api.async_response
 async def ws_install(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Install or update an integration (explicitly confirmed)."""
+    """Install or update an integration, card or theme (explicitly confirmed)."""
     try:
         record = await _marketplace(hass).async_install(
             msg["integration_id"],
@@ -306,7 +347,39 @@ async def ws_install(hass: HomeAssistant, connection: websocket_api.ActiveConnec
     except Exception as err:  # noqa: BLE001 - reported to the panel, not raised
         connection.send_error(msg["id"], "install_failed", f"{type(err).__name__}: {err}")
         return
-    connection.send_result(msg["id"], {"record": record.as_dict(), "restart_required": True})
+    connection.send_result(msg["id"], _change_result(hass, record))
+
+
+def _change_result(hass: HomeAssistant, record: InstallRecord) -> dict[str, Any]:
+    """The answer to an install or a roll back: the record, and what the change still needs."""
+    marketplace = _marketplace(hass)
+    folder = record.domain.partition(":")[2] or record.domain
+    return {
+        "record": record.as_dict(),
+        "restart_required": record.kind == KIND_INTEGRATION,
+        **_kind_details(marketplace, record.kind, folder, record),
+    }
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{PREFIX}/rollback",
+        probatio.Required("domain"): str,
+        # The panel asks first, as for every install.
+        probatio.Required("confirm"): True,
+    }
+)
+@websocket_api.async_response
+async def ws_rollback(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Go back to the version installed before the last update (explicitly confirmed)."""
+    try:
+        record = await _marketplace(hass).async_rollback(msg["domain"])
+    except InstallError as err:
+        connection.send_error(msg["id"], "rollback_failed", str(err))
+        return
+    await async_load_resources(hass)
+    connection.send_result(msg["id"], _change_result(hass, record))
 
 
 @websocket_api.require_admin
@@ -322,7 +395,7 @@ async def ws_uninstall(hass: HomeAssistant, connection: websocket_api.ActiveConn
     """Remove an integration installed by Gitea Marketplace (explicitly confirmed)."""
     domain = msg["domain"]
     try:
-        await _marketplace(hass).async_uninstall(domain)
+        record = await _marketplace(hass).async_uninstall(domain)
     except InstallError as err:
         connection.send_error(msg["id"], "uninstall_failed", str(err))
         return
@@ -330,7 +403,7 @@ async def ws_uninstall(hass: HomeAssistant, connection: websocket_api.ActiveConn
         msg["id"],
         {
             "domain": domain,
-            "restart_required": True,
+            "restart_required": record.kind == KIND_INTEGRATION,
             # Config entries are not removed; the panel says so.
             "config_entries": len(hass.config_entries.async_entries(domain)),
         },
@@ -355,6 +428,7 @@ async def ws_refresh(hass: HomeAssistant, connection: websocket_api.ActiveConnec
     running; the panel then asks again with follow_up, which joins it.
     """
     marketplace = _marketplace(hass)
+    await async_load_resources(hass)
     check = marketplace.last_check
     if not msg["follow_up"] or check is None:
         check = marketplace.async_check_for_updates()

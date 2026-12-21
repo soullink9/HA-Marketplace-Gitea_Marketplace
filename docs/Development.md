@@ -13,19 +13,20 @@ custom_components/gitea_marketplace/
   const.py           constants, option keys and defaults
   api.py             Gitea REST API client: the only place that talks to Gitea
   github.py          the same client for GitHub's REST API, changing only what differs
-  models.py          repository, integration, release and install record data
+  models.py          repository, integration (also a card or theme), release and install record data
   version.py         tag names, version comparison, latest release
-  repository.py      reading a repository: integrations, manifest.json, hacs.json, releases
+  repository.py      reading a repository: integrations, cards, themes, manifest.json, hacs.json, releases
   check.py           progress and rate limits of a check started from the panel
   coordinator.py     scheduled sync, one DataUpdateCoordinator per Gitea server
   manager.py         state shared by all servers: install records, installer, lookups
   ha_marketplace.py  reads which integrations the Home Assistant Marketplace manages
   icons.py           integration brand icons for the panel (from disk or Gitea) and the update entities' pictures
   storage.py         install records in Home Assistant storage
-  installer.py       install, update, removal, backup and rollback
+  installer.py       install, update, removal, backup and rollback of integrations, cards and themes
+  dashboard.py       serving cards, their dashboard resources, reloading themes
   blueprints.py      blueprint updates: versions, fetching sources, re-saving
   entity.py          base entity: install-record updates, the server's device, entity ID renames
-  update.py          update entities (integrations and blueprints)
+  update.py          update entities (integrations, cards, themes and blueprints)
   sensor.py          status sensors
   diagnostics.py     diagnostics, with token, address and account redacted
   repairs.py         the Restart button of the "Restart required" repair
@@ -37,8 +38,8 @@ custom_components/gitea_marketplace/
   images/            blueprint.png and integration.png (256 px), pictures of the update entities
   frontend/          the panel: plain JavaScript modules, no framework, no build
     gitea-marketplace.js   the <gitea-marketplace-panel> element: state, actions
-    lib/                   WebSocket calls, HTML escaping, Markdown, filters, confirmations, styles, the route in the address bar
-    views/                 the Integrations tab (three sections) and the Blueprints tab
+    lib/                   WebSocket calls, HTML escaping, Markdown, filters, kinds, confirmations, styles, the route in the address bar
+    views/                 the Integrations, Dashboard cards and Themes tabs (one view) and the Blueprints tab
     components/            list rows, icon, status, details, release list, confirm dialog
 tests/               pytest with Home Assistant's test framework; tests/frontend/ for the panel
 scripts/             checks and release steps shared by every workflow
@@ -52,20 +53,21 @@ docs/                these pages; docs/images/*.svg are the sources of the icon,
 1. Each Gitea server's coordinator syncs on the update interval. It lists the repositories (discovery, public repositories, ones added by hand, and those of installed integrations), reads each one with at most four at a time, and keeps those that contain an integration. A repository that can't be read keeps its last known state; a rejected token starts reauthentication.
 2. For each repository, `repository.py` finds the integrations and the version on offer: the newest release (pre-releases only when allowed), else the default branch as a development version.
 3. The update entities and sensors compare the offer with the install records. An update is offered only when it is newer than what is installed.
-4. Installing downloads the archive (or the release attachment with `zip_release`), checks it, unpacks it into `.gitea_marketplace/staging/`, swaps it into `custom_components/` with an atomic rename, keeps the old copy in `.gitea_marketplace/backups/`, writes the install record and raises a repair asking for a restart. On any failure the old copy is put back.
+4. Installing downloads the archive (or the release attachment with `zip_release`), checks it, unpacks it into `.gitea_marketplace/staging/`, swaps it into `custom_components/` with an atomic rename, keeps the old copy in `.gitea_marketplace/backups/`, writes the install record (with the version it replaced, for a roll back) and raises a repair asking for a restart. On any failure the old copy is put back. Cards and themes take the same steps into `www/gitea_marketplace/` and `themes/`; then `dashboard.py` sets the card's dashboard resource or reloads the themes instead of asking for a restart.
+5. Rolling back (`Installer.async_rollback`) swaps the kept backup with the installed folder and swaps the record's installed and `previous_` fields, so it can be undone the same way.
 
 Blueprints follow the same idea in `blueprints.py`, with one coordinator for all servers.
 
 ## Data shapes
 
 - **Repository id:** `<server>/<owner>/<name>`, lower case, for example `gitea.example.com/owner/repository`; the server part is host, port and path of the Gitea address.
-- **Integration id:** `<repository id>#<domain>`.
+- **Integration id:** `<repository id>#<domain>`. Cards and themes have the key `card:<folder>` or `theme:<folder>` where an integration has its domain (`models.item_key`), so ids, install records and update entities work the same for all three; `kind` tells them apart.
 - **Install record** (in `.storage/gitea_marketplace.installed`): domain, repository, repository id, server, installed version, ref and kind (release, tag, branch), commit and time; see [Usage](Usage.md#install-records).
 - **Config entry:** `data` holds url, username, token and verify_ssl; `options` holds update_interval, discovery, include_public_repositories, include_prereleases, track_blueprints and repositories (owner, name, ref). Format version 1.1; any change bumps it and adds a step to `async_migrate_entry`.
 
 ## Entity naming and IDs
 
-The sensors use `has_entity_name` with names from `translations/en.json` and icons from `icons.json`; their unique ids are `<entry id>_integrations` and `<entry id>_updates`. Update entities also use `has_entity_name`: an integration's is named after that integration (a proper name from its manifest), a blueprint's through the translation key `blueprint` ("<name> blueprint"); neither has a device, so the name is shown as it is. Their unique ids are `gitea_marketplace_<domain>` and `gitea_marketplace_blueprint_<blueprint path>`, and get the entity ids `update.<domain>` and `update.blueprint_<file name>`. Unique ids never change. Every entity defines Home Assistant 2026.11's `async_entity_id_changed` (in `entity.py`), so renaming an entity ID moves it in place.
+The sensors use `has_entity_name` with names from `translations/en.json` and icons from `icons.json`; their unique ids are `<entry id>_integrations` and `<entry id>_updates`. Update entities also use `has_entity_name`: an integration's is named after that integration (a proper name from its manifest), a blueprint's through the translation key `blueprint` ("<name> blueprint"); neither has a device, so the name is shown as it is. Their unique ids are `gitea_marketplace_<domain>` and `gitea_marketplace_blueprint_<blueprint path>`, and get the entity ids `update.<domain>` and `update.blueprint_<file name>` (`update.card_<folder>` and `update.theme_<folder>` for cards and themes, whose unique ids use their key). Unique ids never change. Every entity defines Home Assistant 2026.11's `async_entity_id_changed` (in `entity.py`), so renaming an entity ID moves it in place.
 
 ## Data sources
 

@@ -27,13 +27,35 @@ repository/
 | Domain | Taken from `manifest.json`. | Same, and it must be a valid Home Assistant domain (lowercase letters, digits and single underscores). |
 | Brand images | Required for publishing: `brand/icon.png` (and optionally `icon@2x.png`, `logo.png`, `dark_` variants) in the integration directory, which Home Assistant shows for the integration. | Installed with the rest of the integration directory, so Home Assistant shows them the same way. The panel shows `brand/icon.png` for each integration, also before it is installed. |
 
+### Dashboard cards and themes
+
+A repository with a `hacs.json` and no integration can be a dashboard card or a theme instead. The Home Assistant Marketplace has you pick the category when you add a custom repository; Gitea Marketplace tells them apart by their files, a theme first:
+
+```
+card repository/                    theme repository/
+├── <name>.js   (or dist/<name>.js,  ├── themes/
+│    or attached to the release)    │   └── <theme>.yaml
+├── hacs.json                       ├── hacs.json
+└── README.md                       └── README.md
+```
+
+| Convention | Home Assistant Marketplace | Gitea Marketplace |
+|------------|-------------|-------------------|
+| Card module name | `hacs.json` `filename`, else the repository name (without `lovelace-`), as `.js`, `.umd.js` or `-bundle.js`. | Same. |
+| Where the card is | A release attachment (the file, or a ZIP of the same name), else the root (all `.js` files there) or `dist/` (all of it). With `content_in_root`, only that file in the root. | Same. |
+| Card target | `<config>/www/community/<repository>/`, served at `/local/community/…` and added as a dashboard resource. | `<config>/www/gitea_marketplace/<repository>/`, served at `/gitea_marketplace_files/…` (no restart needed for the first card) and added as a dashboard resource. YAML resources are never edited; the panel shows what to add. |
+| Theme files | Every YAML file in `themes/` (with `content_in_root`, the root file `filename` names). | Same, and each must be valid YAML without tags and valid theme settings. |
+| Theme target | `<config>/themes/<file name>/`, then the themes are reloaded. | Same. |
+| Other categories (Python scripts, AppDaemon apps, templates) | Supported. | Not supported. |
+
 ## hacs.json
 
-`hacs.json` is optional and lives in the repository root. Gitea Marketplace reads these keys and ignores any others:
+`hacs.json` is optional for integrations and needed for cards and themes (without it, any repository with a JavaScript file named after it would look like a card). It lives in the repository root. Gitea Marketplace reads these keys and ignores any others:
 
 | Key | Meaning | Gitea Marketplace |
 |-----|---------|-------------------|
-| `name` | Display name | Used as the repository name in the panel. Each integration's own name comes from its `manifest.json`. |
+| `name` | Display name | Used as the repository name in the panel, and as the name of a card or theme. Each integration's own name comes from its `manifest.json`. |
+| `filename` | A card's module or a theme's main file (with `zip_release`: the integration's ZIP) | Supported. |
 | `content_in_root` | Integration files are in the root | Supported. |
 | `zip_release` + `filename` | Releases carry a zip asset with the integration files | Supported. The asset is downloaded from the release instead of the source archive. |
 | `hide_default_branch` | Don't offer the default branch | Supported. The default branch is not offered for installation. |
@@ -60,7 +82,8 @@ repository/
 | Target | `<config>/custom_components/<domain>/` | Same, using Home Assistant's configuration directory. |
 | Existing files | Overwritten; a backup is kept while downloading and restored if it fails. | Extracted to a staging directory first and checked; the old directory is moved to a backup and the new one moved in, and the backup is put back if anything fails. A directory that Gitea Marketplace didn't install is never replaced without confirmation. |
 | After install | A "restart required" repair issue. Integrations with a config flow have the custom component cache reloaded. | A "restart required" repair issue. Nothing is reloaded and no downloaded code is run before the restart. |
-| Removal | Deletes the directory. | Deletes the directory of integrations it installed, after confirmation, and says which config entries are left behind. |
+| Removal | Deletes the directory. | Deletes the directory of integrations it installed, after confirmation, and says which config entries are left behind. A card's dashboard resource goes with it; themes are reloaded. |
+| Going back | Install an older version. | Install an older version, or **Roll back** to the copy kept at the last update, without a download. |
 | Install record | Kept in the Home Assistant Marketplace's own storage. | Kept in Home Assistant storage (`.storage/gitea_marketplace.installed`), so it never depends on `manifest.json` alone. |
 
 ## Where Gitea Marketplace differs on purpose

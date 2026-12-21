@@ -1,14 +1,20 @@
-"""Data models: repositories, integrations, releases and install records.
+"""Data models: repositories, integrations, cards, themes, releases and install records.
 
 These are plain dataclasses with no Home Assistant or network code, so the
 discovery, installer and frontend code can share them and tests can build
 them by hand.
+
+An integration, a dashboard card and a theme are all an `Integration` with a
+`kind`. Each has a key that is unique across kinds: the domain for an
+integration, "card:<folder>" or "theme:<folder>" otherwise (see item_key).
+The install records, the update entities and the panel use that key where
+integrations use their domain, so all three share the same machinery.
 """
 
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from .const import REF_TYPE_BRANCH, SOURCE
+from .const import KIND_INTEGRATION, KINDS, REF_TYPE_BRANCH, SOURCE
 
 
 def repository_id(instance: str, full_name: str) -> str:
@@ -23,6 +29,19 @@ def repository_id(instance: str, full_name: str) -> str:
 def integration_id(repo_id: str, domain: str) -> str:
     """Return the unique id of one integration inside a repository."""
     return f"{repo_id}#{domain}"
+
+
+def item_key(kind: str, folder: str) -> str:
+    """Return the key of an installable item: the domain of an integration, "<kind>:<folder>" otherwise."""
+    return folder if kind == KIND_INTEGRATION else f"{kind}:{folder}"
+
+
+def split_item_key(key: str) -> tuple[str, str]:
+    """Return (kind, folder) of an item key; a key without a known kind is an integration domain."""
+    kind, separator, folder = key.partition(":")
+    if separator and kind in KINDS and kind != KIND_INTEGRATION:
+        return kind, folder
+    return KIND_INTEGRATION, key
 
 
 @dataclass(slots=True)
@@ -42,6 +61,8 @@ class Release:
     # How often its attachments were downloaded, as Gitea or GitHub count
     # it; None when it has no attachments (source archives aren't counted).
     downloads: int | None = None
+    # The names of its attachments (a dashboard card can ship as one).
+    assets: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-safe dict, for the panel and diagnostics."""
@@ -81,15 +102,32 @@ class AvailableRef:
 
 @dataclass(slots=True)
 class Integration:
-    """One integration found in a repository (custom_components/<domain>)."""
+    """One installable item found in a repository.
+
+    An integration (custom_components/<domain>), a dashboard card or a
+    theme, told apart by kind. For a card or a theme, domain holds its key
+    ("card:<folder>", "theme:<folder>", see item_key) and manifest_version
+    is empty.
+    """
 
     domain: str
     name: str
     manifest_version: str
-    # Path of the integration directory inside the repository; "" when the
-    # repository uses content_in_root.
+    # Integration: path of its directory inside the repository; "" when the
+    # repository uses content_in_root. Card: where its file is, "" (the
+    # root), "dist" or "release" (an attachment of the release). Theme: the
+    # directory of its YAML files, "themes" or "" (content_in_root).
     path: str
     documentation: str | None = None
+    kind: str = KIND_INTEGRATION
+    # Card: the JavaScript module loaded as the dashboard resource. Theme:
+    # the main YAML file. None for an integration.
+    filename: str | None = None
+
+    @property
+    def folder(self) -> str:
+        """The directory it is installed to: the domain, or the card's or theme's folder."""
+        return split_item_key(self.domain)[1]
 
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-safe dict, for the panel and diagnostics."""
@@ -158,11 +196,29 @@ class InstallRecord:
     installed_at: str
     installed_commit: str | None = None
     source: str = SOURCE
+    kind: str = KIND_INTEGRATION
+    # Card: the module registered as dashboard resource (see dashboard.py).
+    filename: str | None = None
+    # Theme: the names of the themes its files hold.
+    themes: list[str] | None = None
+    # The version that was installed before the last update, kept in the
+    # backup folder named here (inside .gitea_marketplace/backups), so the
+    # update can be rolled back. None when there is nothing to go back to.
+    previous_version: str | None = None
+    previous_ref: str | None = None
+    previous_ref_type: str | None = None
+    previous_commit: str | None = None
+    backup: str | None = None
 
     @property
     def is_development(self) -> bool:
         """Whether this was installed from a branch rather than a release or tag."""
         return self.ref_type == REF_TYPE_BRANCH
+
+    @property
+    def can_roll_back(self) -> bool:
+        """Whether a previous version is recorded to go back to (its backup is checked on disk)."""
+        return bool(self.previous_version and self.previous_ref and self.previous_ref_type and self.backup)
 
     def as_dict(self) -> dict[str, Any]:
         """Return the record as stored."""

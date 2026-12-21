@@ -5,7 +5,10 @@ For one Gitea repository this works out:
     default branch),
   - what hacs.json says,
   - which integrations it contains (custom_components/<domain>/manifest.json,
-    or the root with content_in_root).
+    or the root with content_in_root),
+  - or, for a repository with a hacs.json and no integration, the theme
+    (themes/*.yaml) or the dashboard card (a JavaScript module named after
+    the repository, in the root, in dist/ or attached to the release) it is.
 
 It follows the Marketplace conventions in docs/Marketplace-Conventions.md.
 Downloaded files are only parsed as JSON here, never executed.
@@ -14,17 +17,23 @@ Downloaded files are only parsed as JSON here, never executed.
 from dataclasses import dataclass
 import json
 import logging
+import re
 from typing import Any
 
 from .api import GiteaClient, GiteaError, GiteaNotFoundError
 from .const import (
+    CARD_CONTENT_RELEASE,
+    CARD_DIST_DIRECTORY,
     CUSTOM_COMPONENTS,
     DOMAIN_PATTERN,
     HACS_JSON,
+    KIND_CARD,
+    KIND_THEME,
     MANIFEST_JSON,
     REF_TYPE_BRANCH,
     REF_TYPE_RELEASE,
     REF_TYPE_TAG,
+    THEMES_DIRECTORY,
 )
 from .models import (
     AvailableRef,
@@ -33,6 +42,7 @@ from .models import (
     Integration,
     Release,
     Repository,
+    item_key,
     repository_id,
 )
 from .version import is_newer, pick_latest, version_from_tag
@@ -52,6 +62,58 @@ class InvalidMetadataError(Exception):
 def is_valid_domain(domain: object) -> bool:
     """Return True for a valid Home Assistant integration domain."""
     return isinstance(domain, str) and DOMAIN_PATTERN.match(domain) is not None
+
+
+# A folder a card or theme is installed to, and a file name inside it: no
+# path separators, not hidden, nothing like "..".
+_SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def is_safe_name(name: object) -> bool:
+    """Return True for a name that is safe as one folder or file name."""
+    return isinstance(name, str) and len(name) <= 128 and _SAFE_NAME.match(name) is not None and ".." not in name
+
+
+def card_filenames(repository_name: str, hacs: HacsManifest) -> tuple[str, ...]:
+    """The names a card's JavaScript module can have, as the Home Assistant Marketplace looks for them.
+
+    hacs.json's filename when it names one; else the repository name
+    (without a "lovelace-" prefix), plain, as .umd.js or as -bundle.js.
+    """
+    if hacs.filename:
+        return (hacs.filename,) if hacs.filename.endswith(".js") else ()
+    return tuple(
+        dict.fromkeys(
+            (
+                f"{repository_name.replace('lovelace-', '')}.js",
+                f"{repository_name}.js",
+                f"{repository_name}.umd.js",
+                f"{repository_name}-bundle.js",
+            )
+        )
+    )
+
+
+def card_archive_name(filename: str) -> str:
+    """The name of the ZIP attachment a card can ship as instead of its module."""
+    return f"{filename.removesuffix('.js')}.zip"
+
+
+def card_release_source(filenames: tuple[str, ...], release: Release | None) -> tuple[str, str] | None:
+    """(attachment, module) when a release ships the card as an attachment, else None.
+
+    The module itself is preferred; a ZIP of the same name holds it with
+    the files it loads.
+    """
+    if release is None:
+        return None
+    for filename in filenames:
+        if filename in release.assets:
+            return filename, filename
+    for filename in filenames:
+        if card_archive_name(filename) in release.assets:
+            return card_archive_name(filename), filename
+    return None
 
 
 def parse_manifest(raw: bytes, expected_domain: str | None) -> dict[str, Any]:
@@ -131,6 +193,11 @@ def release_from_gitea(data: dict[str, Any]) -> Release:
         prerelease=bool(data.get("prerelease")),
         is_release=True,
         downloads=release_downloads(data),
+        assets=[
+            asset["name"]
+            for asset in data.get("assets") or []
+            if isinstance(asset, dict) and isinstance(asset.get("name"), str)
+        ],
     )
 
 
@@ -276,8 +343,9 @@ class RepositoryScanner:
         # is still recognised and listed).
         content_ref = available.ref if available else default_branch
         content_key = available.version if available else (default_commit or default_branch)
+        release = next((item for item in releases if available and item.tag == available.ref), None)
         try:
-            content = await self._read_contents(owner, name, repo_id, content_ref, content_key)
+            content = await self._read_contents(owner, name, repo_id, content_ref, content_key, release)
         except InvalidMetadataError as err:
             _LOGGER.info("Skipping %s: %s", full_name, err)
             content = None
@@ -349,13 +417,14 @@ class RepositoryScanner:
         return AvailableRef(default_branch, REF_TYPE_BRANCH, development_version(default_branch, default_commit))
 
     async def _read_contents(
-        self, owner: str, name: str, repo_id: str, ref: str, cache_key: str
+        self, owner: str, name: str, repo_id: str, ref: str, cache_key: str, release: Release | None = None
     ) -> _ContentCacheEntry | None:
         key = (repo_id, ref, cache_key)
         if key in self._content_cache:
             return self._content_cache[key]
 
-        hacs = parse_hacs_json(await self._client.get_file(owner, name, HACS_JSON, ref))
+        hacs_raw = await self._client.get_file(owner, name, HACS_JSON, ref)
+        hacs = parse_hacs_json(hacs_raw)
         integrations: list[Integration] = []
 
         if hacs.content_in_root:
@@ -378,6 +447,16 @@ class RepositoryScanner:
                 if integration is not None:
                     integrations.append(integration)
 
+        # Cards and themes need a hacs.json, as in the Home Assistant
+        # Marketplace: without one, any repository with a JavaScript file
+        # named after it would be offered as a card.
+        if not integrations and hacs_raw is not None:
+            item = await self._find_theme(owner, name, ref, hacs) or await self._find_card(
+                owner, name, ref, hacs, release
+            )
+            if item is not None:
+                integrations.append(item)
+
         content = _ContentCacheEntry(hacs=hacs, integrations=integrations)
         # Drop older cached refs of this repository; only the current one
         # is ever looked up again.
@@ -385,6 +464,67 @@ class RepositoryScanner:
             del self._content_cache[old_key]
         self._content_cache[key] = content
         return content
+
+    async def _find_theme(self, owner: str, name: str, ref: str, hacs: HacsManifest) -> Integration | None:
+        """The theme of a repository: YAML files in themes/ (in the root with content_in_root)."""
+        directory = "" if hacs.content_in_root else THEMES_DIRECTORY
+        entries = await self._client.list_directory(owner, name, directory, ref)
+        files = sorted(
+            entry_name
+            for entry in entries
+            if entry.get("type") == "file"
+            and isinstance(entry_name := entry.get("name"), str)
+            and entry_name.endswith(".yaml")
+            and is_safe_name(entry_name)
+        )
+        if hacs.filename and hacs.filename in files:
+            main = hacs.filename
+        elif files and not hacs.content_in_root:
+            main = files[0]
+        else:
+            # In the root, only the file hacs.json names is a theme (a root
+            # has other YAML files too).
+            return None
+        folder = main.removesuffix(".yaml")
+        return Integration(
+            domain=item_key(KIND_THEME, folder),
+            name=hacs.name or name,
+            manifest_version="",
+            path=directory,
+            kind=KIND_THEME,
+            filename=main,
+        )
+
+    async def _find_card(
+        self, owner: str, name: str, ref: str, hacs: HacsManifest, release: Release | None
+    ) -> Integration | None:
+        """The dashboard card of a repository: its module as a release attachment, in the root or in dist/."""
+        folder = name.lower()
+        filenames = tuple(filename for filename in card_filenames(name, hacs) if is_safe_name(filename))
+        if not filenames or not is_safe_name(folder):
+            return None
+        found: tuple[str, str] | None = None
+        if not hacs.content_in_root and (attachment := card_release_source(filenames, release)) is not None:
+            found = (CARD_CONTENT_RELEASE, attachment[1])
+        else:
+            directories = ("",) if hacs.content_in_root else ("", CARD_DIST_DIRECTORY)
+            for directory in directories:
+                entries = await self._client.list_directory(owner, name, directory, ref)
+                present = {entry.get("name") for entry in entries if entry.get("type") == "file"}
+                filename = next((item for item in filenames if item in present), None)
+                if filename is not None:
+                    found = (directory, filename)
+                    break
+        if found is None:
+            return None
+        return Integration(
+            domain=item_key(KIND_CARD, folder),
+            name=hacs.name or name,
+            manifest_version="",
+            path=found[0],
+            kind=KIND_CARD,
+            filename=found[1],
+        )
 
     @staticmethod
     def _integration_from_manifest(raw: bytes, directory: str | None, path: str, full_name: str) -> Integration | None:

@@ -24,6 +24,9 @@ export const install = (hass, integrationId, ref, overwriteExisting, takeOverFro
 export const getIcon = (hass, integrationId) =>
   hass.callWS({ type: `${PREFIX}/icon`, integration_id: integrationId });
 
+/** Go back to the version before the last update; answers like install. */
+export const rollback = (hass, domain) => hass.callWS({ type: `${PREFIX}/rollback`, domain, confirm: true });
+
 export const uninstall = (hass, domain) =>
   hass.callWS({ type: `${PREFIX}/uninstall`, domain, confirm: true });
 

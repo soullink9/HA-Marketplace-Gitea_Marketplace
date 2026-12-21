@@ -12,7 +12,7 @@
 
 # Gitea Marketplace (GMP)
 
-Gitea Marketplace discovers, installs and updates custom integrations from your own Gitea server, and from private GitHub repositories, the way the Home Assistant Marketplace does it for public GitHub repositories. It is for people who keep their own (or their family's) integrations on a self-hosted Gitea and want them in Home Assistant with real update entities, without publishing them on GitHub.
+Gitea Marketplace discovers, installs and updates custom integrations, dashboard cards and themes from your own Gitea server, and from private GitHub repositories, the way the Home Assistant Marketplace does it for public GitHub repositories. It is for people who keep their own (or their family's) integrations, cards and themes on a self-hosted Gitea and want them in Home Assistant with real update entities, without publishing them on GitHub.
 
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=soullink9&repository=HA-Marketplace-Gitea_Marketplace&category=integration)
 
@@ -21,23 +21,26 @@ Gitea Marketplace discovers, installs and updates custom integrations from your 
 - **Works with Home Assistant Marketplace repositories as they are:** the same `custom_components/<domain>/` layout, `manifest.json`, `hacs.json`, tags and releases, so a private integration on Gitea is maintained like a public one on GitHub.
 - **Private and public repositories,** on Gitea or GitHub, read with a personal access token that only needs read access.
 - **Automatic discovery** of the repositories the account can read, and optionally every public repository on the server, plus repositories you add by hand.
+- **Dashboard cards and themes too:** a card is installed and added as a dashboard resource for you, a theme is checked and loaded, and neither needs a restart ([how a card or theme repository is laid out](docs/Usage.md#dashboard-cards)).
 - **Several integrations in one repository**, and several Gitea servers and GitHub accounts side by side.
 - **Latest stable release by default;** pre-releases, a specific tag or a branch when you ask for it.
 - **Safe installs and updates:** every change is confirmed first, archives are checked, and each update keeps a backup and rolls back if it fails.
+- **One-click roll back:** after an update, **Roll back to <version>** puts the previous version back from the copy kept at the update, and the update dialog's **Back up** switch makes a full Home Assistant backup first.
 - **Native update entities** with release notes under **Settings → Updates**.
 - **Blueprint icons:** a blueprint shows its own icon when a PNG sits next to its file, as `<blueprint>.png` or `icon.png` ([how to set up a blueprint repository](docs/Usage.md#blueprint-icons)).
 - **Updates for your blueprints too:** every blueprint imported from a link is checked against its source (GitHub, also private, a gist, the community forum or a private Gitea) and a newer version is offered as an update.
 - **More blueprints from the same repositories:** the other blueprints next to a followed one are offered under **Not installed**, ready to install in one step.
-- **A Gitea Marketplace panel** in the sidebar with a clean list of your integrations (installed, available, and those the Home Assistant Marketplace manages) and of the blueprints it follows, to search, install, update and remove them.
-- **One-click restart:** the "Restart required" repair after an install or update has a Restart button.
+- **A Gitea Marketplace panel** in the sidebar with a clean list of your integrations (installed, available, and those the Home Assistant Marketplace manages), dashboard cards, themes and the blueprints it follows, to search, install, update, roll back and remove them.
+- **One-click restart:** the "Restart required" repair after an install or update of an integration has a Restart button.
 - **Plays well with the Home Assistant Marketplace:** integrations it manages are recognised and left to it.
 - Setup and settings are done entirely in the UI, with no YAML or extra packages.
 
-Each Gitea server or GitHub account you add appears as a device with two status sensors; every integration installed through Gitea Marketplace gets its own update entity. An integration runs inside Home Assistant with full access to it, so only install integrations from repositories you trust, also on your own Gitea.
+Each Gitea server or GitHub account you add appears as a device with two status sensors; every integration, card and theme installed through Gitea Marketplace gets its own update entity. An integration runs inside Home Assistant with full access to it, and a card in the browser of everyone who opens a dashboard, so only install from repositories you trust, also on your own Gitea.
 
 ## Use cases
 
 - **Your own integrations, private:** keep the integrations you write for your home on your own Gitea and install and update them like any from the Home Assistant Marketplace, without publishing them.
+- **Your own cards and themes:** keep the dashboard cards and themes you make on your Gitea and roll them out to every Home Assistant at home, with updates.
 - **A family or a club:** share integrations among a few Home Assistant installations through one Gitea server, each with its own read-only token.
 - **Testing before a release:** follow a development branch, or offer pre-releases, on a test Home Assistant while everyone else stays on stable releases.
 - **A mirror of public repositories:** mirror the GitHub repositories you rely on to your Gitea and install from there, for example on a network without internet access.
@@ -69,7 +72,7 @@ The other pages here cover everything else:
 
 ## Privacy and Security
 
-No accounts, API keys from outside services or tracking. Gitea Marketplace talks only to the Gitea servers and GitHub accounts you add, sending your access token and requests for repositories, releases and files; it never writes to them. With **Follow blueprint updates** on, it also downloads the link each saved blueprint was imported from, without a token, and lists the other files of a public GitHub repository it came from. Tokens are stored only in the config entry and never appear in logs, the panel or diagnostics; GitHub downloads that redirect to another host never carry the token. There is no telemetry, and the repository's workflows turn off the GitHub CLI's opt-out telemetry; see [Privacy](docs/Privacy.md) and [SECURITY.md](SECURITY.md).
+No accounts, API keys from outside services or tracking. Gitea Marketplace talks only to the Gitea servers and GitHub accounts you add, sending your access token and requests for repositories, releases and files; it never writes to them. Installed cards are served by Home Assistant without a login, like `/local/`, and a full backup before an update goes wherever your automatic backups go. With **Follow blueprint updates** on, it also downloads the link each saved blueprint was imported from, without a token, and lists the other files of a public GitHub repository it came from. Tokens are stored only in the config entry and never appear in logs, the panel or diagnostics; GitHub downloads that redirect to another host never carry the token. There is no telemetry, and the repository's workflows turn off the GitHub CLI's opt-out telemetry; see [Privacy](docs/Privacy.md) and [SECURITY.md](SECURITY.md).
 
 ## Contributing
 

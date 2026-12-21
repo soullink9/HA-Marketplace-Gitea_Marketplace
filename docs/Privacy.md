@@ -19,6 +19,10 @@ Release notes and blueprint descriptions can hold images; the panel shows them a
 
 Integration icons are fetched by Home Assistant from your Gitea server (or read from `custom_components`) and handed to the panel as image data, so your browser asks no outside icon service, such as Home Assistant's brands server, which would learn which integrations you look at. The icons of the update entities in **Settings → Updates** come from your Home Assistant too: the installed integration's own `brand/icon.png`, or a picture that ships with Gitea Marketplace, through a signed link that works only while Home Assistant runs. Nothing is asked of Home Assistant's brands server for them.
 
+**Dashboard cards** are served by your Home Assistant at `/gitea_marketplace_files/` (the files in `<config>/www/gitea_marketplace/`), without a login, the same way `/local/` serves `www/`: dashboards load their resources before anyone signs in. Put nothing private in that folder. Installing a card adds it to your dashboard resources, and removing it takes it out again; no other dashboard setting is touched, and resources kept in YAML are never edited.
+
+**Full backups before an update** (the **Back up** switch in the update dialog) are made by Home Assistant with the settings of your automatic backups, so they go wherever those go, which can include Home Assistant Cloud or another backup location you set up. Gitea Marketplace only asks for the backup; it sends it nowhere itself. The copy kept for **Roll back** never leaves `<config>/.gitea_marketplace/backups/`.
+
 The download counts in the panel are the numbers Gitea and GitHub already include in each release (the `download_count` of its attachments). Gitea Marketplace only shows them; it keeps no count of its own and reports nothing. As with any download, installing a release attachment is counted by that server.
 
 ## Telemetry
@@ -65,12 +69,14 @@ The same rules hold for a Gitea token and a GitHub token:
 
 ### Repository code is third-party code
 
-An integration runs inside Home Assistant with full access to it. Gitea Marketplace treats every repository as untrusted, also on your own Gitea:
+An integration runs inside Home Assistant with full access to it, and a dashboard card runs in the browser of everyone who opens a dashboard with it. Gitea Marketplace treats every repository as untrusted, also on your own Gitea:
 
 - Nothing is installed without an explicit confirmation, including newly discovered integrations; nothing is removed without one either.
 - Updates are only offered for newer versions; there are no automatic downgrades.
 - Archives are checked before anything is written: no absolute paths, no `..`, no links, at most 10,000 entries and 250 MB.
 - `manifest.json` must be valid, its `domain` a valid Home Assistant domain matching its directory, and the integration a package.
+- A card or theme is installed only into its own folder (`www/gitea_marketplace/<folder>`, `themes/<folder>`), whose name may hold only letters, digits, `.`, `_` and `-`.
+- A theme's files must be valid YAML without tags (no `!include`, `!secret` or `!env_var`, which could hand a file of your configuration to every user) and valid theme settings, so a broken theme can't stop Home Assistant from starting.
 - A directory in `custom_components` that Gitea Marketplace didn't install, or installed from another repository, is not replaced without confirmation.
 - An integration the Home Assistant Marketplace manages is not installed over at all, unless you take control of it after a not-recommended warning. The Home Assistant Marketplace's own data (`.storage/marketplace.repositories`) is only read, never changed.
 - Icons are shown only when they are PNG files of at most 512 KB, as data from Home Assistant, never as a link the repository chooses.

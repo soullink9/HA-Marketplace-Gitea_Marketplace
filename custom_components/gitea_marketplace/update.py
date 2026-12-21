@@ -1,9 +1,15 @@
-"""Update entities for installed integrations and saved blueprints.
+"""Update entities for installed integrations, cards, themes and saved blueprints.
 
 update.<domain>, one per integration installed by Gitea Marketplace, shows
 the installed and the latest version, the release notes and a link to the
 Gitea release, and installs the update. After an update Home Assistant must
-be restarted; the integration is never reloaded in place.
+be restarted; the integration is never reloaded in place. Dashboard cards
+and themes get update.card_<folder> and update.theme_<folder> and need no
+restart.
+
+The update dialog's "Back up" switch makes a full Home Assistant backup
+first, with the settings of the automatic backups. Without it, the
+previous version is still kept for a roll back in the panel.
 
 update.blueprint_<name>, one per saved blueprint with a source_url, shows
 the saved and the source version and saves the source copy, as "Re-import
@@ -25,13 +31,13 @@ from homeassistant.util import slugify
 
 from . import GiteaMarketplaceConfigEntry
 from .blueprints import BlueprintCoordinator, BlueprintUpdateError, TrackedBlueprint
-from .const import DOMAIN, SIGNAL_INSTALLED_CHANGED
+from .const import DOMAIN, KIND_INTEGRATION, SIGNAL_INSTALLED_CHANGED
 from .coordinator import GiteaMarketplaceCoordinator
 from .entity import GiteaMarketplaceEntity
 from .icons import SignedPicture, blueprint_picture_path, integration_picture_path
 from .installer import InstallError
 from .manager import GiteaMarketplace
-from .models import InstallRecord, Release, Repository, integration_id
+from .models import InstallRecord, Release, Repository, integration_id, split_item_key
 from .repository import pending_update
 
 # One install at a time: installs swap directories in custom_components and
@@ -43,8 +49,16 @@ SUMMARY_LENGTH = 255
 
 
 def update_unique_id(domain: str) -> str:
-    """Return the unique id of an integration's update entity."""
+    """Return the unique id of an integration's (or card's, or theme's) update entity."""
     return f"{DOMAIN}_{domain}"
+
+
+def update_entity_id(domain: str) -> str:
+    """update.<domain> for an integration, update.card_<folder> or update.theme_<folder> otherwise."""
+    kind, folder = split_item_key(domain)
+    if kind == KIND_INTEGRATION:
+        return f"update.{domain}"
+    return f"update.{kind}_{slugify(folder)}"
 
 
 def blueprint_unique_id(key: str) -> str:
@@ -125,7 +139,10 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
     _attr_has_entity_name = True
     _follows_install_records = True
     _attr_supported_features = (
-        UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS | UpdateEntityFeature.RELEASE_NOTES
+        UpdateEntityFeature.INSTALL
+        | UpdateEntityFeature.PROGRESS
+        | UpdateEntityFeature.RELEASE_NOTES
+        | UpdateEntityFeature.BACKUP
     )
 
     def __init__(
@@ -139,8 +156,9 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
         self._marketplace = marketplace
         self._domain = domain
         self._attr_unique_id = update_unique_id(domain)
-        # update.<domain>, as in update.example_integration.
-        self.entity_id = f"update.{domain}"
+        # update.<domain>, as in update.example_integration (update.card_<folder>
+        # and update.theme_<folder> for cards and themes).
+        self.entity_id = update_entity_id(domain)
         self._picture = SignedPicture()
 
     # ------------------------------------------------------------------
@@ -177,8 +195,11 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
 
         Without this, Home Assistant would show Gitea Marketplace's icon.
         The installed version in the path makes browsers load the new icon
-        after an update.
+        after an update. Cards and themes have no brand icon and show
+        Gitea Marketplace's.
         """
+        if split_item_key(self._domain)[0] != KIND_INTEGRATION:
+            return None
         path = integration_picture_path(self._domain)
         if (version := self.installed_version) is not None:
             path += "?" + urlencode({"v": version})
@@ -236,6 +257,7 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
             "repository": record.repository,
             "installed_ref": record.installed_ref,
             "development": record.is_development,
+            "kind": record.kind,
         }
 
     def _pending_release(self) -> Release | None:
@@ -256,10 +278,10 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
     # ------------------------------------------------------------------
 
     async def async_install(self, version: str | None, backup: bool, **kwargs: Any) -> None:
-        """Install the available update.
+        """Install the available update, after a full backup when asked for.
 
-        The installer always keeps a backup of the previous version, so the
-        backup flag needs no extra work.
+        The installer always keeps the previous version too, for a roll
+        back in the panel.
         """
         record = self._record
         repository = self._repository
@@ -279,6 +301,8 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
             self.async_write_ha_state()
 
         try:
+            if backup:
+                await self._marketplace.async_create_backup()
             await self._marketplace.async_install(
                 integration_id(repository.id, self._domain),
                 # A branch install follows its branch; everything else the
@@ -318,7 +342,9 @@ class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordin
     # entity has no device, so Home Assistant shows that name as it is.
     _attr_has_entity_name = True
     _attr_translation_key = "blueprint"
-    _attr_supported_features = UpdateEntityFeature.INSTALL | UpdateEntityFeature.RELEASE_NOTES
+    _attr_supported_features = (
+        UpdateEntityFeature.INSTALL | UpdateEntityFeature.RELEASE_NOTES | UpdateEntityFeature.BACKUP
+    )
 
     def __init__(self, hass: HomeAssistant, coordinator: BlueprintCoordinator, tracked: TrackedBlueprint) -> None:
         """Set up the update entity of one saved blueprint."""
@@ -398,14 +424,15 @@ class BlueprintUpdate(GiteaMarketplaceEntity, CoordinatorEntity[BlueprintCoordin
         return tracked.source.metadata.get("description") or None
 
     async def async_install(self, version: str | None, backup: bool, **kwargs: Any) -> None:
-        """Save the source copy over the saved blueprint.
+        """Save the source copy over the saved blueprint, after a full backup when asked for.
 
-        A copy of the saved file is always kept while saving, so the backup
-        flag needs no extra work.
+        A copy of the saved file is always kept while saving too.
         """
         self._attr_in_progress = True
         self.async_write_ha_state()
         try:
+            if backup:
+                await self.hass.data[DOMAIN].async_create_backup()
             await self.coordinator.async_install(self._key)
         except BlueprintUpdateError as err:
             raise HomeAssistantError(

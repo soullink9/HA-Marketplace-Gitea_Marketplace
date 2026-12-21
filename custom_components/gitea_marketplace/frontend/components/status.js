@@ -35,7 +35,7 @@ export function statusText(integration) {
  * the Home Assistant Marketplace manages gets no install or update
  * button: it is updated there.
  */
-export function cardActions(integration, { withDetails = true, withInstall = true } = {}) {
+export function cardActions(integration, { withDetails = true, withInstall = true, withRollback = false } = {}) {
   const data = { id: integration.id };
   const actions = [];
   if (withDetails) {
@@ -49,6 +49,9 @@ export function cardActions(integration, { withDetails = true, withInstall = tru
   }
   if (integration.installed && integration.update_available) {
     actions.push(actionButton("update", "Update", data, "primary"));
+  }
+  if (withRollback && integration.installed && integration.previous_version) {
+    actions.push(actionButton("rollback", `Roll back to ${integration.previous_version}`, data, "secondary"));
   }
   if (integration.installed) {
     actions.push(actionButton("uninstall", "Remove", { ...data, domain: integration.domain }, "danger"));

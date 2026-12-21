@@ -19,7 +19,7 @@ card:
 show_empty: false
 ```
 
-A **Tile** card on `sensor.gitea_marketplace_<server>_updates` shows the number of integration updates per server.
+A **Tile** card on `sensor.gitea_marketplace_<server>_updates` shows the number of updates per server (integrations, cards and themes).
 
 ## Notify me when an update is available
 

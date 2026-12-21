@@ -80,6 +80,9 @@ export const styles = `
   .notice p { margin: 0; line-height: 1.5; }
   .ha-marketplace-notice { background: color-mix(in srgb, var(--gm-ha-marketplace) 12%, var(--gm-surface)); border: 1px solid color-mix(in srgb, var(--gm-ha-marketplace) 40%, transparent); }
   .ha-marketplace-notice .subtle { margin-top: 8px; }
+  .setup-notice { background: color-mix(in srgb, var(--warning-color, #ffa600) 12%, var(--gm-surface)); border: 1px solid color-mix(in srgb, var(--warning-color, #ffa600) 40%, transparent); }
+  .setup-notice pre { margin: 8px 0 0; background: var(--secondary-background-color); border-radius: 8px; padding: 10px 14px; overflow-x: auto; }
+  .setup-notice code { font-size: 13px; }
   .empty, .hint { color: var(--gm-muted); }
   .empty-state {
     padding: 48px 16px;

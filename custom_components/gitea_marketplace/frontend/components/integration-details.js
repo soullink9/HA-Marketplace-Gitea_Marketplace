@@ -6,6 +6,68 @@ import { downloadsText, escapeHtml, link, actionButton } from "../lib/html.js";
 import { badges, cardActions, statusText } from "./status.js";
 import { integrationIcon } from "./icon.js";
 import { releaseList } from "./release-list.js";
+import { KIND_CARD, KIND_THEME, kindOf } from "../lib/kinds.js";
+
+/**
+ * What an installed card or theme still needs: a card that is not a
+ * dashboard resource (resources kept in YAML, or removed by hand), or
+ * themes the frontend has not loaded (configuration.yaml does not include
+ * the themes folder).
+ */
+export function setupNotice(details) {
+  const kind = kindOf(details);
+  if (!details.installed) {
+    return "";
+  }
+  if (kind === KIND_CARD && details.resource_url && details.resource_listed !== true) {
+    const how =
+      details.resource_listed === null || details.resource_listed === undefined
+        ? "Your dashboard resources are kept in YAML, which Gitea Marketplace doesn't edit. Add it under <code>lovelace: resources:</code>"
+        : "It is not a dashboard resource right now. Add it under Settings &gt; Dashboards &gt; Resources";
+    return `
+    <aside class="notice setup-notice">
+      <p><strong>Dashboards don't load this card yet.</strong> ${how} as a JavaScript module:</p>
+      <pre><code>url: ${escapeHtml(details.resource_url)}
+type: module</code></pre>
+    </aside>`;
+  }
+  if (kind === KIND_THEME && details.themes_loaded === false) {
+    return `
+    <aside class="notice setup-notice">
+      <p><strong>Home Assistant has not loaded this theme.</strong> Its files are in <code>themes/${escapeHtml(details.folder)}</code>;
+        Home Assistant reads that folder when <code>configuration.yaml</code> has these lines. Add them, then restart Home Assistant:</p>
+      <pre><code>frontend:
+  themes: !include_dir_merge_named themes</code></pre>
+    </aside>`;
+  }
+  return "";
+}
+
+/** The facts that differ by kind: the domain of an integration, the file of a card or theme. */
+function kindFacts(details) {
+  const kind = kindOf(details);
+  if (kind === KIND_CARD) {
+    const facts = [];
+    if (details.filename) {
+      facts.push(["Module", `<code>${escapeHtml(details.filename)}</code>`]);
+    }
+    if (details.installed && details.resource_url) {
+      facts.push(["Dashboard resource", `<code>${escapeHtml(details.resource_url)}</code>`]);
+    }
+    return facts;
+  }
+  if (kind === KIND_THEME) {
+    const facts = [];
+    if (details.filename) {
+      facts.push(["Theme file", `<code>${escapeHtml(details.filename)}</code>`]);
+    }
+    if (details.installed && (details.themes || []).length) {
+      facts.push(["Themes", escapeHtml(details.themes.join(", "))]);
+    }
+    return facts;
+  }
+  return [["Domain", `<code>${escapeHtml(details.domain)}</code>`]];
+}
 
 /**
  * The notice for an integration the Home Assistant Marketplace manages:
@@ -102,13 +164,16 @@ export function downloadsFact(details) {
  */
 export function integrationDetails(details, icon = null, pickedRef = null) {
   const facts = [
-    ["Domain", `<code>${escapeHtml(details.domain)}</code>`],
+    ...kindFacts(details),
     ["Repository", link(details.repository_url, details.repository)],
     ["Server", escapeHtml(details.instance)],
     ["Status", escapeHtml(statusText(details))],
   ];
   if (details.installed) {
     facts.push(["Installed from", escapeHtml(details.installed_ref)]);
+  }
+  if (details.installed && details.previous_version) {
+    facts.push(["Before the last update", escapeHtml(details.previous_version)]);
   }
   const downloads = downloadsFact(details);
   if (downloads) {
@@ -131,9 +196,10 @@ export function integrationDetails(details, icon = null, pickedRef = null) {
           <p class="description">${escapeHtml(details.description)}</p>
           ${badges(details)}
         </div>
-        <div class="actions">${cardActions(details, { withDetails: false, withInstall: (details.sources || []).length < 2 })}</div>
+        <div class="actions">${cardActions(details, { withDetails: false, withInstall: (details.sources || []).length < 2, withRollback: true })}</div>
       </header>
       ${haMarketplaceNotice(details)}
+      ${setupNotice(details)}
       ${sourcesCard(details)}
       <div class="card facts">
         <dl>${rows}</dl>

@@ -3,6 +3,74 @@
 // Nothing is installed or removed without an explicit confirmation. These
 // functions only build the question; the dialog shows it.
 
+import { KIND_CARD, KIND_INTEGRATION, KIND_THEME, kindOf } from "./kinds.js";
+
+export const RESTART_NOTE = "Restart Home Assistant to load the change (Settings > System > Repairs shows it too).";
+
+/**
+ * What to say after an install, update or roll back, from the answer of
+ * Home Assistant: a restart for an integration; for a card, whether it is
+ * a dashboard resource; for a theme, whether it is loaded.
+ */
+export function changeNote(result) {
+  if (!result || result.restart_required !== false) {
+    return RESTART_NOTE;
+  }
+  if (result.resource_url !== undefined) {
+    return result.resource_listed === true
+      ? "It is a dashboard resource now; reload open dashboards to use it."
+      : `Add ${result.resource_url} as a dashboard resource (JavaScript module) to use it; its details say how.`;
+  }
+  if (result.themes !== undefined) {
+    return result.themes_loaded
+      ? "Pick it under your profile, or set it on a dashboard."
+      : "Home Assistant has not loaded it: configuration.yaml needs to include the themes folder; its details say how.";
+  }
+  return "";
+}
+
+/** Where an item lives in the configuration folder. */
+export function itemPath(item) {
+  const kind = kindOf(item);
+  const folder = item.folder || item.domain;
+  if (kind === KIND_CARD) {
+    return `www/gitea_marketplace/${folder}`;
+  }
+  if (kind === KIND_THEME) {
+    return `themes/${folder}`;
+  }
+  return `custom_components/${item.domain}`;
+}
+
+/** What follows an install, an update or a roll back, by kind. */
+function afterChange(item) {
+  const kind = kindOf(item);
+  if (kind === KIND_CARD) {
+    return "It is added as a dashboard resource; reload open dashboards to use it. No restart is needed.";
+  }
+  if (kind === KIND_THEME) {
+    return "Home Assistant reloads its themes; pick it under your profile. No restart is needed.";
+  }
+  return "Home Assistant must be restarted afterwards to load it.";
+}
+
+/** The warning about trusting what is installed, by kind (none for themes). */
+function trustWarning(item) {
+  const kind = kindOf(item);
+  if (kind === KIND_CARD) {
+    return ["A dashboard card's code runs in the browser of everyone who opens a dashboard. Only install cards you trust."];
+  }
+  if (kind === KIND_THEME) {
+    return [];
+  }
+  return ["Repository code runs inside Home Assistant. Only install integrations you trust."];
+}
+
+/** "Name (domain)" for an integration, just the name for a card or theme. */
+function title(item) {
+  return kindOf(item) === KIND_INTEGRATION ? `${item.name} (${item.domain})` : item.name;
+}
+
 /** Compare two dotted versions roughly, to warn about a downgrade. */
 function isOlder(candidate, current) {
   const parse = (value) =>
@@ -35,12 +103,12 @@ export function installConfirmation(integration, version, ref, development = fal
   if (integration.existing_unmanaged) {
     if (integration.managed_from) {
       warnings.push(
-        `${integration.domain} is currently installed from ${integration.managed_from}. ` +
+        `${integration.name} is currently installed from ${integration.managed_from}. ` +
           "Installing replaces it with this repository's version.",
       );
     } else {
       warnings.push(
-        `custom_components/${integration.domain} already exists and was not installed by ` +
+        `${itemPath(integration)} already exists and was not installed by ` +
           "Gitea Marketplace. Installing replaces it, and Gitea Marketplace manages it from then on.",
       );
     }
@@ -51,13 +119,10 @@ export function installConfirmation(integration, version, ref, development = fal
   if (development) {
     warnings.push(`${ref} is a branch: this installs a development version.`);
   }
-  warnings.push("Repository code runs inside Home Assistant. Only install integrations you trust.");
+  warnings.push(...trustWarning(integration));
   return {
     title: `${isUpdate ? "Update" : "Install"} ${integration.name}?`,
-    lines: [
-      `${integration.name} (${integration.domain}) ${version} from ${integration.repository}.`,
-      "Home Assistant must be restarted afterwards to load it.",
-    ],
+    lines: [`${title(integration)} ${version} from ${integration.repository}.`, afterChange(integration)],
     warnings,
     confirmLabel: isUpdate ? "Update" : "Install",
     overwrite: Boolean(integration.existing_unmanaged),
@@ -132,8 +197,53 @@ export function newBlueprintConfirmation(blueprint) {
   };
 }
 
-/** The confirmation for removing an integration. */
+/**
+ * The confirmation for going back to the version installed before the
+ * last update, from the copy kept then.
+ */
+export function rollbackConfirmation(item) {
+  return {
+    title: `Roll ${item.name} back to ${item.previous_version}?`,
+    lines: [
+      `${item.installed_version} → ${item.previous_version}, from the copy kept at the last update.`,
+      kindOf(item) === KIND_CARD
+        ? "Its dashboard resource follows; reload open dashboards. No restart is needed."
+        : afterChange(item),
+    ],
+    warnings: [
+      `${item.installed_version} is kept in its place, so you can go forward again the same way. ` +
+        "Check for updates offers the newer version again too.",
+    ],
+    confirmLabel: "Roll back",
+    overwrite: false,
+    takeOver: false,
+    danger: false,
+  };
+}
+
+/** The confirmation for removing an integration, a card or a theme. */
 export function uninstallConfirmation(integration, configEntries = 0) {
+  const kind = kindOf(integration);
+  if (kind !== KIND_INTEGRATION) {
+    return {
+      title: `Remove ${integration.name}?`,
+      lines: [
+        `This deletes ${itemPath(integration)}. A backup is kept in .gitea_marketplace/backups.`,
+        kind === KIND_CARD
+          ? "Its dashboard resource is removed too. No restart is needed."
+          : "Home Assistant reloads its themes. No restart is needed.",
+      ],
+      warnings: [
+        kind === KIND_CARD
+          ? "Dashboards that use this card show an error in its place until you take it off them."
+          : "Everyone who picked this theme goes back to the default theme.",
+      ],
+      confirmLabel: "Remove",
+      overwrite: false,
+      takeOver: false,
+      danger: true,
+    };
+  }
   const warnings = [];
   if (configEntries > 0) {
     warnings.push(

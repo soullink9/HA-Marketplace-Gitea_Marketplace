@@ -65,6 +65,23 @@ BACKUP_DIRECTORY: Final = "backups"
 BLUEPRINT_BACKUP_DIRECTORY: Final = "blueprints"
 
 CUSTOM_COMPONENTS: Final = "custom_components"
+
+# What a repository can hold. Integrations go to custom_components/<domain>;
+# dashboard cards (the Home Assistant Marketplace's "plugin" category) to
+# CARDS_DIRECTORY/<folder>, served at CARDS_URL and added as a dashboard
+# resource; themes to THEMES_DIRECTORY/<folder>, read by the frontend's
+# `themes: !include_dir_merge_named themes`.
+KIND_INTEGRATION: Final = "integration"
+KIND_CARD: Final = "card"
+KIND_THEME: Final = "theme"
+KINDS: Final = (KIND_INTEGRATION, KIND_CARD, KIND_THEME)
+CARDS_DIRECTORY: Final = "www/gitea_marketplace"
+CARDS_URL: Final = f"/{DOMAIN}_files"
+THEMES_DIRECTORY: Final = "themes"
+# A card's files sit in the repository root or in dist/, or come as a
+# release attachment (the file itself, or a ZIP of the same name).
+CARD_DIST_DIRECTORY: Final = "dist"
+CARD_CONTENT_RELEASE: Final = "release"
 # The Home Assistant Marketplace's list of its repositories, read (never
 # written) to tell which integrations it manages (see ha_marketplace.py).
 HA_MARKETPLACE_STORAGE_FILE: Final = ".storage/marketplace.repositories"
