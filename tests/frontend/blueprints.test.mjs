@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { availableDetails, blueprintDetails, blueprintGroups, blueprintKind, blueprintsView, sourceText } from "../../custom_components/gitea_marketplace/frontend/views/blueprints.js";
 import { newBlueprintConfirmation } from "../../custom_components/gitea_marketplace/frontend/lib/confirm.js";
 
-import { availableBlueprint, blueprint, count, state } from "./fixtures.mjs";
+import { availableBlueprint, blueprint, count, state, textOf } from "./fixtures.mjs";
 
 test("followed blueprints are listed, those with an update first", () => {
   const html = blueprintsView(
@@ -22,7 +22,7 @@ test("followed blueprints are listed, those with an update first", () => {
   assert.ok(html.indexOf("Bravo") < html.indexOf("Alpha"));
   assert.equal(count(html, 'data-action="update-blueprint"'), 1);
   assert.equal(count(html, 'data-action="blueprint-details"'), 2);
-  assert.ok(html.includes("Automation blueprint · soullink9 · GitHub · 2.0.0 available"));
+  assert.ok(textOf(html).includes("Automation blueprint · soullink9 · GitHub · 2.0.0 available"));
   assert.ok(html.includes("Automation blueprint · soullink9 · GitHub<"));
   assert.ok(!html.includes("Gitea Marketplace"));
 });

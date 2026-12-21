@@ -1,11 +1,11 @@
-// The details view of one integration: description, repository, versions,
-// releases (one at a time, see release-list.js) and the install and update
-// controls.
+// The details view of one integration: what it is, its versions, links and
+// the install and update controls first, then its releases (one at a time,
+// see release-list.js), and the technical details folded away at the end.
 
-import { downloadsText, escapeHtml, link, actionButton } from "../lib/html.js";
+import { downloadsText, escapeHtml, factsCard, link, actionButton, safeUrl, workingLabel } from "../lib/html.js";
 import { badges, cardActions, statusText } from "./status.js";
 import { integrationIcon } from "./icon.js";
-import { haMarketplaceButton, haMarketplaceUpdate } from "./integration-list.js";
+import { haMarketplaceButton, haMarketplaceUpdate, isWorkingOn } from "./integration-list.js";
 import { releaseList } from "./release-list.js";
 import { KIND_CARD, KIND_THEME, kindOf } from "../lib/kinds.js";
 
@@ -182,16 +182,39 @@ export function downloadsFact(details) {
   return latest ? `${latest} of this release · ${total}` : total;
 }
 
+/** Documentation and repository, as links under the name. */
+function detailLinks(details) {
+  const links = [link(details.repository_url, "Repository")];
+  // Only a usable address: link() would leave a bare word otherwise.
+  if (safeUrl(details.documentation)) {
+    links.unshift(link(details.documentation, "Documentation"));
+  }
+  return `<p class="links">${links.join("")}</p>`;
+}
+
+/** The server, the Home Assistant it needs and its downloads, in one line. */
+function detailSummary(details) {
+  const parts = [details.instance];
+  if (details.homeassistant) {
+    parts.push(`Needs Home Assistant ${details.homeassistant}`);
+  }
+  if (details.downloads_total) {
+    parts.push(downloadsText(details.downloads_total));
+  }
+  return parts.filter(Boolean).join(" · ");
+}
+
 /**
  * The details page. `pickedRef` is the version picked in the Releases
- * drop-down; without one, the release on offer is shown.
+ * drop-down; without one, the release on offer is shown. `working` is the
+ * change running now (see isWorkingOn) and `factsOpen` whether the
+ * technical details are unfolded.
  */
-export function integrationDetails(details, icon = null, pickedRef = null) {
+export function integrationDetails(details, icon = null, pickedRef = null, { working = null, factsOpen = false } = {}) {
   const facts = [
     ...kindFacts(details),
     ["Repository", link(details.repository_url, details.repository)],
     ["Server", escapeHtml(details.instance)],
-    ["Status", escapeHtml(statusText(details))],
   ];
   if (details.installed) {
     facts.push(["Installed from", escapeHtml(details.installed_ref)]);
@@ -209,7 +232,9 @@ export function integrationDetails(details, icon = null, pickedRef = null) {
   if (details.documentation) {
     facts.push(["Documentation", link(details.documentation, details.documentation)]);
   }
-  const rows = facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join("");
+  const actions = isWorkingOn(details, working)
+    ? workingLabel(working.label)
+    : cardActions(details, { withDetails: false, withInstall: (details.sources || []).length < 2, withRollback: true });
   return `
     <section class="details">
       <button type="button" class="back" data-action="back">← Back</button>
@@ -219,16 +244,17 @@ export function integrationDetails(details, icon = null, pickedRef = null) {
           <h2>${escapeHtml(details.name)}</h2>
           <p class="description">${escapeHtml(details.description)}</p>
           ${badges(details)}
+          <p class="status-line">${escapeHtml(statusText(details))}</p>
+          <p class="summary">${escapeHtml(detailSummary(details))}</p>
+          ${detailLinks(details)}
         </div>
-        <div class="actions">${cardActions(details, { withDetails: false, withInstall: (details.sources || []).length < 2, withRollback: true })}</div>
+        <div class="actions">${actions}</div>
       </header>
       ${haMarketplaceNotice(details)}
       ${setupNotice(details)}
       ${sourcesCard(details)}
-      <div class="card facts">
-        <dl>${rows}</dl>
-      </div>
       <h3 class="section-title">Releases</h3>
       ${releaseList(details, pickedRef)}
+      ${factsCard(facts, factsOpen)}
     </section>`;
 }

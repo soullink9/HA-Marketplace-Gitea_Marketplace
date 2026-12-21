@@ -38,7 +38,7 @@ custom_components/gitea_marketplace/
   images/            blueprint.png and integration.png (256 px), pictures of the update entities
   frontend/          the panel: plain JavaScript modules, no framework, no build
     gitea-marketplace.js   the <gitea-marketplace-panel> element: state, actions
-    lib/                   WebSocket calls, HTML escaping, Markdown, filters, kinds, confirmations, styles, the route in the address bar
+    lib/                   WebSocket calls, HTML escaping, Markdown, filters, kinds, confirmations, styles, focus and scrolling, the route in the address bar
     views/                 the Integrations, Dashboard cards and Themes tabs (one view) and the Blueprints tab
     components/            list rows, icon, status, details, release list, confirm dialog
 tests/               pytest with Home Assistant's test framework; tests/frontend/ for the panel

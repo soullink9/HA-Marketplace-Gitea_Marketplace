@@ -18,6 +18,8 @@ const KINDS = {
   [KIND_CARD]: {
     tab: "cards",
     label: "Dashboard cards",
+    // The tab's name on a phone, where all four tabs have to fit.
+    shortLabel: "Cards",
     one: "dashboard card",
     empty: "No dashboard cards found yet. A repository is offered as a card when it has a hacs.json and a JavaScript module named after it, in its root, in dist/ or attached to its release.",
     noMatch: "No dashboard cards match the search.",

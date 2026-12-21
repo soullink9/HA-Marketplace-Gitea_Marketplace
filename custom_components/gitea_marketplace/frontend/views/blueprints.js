@@ -5,12 +5,12 @@
 // details of one. A followed blueprint is named by its key
 // ("automation/<path>"), one not installed by its source link.
 
-import { actionButton, escapeHtml, link } from "../lib/html.js";
+import { actionButton, escapeHtml, factsCard, link, workingLabel } from "../lib/html.js";
 import { isIconUrl } from "../components/icon.js";
 import { sortBlueprints } from "../lib/filter.js";
-import { listSection } from "../components/integration-list.js";
+import { listSection, rowLabel } from "../components/integration-list.js";
 import { releaseNotes } from "../components/release-list.js";
-import { toolbar } from "./integrations.js";
+import { loadingView, toolbar } from "./integrations.js";
 
 const DOMAIN_NAMES = { automation: "Automation", script: "Script", template: "Template" };
 // The order of the sections; any other kind comes after these.
@@ -47,6 +47,15 @@ function matches(blueprint, search) {
   return words.every((word) => text.includes(word));
 }
 
+/**
+ * A blueprint's buttons, or what is being done to it: working is
+ * { key, label } with the key of a followed blueprint or the source link of
+ * one that is not installed.
+ */
+function buttons(key, working, html) {
+  return working && working.key === key ? workingLabel(working.label) : html;
+}
+
 /** The blueprints grouped by kind, in DOMAIN_ORDER, each group updates first. */
 export function blueprintGroups(blueprints) {
   const groups = new Map();
@@ -63,52 +72,53 @@ export function blueprintGroups(blueprints) {
   return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
-export function blueprintRow(blueprint) {
+export function blueprintRow(blueprint, working = null) {
   const data = { key: blueprint.key };
   const update = blueprint.update_available ? actionButton("update-blueprint", "Update", data, "primary") : "";
-  const parts = [blueprintKind(blueprint), sourceText(blueprint)];
-  if (blueprint.update_available) {
-    parts.push(`${blueprint.available_version} available`);
-  }
-  const label = parts.filter(Boolean).join(" · ");
+  const label = [blueprintKind(blueprint), sourceText(blueprint)].filter(Boolean).join(" · ");
+  const version = blueprint.update_available ? `${blueprint.available_version} available` : "";
   const problem = blueprint.problem
     ? ` <span class="badge warning" title="${escapeHtml(blueprint.problem)}">Source unavailable</span>`
     : "";
   return `
-    <li class="row" data-blueprint="${escapeHtml(blueprint.key)}">
+    <li class="row" data-open="blueprint-details" data-blueprint="${escapeHtml(blueprint.key)}">
       ${blueprintIcon(blueprint)}
       <div class="row-text">
         <span class="row-name">${escapeHtml(blueprint.name)}${problem}</span>
-        <span class="row-managed">${escapeHtml(label)}</span>
+        ${rowLabel(label, version)}
       </div>
-      <div class="actions">${update}${actionButton("blueprint-details", "Details", data, "secondary")}</div>
+      <div class="actions">${buttons(blueprint.key, working, `${update}${actionButton("blueprint-details", "Details", data, "secondary")}`)}</div>
     </li>`;
 }
 
 /** A blueprint that could be installed: its kind and source, Install and Details. */
-export function availableRow(blueprint) {
+export function availableRow(blueprint, working = null) {
   const data = { key: blueprint.source_url };
   const label = [blueprintKind(blueprint), sourceText(blueprint)].filter(Boolean).join(" · ");
   return `
-    <li class="row" data-available="${escapeHtml(blueprint.source_url)}">
+    <li class="row" data-open="blueprint-details" data-available="${escapeHtml(blueprint.source_url)}">
       ${blueprintIcon(blueprint)}
       <div class="row-text">
         <span class="row-name">${escapeHtml(blueprint.name)}</span>
-        <span class="row-managed">${escapeHtml(label)}</span>
+        ${rowLabel(label)}
       </div>
-      <div class="actions">${actionButton("install-blueprint", "Install", data, "primary")}${actionButton("blueprint-details", "Details", data, "secondary")}</div>
+      <div class="actions">${buttons(blueprint.source_url, working, `${actionButton("install-blueprint", "Install", data, "primary")}${actionButton("blueprint-details", "Details", data, "secondary")}`)}</div>
     </li>`;
 }
 
 /** A section per kind, each row drawn by row(). */
-function kindSections(blueprints, row) {
+function kindSections(blueprints, row, working) {
   return blueprintGroups(blueprints).map(([domain, items]) =>
-    listSection(`${DOMAIN_NAMES[domain] || domain} blueprints`, items.map(row)),
+    listSection(`${DOMAIN_NAMES[domain] || domain} blueprints`, items.map((item) => row(item, working))),
   ).join("");
 }
 
 /** state.blueprintsEnabled is false while "Follow blueprint updates" is off. */
 export function blueprintsView(state) {
+  const loading = loadingView(state);
+  if (loading) {
+    return loading;
+  }
   if (state.blueprintsEnabled === false) {
     return `<div class="empty-state"><p>Blueprint updates are turned off. Turn on <strong>Follow blueprint updates</strong> in Settings &gt; Devices &amp; services &gt; Gitea Marketplace &gt; Configure.</p></div>`;
   }
@@ -122,26 +132,33 @@ export function blueprintsView(state) {
     return `${toolbar(state.search, state.checking)}<div class="empty-state"><p>${empty}</p></div>`;
   }
   if (available.length === 0) {
-    return `${toolbar(state.search, state.checking)}${kindSections(shown, blueprintRow)}`;
+    return `${toolbar(state.search, state.checking)}${kindSections(shown, blueprintRow, state.working)}`;
   }
   // Installed first, then what else the followed repositories have.
   const installed = shown.length
-    ? `<h2 class="group-title">Installed</h2>${kindSections(shown, blueprintRow)}`
+    ? `<h2 class="group-title">Installed</h2>${kindSections(shown, blueprintRow, state.working)}`
     : "";
-  return `${toolbar(state.search, state.checking)}${installed}<h2 class="group-title">Not installed</h2>${kindSections(available, availableRow)}`;
+  return `${toolbar(state.search, state.checking)}${installed}<h2 class="group-title">Not installed</h2>${kindSections(available, availableRow, state.working)}`;
 }
 
-/** The details of a blueprint that could be installed. */
-export function availableDetails(blueprint) {
+/** The link to a blueprint's source, under its name. */
+function sourceLink(blueprint) {
+  const source = link(blueprint.source_url, "Source");
+  return `<p class="links">${source}</p>`;
+}
+
+/**
+ * The details of a blueprint that could be installed. working: see
+ * buttons(); factsOpen: see factsCard().
+ */
+export function availableDetails(blueprint, { working = null, factsOpen = false } = {}) {
   const facts = [
     ["Kind", escapeHtml(blueprintKind(blueprint))],
     ["From", escapeHtml(sourceText(blueprint))],
-    ["Version", escapeHtml(blueprint.version)],
     ["Repository", `${escapeHtml(blueprint.repository)}: <code>${escapeHtml(blueprint.path)}</code>`],
     ["Saved as", `<code>blueprints/${escapeHtml(blueprint.domain)}/${escapeHtml(blueprint.target_path)}</code>`],
     ["Source", link(blueprint.source_url, blueprint.source_url)],
   ];
-  const rows = facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join("");
   const about = blueprint.description
     ? `<h3 class="section-title">About</h3>${releaseNotes(blueprint.description)}`
     : "";
@@ -152,30 +169,31 @@ export function availableDetails(blueprint) {
         ${blueprintIcon(blueprint, "large")}
         <div class="title">
           <h2>${escapeHtml(blueprint.name)}</h2>
-          <p class="description">${escapeHtml(blueprintKind(blueprint))} · ${escapeHtml(sourceText(blueprint))} · Not installed</p>
+          <p class="description">${escapeHtml(blueprintKind(blueprint))} · ${escapeHtml(sourceText(blueprint))}</p>
+          <p class="status-line">Not installed, ${escapeHtml(blueprint.version)} available</p>
+          ${sourceLink(blueprint)}
         </div>
-        <div class="actions">${actionButton("install-blueprint", "Install", { key: blueprint.source_url }, "primary")}</div>
+        <div class="actions">${buttons(blueprint.source_url, working, actionButton("install-blueprint", "Install", { key: blueprint.source_url }, "primary"))}</div>
       </header>
-      <div class="card facts"><dl>${rows}</dl></div>
       ${about}
+      ${factsCard(facts, factsOpen)}
     </section>`;
 }
 
-export function blueprintDetails(blueprint) {
+/** The details of a followed blueprint; the options are those of availableDetails(). */
+export function blueprintDetails(blueprint, { working = null, factsOpen = false } = {}) {
   const facts = [
     ["Kind", escapeHtml(blueprintKind(blueprint))],
     ["File", `<code>blueprints/${escapeHtml(blueprint.domain)}/${escapeHtml(blueprint.path)}</code>`],
     ["From", escapeHtml(sourceText(blueprint))],
-    ["Installed", escapeHtml(blueprint.installed_version)],
     ["Source", link(blueprint.source_url, blueprint.source_url)],
   ];
-  if (blueprint.update_available) {
-    facts.splice(4, 0, ["Available", `<strong>${escapeHtml(blueprint.available_version)}</strong>`]);
-  }
-  if (blueprint.problem) {
-    facts.push(["Problem", escapeHtml(blueprint.problem)]);
-  }
-  const rows = facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join("");
+  const status = blueprint.update_available
+    ? `Installed ${blueprint.installed_version}, ${blueprint.available_version} available`
+    : `Installed ${blueprint.installed_version}`;
+  const problem = blueprint.problem
+    ? `<aside class="notice setup-notice"><p><strong>Its source can't be read.</strong> ${escapeHtml(blueprint.problem)}</p></aside>`
+    : "";
   const update = blueprint.update_available
     ? actionButton("update-blueprint", "Update", { key: blueprint.key }, "primary")
     : "";
@@ -190,10 +208,13 @@ export function blueprintDetails(blueprint) {
         <div class="title">
           <h2>${escapeHtml(blueprint.name)}</h2>
           <p class="description">${escapeHtml(blueprintKind(blueprint))} · ${escapeHtml(sourceText(blueprint))}</p>
+          <p class="status-line">${escapeHtml(status)}</p>
+          ${sourceLink(blueprint)}
         </div>
-        <div class="actions">${update}</div>
+        <div class="actions">${buttons(blueprint.key, working, update)}</div>
       </header>
-      <div class="card facts"><dl>${rows}</dl></div>
+      ${problem}
       ${notes}
+      ${factsCard(facts, factsOpen)}
     </section>`;
 }

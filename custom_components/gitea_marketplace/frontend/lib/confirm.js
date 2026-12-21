@@ -269,3 +269,16 @@ export function uninstallConfirmation(integration, configEntries = 0) {
     danger: true,
   };
 }
+
+/** The confirmation of the Restart button on a message (see gitea-marketplace.js). */
+export function restartConfirmation() {
+  return {
+    title: "Restart Home Assistant?",
+    lines: ["Home Assistant checks its configuration first, then restarts. Automations and dashboards stop until it is back."],
+    warnings: [],
+    confirmLabel: "Restart",
+    overwrite: false,
+    takeOver: false,
+    danger: false,
+  };
+}

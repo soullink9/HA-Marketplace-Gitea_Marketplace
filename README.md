@@ -37,6 +37,17 @@ Gitea Marketplace discovers, installs and updates custom integrations, dashboard
 
 Each Gitea server or GitHub account you add appears as a device with two status sensors; every integration, card and theme installed through Gitea Marketplace gets its own update entity. An integration runs inside Home Assistant with full access to it, and a card in the browser of everyone who opens a dashboard, so only install from repositories you trust, also on your own Gitea.
 
+## What it looks like
+
+![The Integrations tab: installed integrations with an Update button, available ones, and those the Home Assistant Marketplace manages](docs/images/panel-light.png)
+
+The details of an integration, in a dark theme, and the list on a phone:
+
+<p>
+  <img src="docs/images/panel-dark.png" alt="The details of an integration in a dark theme: versions, links, Update, Roll back and Remove, and the release notes" width="68%">
+  <img src="docs/images/panel-phone.png" alt="The Integrations tab on a phone" width="28%">
+</p>
+
 ## Use cases
 
 - **Your own integrations, private:** keep the integrations you write for your home on your own Gitea and install and update them like any from the Home Assistant Marketplace, without publishing them.

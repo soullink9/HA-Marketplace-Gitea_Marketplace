@@ -8,7 +8,7 @@ import { managedBy } from "../../custom_components/gitea_marketplace/frontend/co
 import { integrationDetails } from "../../custom_components/gitea_marketplace/frontend/components/integration-details.js";
 import { checkLabel, integrationsView } from "../../custom_components/gitea_marketplace/frontend/views/integrations.js";
 
-import { ALL, HA_MARKETPLACE_MANAGED, INSTALLED, UP_TO_DATE, count, integration, state } from "./fixtures.mjs";
+import { ALL, HA_MARKETPLACE_MANAGED, INSTALLED, UP_TO_DATE, count, integration, state, textOf } from "./fixtures.mjs";
 
 test("rows show the name, what manages it and a Details button, nothing more", () => {
   const html = integrationsView(state({ integrations: [...ALL, HA_MARKETPLACE_MANAGED] }));
@@ -37,7 +37,7 @@ test("sections are in order: Installed, Available, Home Assistant Marketplace", 
 test("only an installed integration with an update has an Update button", () => {
   const html = integrationsView(state({ integrations: [INSTALLED, UP_TO_DATE, integration()] }));
   assert.equal(count(html, 'data-action="update"'), 1);
-  assert.ok(html.includes("Gitea Marketplace · gitea.example.com · 1.1.0 available"));
+  assert.ok(textOf(html).includes("Gitea Marketplace · gitea.example.com · 1.1.0 available"));
   assert.ok(integrationsView(state({ integrations: [HA_MARKETPLACE_MANAGED] })).includes("Home Assistant Marketplace"));
 });
 

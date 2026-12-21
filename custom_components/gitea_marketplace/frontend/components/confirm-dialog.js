@@ -13,7 +13,7 @@ export function confirmDialog(confirmation) {
     .join("");
   return `
     <div class="dialog-backdrop">
-      <div class="dialog${confirmation.danger ? " danger" : ""}" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="dialog${confirmation.danger ? " danger" : ""}" role="dialog" aria-modal="true" aria-labelledby="confirm-title" tabindex="-1">
         <h2 id="confirm-title">${escapeHtml(confirmation.title)}</h2>
         ${lines}
         ${warnings ? `<ul class="warnings">${warnings}</ul>` : ""}

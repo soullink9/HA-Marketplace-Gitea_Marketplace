@@ -130,6 +130,11 @@ export function count(html, text) {
   return html.split(text).length - 1;
 }
 
+/** The words of some HTML without its tags, as a person reads them. */
+export function textOf(html) {
+  return html.replace(/<[^>]*>/g, "");
+}
+
 export function blueprint(overrides = {}) {
   return {
     key: "automation/soullink9/motion_light.yaml",

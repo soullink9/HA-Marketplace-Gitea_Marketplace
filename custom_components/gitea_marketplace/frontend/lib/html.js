@@ -81,3 +81,24 @@ export function actionButton(action, label, data = {}, kind = "", { disabled = f
   const disabledAttribute = disabled ? " disabled" : "";
   return `<button type="button" data-action="${escapeHtml(action)}"${attributes}${className}${disabledAttribute}>${escapeHtml(label)}</button>`;
 }
+
+/**
+ * What replaces an item's buttons while it is being changed: a spinner and
+ * a word or two ("Updating…").
+ */
+export function workingLabel(label) {
+  return `<span class="working"><span class="spinner" aria-hidden="true"></span>${escapeHtml(label)}</span>`;
+}
+
+/**
+ * The facts of a details page, folded away: label and value (HTML) pairs.
+ * open keeps it unfolded when the panel redraws.
+ */
+export function factsCard(facts, open = false) {
+  const rows = facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join("");
+  return `
+    <details class="card facts" data-facts${open ? " open" : ""}>
+      <summary>Technical details</summary>
+      <dl>${rows}</dl>
+    </details>`;
+}

@@ -2,6 +2,22 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.21.2
+
+- **An update shows where it happens.** Installing, updating, rolling back or removing no longer dims the whole panel: the item itself says **Updating…**, and you can keep looking around meanwhile. The result shows under the tabs and stays in view when you scroll, with a **Restart** button when Home Assistant needs one (it asks first, and the lists are read again once Home Assistant is back).
+- **The panel fits a phone.** All four tabs are visible with their counts, the version on offer has its own line instead of being cut off, and an arrow takes the place of the Details button.
+- **Details start with what matters:** the versions, the server, the Home Assistant version it needs, downloads, and links to the documentation and the repository. The domain, file paths and the rest are under **Technical details** at the end. Blueprints too.
+- **Click anywhere on a row** to open its details. They open at the top of the page, and Back returns to where you were in the list.
+- **Grey rows while loading** instead of "No integrations found yet". When the lists can't be read, the panel says so and offers **Try again**.
+- **Dialogs work with the keyboard:** Esc or a click outside closes them, and Tab stays inside.
+- The README shows what the panel looks like. See [Usage](docs/Usage.md#the-gitea-marketplace-panel).
+
+### Repository
+
+- Panel state: `working` (`{ key, label }`, set by `_work`, one change at a time; `CHANGE_ACTIONS` are disabled meanwhile), `loading`, `loadFailed`, `factsOpen`. `busy` (`_run`) is only for opening details now. `_done` takes `{ restart }`; `_restart` calls `homeassistant.restart` and loads again once `get_config` says `RUNNING`.
+- New `lib/dom.js` (`focusSelector`, `wrapFocus`, `scrollerOf`): a redraw keeps the keyboard focus. `html.js`: `workingLabel`, `factsCard`. `integration-list.js`: `rowLabel`, `loadingRows`, `isWorkingOn`; rows carry `data-open`. `kinds.js`: `shortLabel`.
+- New `tests/frontend/polish.test.mjs`. Screenshots in `docs/images/panel-*.png`, made with sample data.
+
 ## 2026.12.21
 
 - **Updates waiting in the Home Assistant Marketplace show in the panel.** When the Home Assistant Marketplace has an update for an integration it manages, its row says which version is available, moves to the top of **Managed by the Home Assistant Marketplace**, and has an **Open to update** button that opens the integration's page in the Home Assistant Marketplace. The tab counts it with the other updates. Its details say which version is waiting and offer **Open in the Home Assistant Marketplace** or **Take control in Gitea Marketplace…** to install the version on offer here instead. The update is read from the Home Assistant Marketplace's own update entity (what Settings → Updates shows), or from its `.storage/marketplace.repositories` without one; nothing is fetched for it. See [Updates waiting in the Home Assistant Marketplace](docs/Usage.md#updates-waiting-in-the-home-assistant-marketplace).

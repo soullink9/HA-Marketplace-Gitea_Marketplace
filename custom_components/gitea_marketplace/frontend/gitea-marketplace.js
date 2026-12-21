@@ -8,9 +8,10 @@
 import * as api from "./lib/api.js";
 import { styles } from "./lib/styles.js";
 import { haMarketplacePath } from "./lib/route.js";
-import { escapeHtml } from "./lib/html.js";
+import { actionButton, escapeHtml } from "./lib/html.js";
+import { focusSelector, scrollerOf, wrapFocus } from "./lib/dom.js";
 import { blueprintsWithUpdates, haMarketplaceUpdates, integrationsWithUpdates } from "./lib/filter.js";
-import { RESTART_NOTE, blueprintConfirmation, changeNote, installConfirmation, newBlueprintConfirmation, rollbackConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
+import { RESTART_NOTE, blueprintConfirmation, changeNote, installConfirmation, newBlueprintConfirmation, restartConfirmation, rollbackConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
 import { KIND_CARD, KIND_INTEGRATION, KIND_THEME, kindInfo, kindOf, kindOfTab, ofKind } from "./lib/kinds.js";
 import { confirmDialog } from "./components/confirm-dialog.js";
 import { integrationDetails } from "./components/integration-details.js";
@@ -26,16 +27,32 @@ const HISTORY_MARK = "giteaMarketplace";
 // Settings are not here: they live in the integration's options
 // (Settings > Devices & services > Gitea Marketplace > Configure).
 const TABS = [
-  ...[KIND_INTEGRATION, KIND_CARD, KIND_THEME].map((kind) => [kindInfo(kind).tab, kindInfo(kind).label]),
+  ...[KIND_INTEGRATION, KIND_CARD, KIND_THEME].map((kind) => [kindInfo(kind).tab, kindInfo(kind).label, kindInfo(kind).shortLabel]),
   ["blueprints", "Blueprints"],
 ];
 
+// Buttons that change something (or start a check): off while a change
+// runs. Everything else, such as opening details, stays usable.
+const CHANGE_ACTIONS = [
+  "install", "update", "install-source", "install-ref", "take-control", "rollback", "uninstall",
+  "install-blueprint", "update-blueprint", "refresh", "restart",
+];
+
+// How long a message without a Restart button stays.
+const MESSAGE_MILLISECONDS = 10000;
+
+// What Home Assistant's connection rejects with when it goes away
+// (ERR_CONNECTION_LOST), as it does during a restart.
+const CONNECTION_LOST = 3;
 
 // Gitea Marketplace's own icon (brand/icon.png, served by panel.py).
 const APP_ICON_URL = "/gitea_marketplace_brand/icon.png";
 
 // How many icons are requested from Home Assistant at the same time.
 const ICON_REQUESTS = 4;
+
+// Whether an install, roll back or removal needs a restart, as _done() takes it.
+const needsRestart = (result) => ({ restart: !(result && result.restart_required === false) });
 
 class GiteaMarketplacePanel extends HTMLElement {
   constructor() {
@@ -58,7 +75,16 @@ class GiteaMarketplacePanel extends HTMLElement {
       pickedRefs: {},
       search: "",
       confirm: null,
+      // A details page is being opened: the list is dimmed until it is there.
       busy: false,
+      // The change running now: { key, label }, key being the integration's
+      // id or the blueprint's key. Only its row shows it; the rest stays usable.
+      working: null,
+      // The lists are read for the first time, or that failed.
+      loading: true,
+      loadFailed: false,
+      // The technical details of a details page are unfolded.
+      factsOpen: false,
       // "Check for updates" is running: false, or its progress { done, total }.
       // Unlike busy, the panel stays usable.
       checking: false,
@@ -73,13 +99,34 @@ class GiteaMarketplacePanel extends HTMLElement {
         <img class="app-icon" src="${APP_ICON_URL}" alt="">
         <h1>Gitea Marketplace</h1>
       </div>
-      <nav class="tabs"></nav>
+      <div class="sticky">
+        <nav class="tabs"></nav>
+        <div id="message" aria-live="polite"></div>
+      </div>
       <main></main>
       <div id="dialog"></div>`;
     this.shadowRoot.addEventListener("click", (event) => this._onClick(event));
     this.shadowRoot.addEventListener("input", (event) => this._onInput(event));
     this.shadowRoot.addEventListener("change", (event) => this._onInput(event));
-    this._onPopState = () => this._applyView(viewFromQuery(window.location.search));
+    // Whether a <details> is unfolded; its toggle event doesn't bubble.
+    this.shadowRoot.addEventListener("toggle", (event) => {
+      if (event.target.dataset && "facts" in event.target.dataset) {
+        this.state.factsOpen = event.target.open;
+      }
+    }, true);
+    this.shadowRoot.addEventListener("keydown", (event) => this._onKeyDown(event));
+    // A click outside the dialog closes it, but not the end of a text
+    // selection that started inside it.
+    this.shadowRoot.addEventListener("pointerdown", (event) => {
+      this._pressedBackdrop = event.target.classList.contains("dialog-backdrop");
+    });
+    // Address -> scroll position, for going back to a list.
+    this._scrollPositions = new Map();
+    this._onPopState = async () => {
+      await this._applyView(viewFromQuery(window.location.search));
+      // Back on a page seen before: where it was left.
+      scrollerOf(this).scrollTop = this._scrollPositions.get(queryFromView(this._view())) || 0;
+    };
   }
 
   set hass(hass) {
@@ -121,7 +168,10 @@ class GiteaMarketplacePanel extends HTMLElement {
   // ------------------------------------------------------------------
 
   async _load() {
-    await this._run(async () => {
+    this.state.loading = true;
+    this.state.loadFailed = false;
+    this._render();
+    try {
       const [list, blueprints] = await Promise.all([
         api.listIntegrations(this._hass),
         api.listBlueprints(this._hass),
@@ -129,7 +179,13 @@ class GiteaMarketplacePanel extends HTMLElement {
       this._setBlueprints(blueprints);
       this.state.integrations = list.integrations;
       this.state.details = {};
-    });
+    } catch (error) {
+      this.state.loadFailed = true;
+      this._showError(error);
+    } finally {
+      this.state.loading = false;
+      this._render();
+    }
     this._loadIcons();
   }
 
@@ -198,21 +254,69 @@ class GiteaMarketplacePanel extends HTMLElement {
     this.state.blueprintsEnabled = result.enabled !== false;
   }
 
-  /** Run an action with the panel marked busy, showing errors. */
-  async _run(action, successMessage = null) {
+  /** Read something with the list dimmed until it is there, showing errors. */
+  async _run(action) {
     this.state.busy = true;
+    this._clearMessage();
+    this._render();
+    try {
+      await action();
+    } catch (error) {
+      this._showError(error);
+    } finally {
+      this.state.busy = false;
+      this._render();
+    }
+  }
+
+  /**
+   * Run a change to one item, one at a time: its row or details show label
+   * ("Updating…") meanwhile, and the rest of the panel stays usable.
+   */
+  async _work(key, label, action) {
+    if (this.state.working) {
+      return;
+    }
+    this.state.working = { key, label };
     this.state.message = null;
     this._render();
     try {
       await action();
-      if (successMessage) {
-        this.state.message = { kind: "info", text: successMessage };
-      }
     } catch (error) {
-      this.state.message = { kind: "error", text: (error && error.message) || String(error) };
+      this._showError(error);
     } finally {
-      this.state.busy = false;
+      this.state.working = null;
       this._render();
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Messages: one at a time, under the tabs, in view while scrolling
+  // ------------------------------------------------------------------
+
+  /** Show how something ended; restart adds a Restart button. */
+  _done(text, { restart = false } = {}) {
+    const message = { kind: "info", text: text.trim(), restart };
+    this.state.message = message;
+    if (!restart) {
+      setTimeout(() => {
+        if (this.state.message === message) {
+          this.state.message = null;
+          this._renderMessage();
+        }
+      }, MESSAGE_MILLISECONDS);
+    }
+  }
+
+  _showError(error) {
+    this.state.message = { kind: "error", text: (error && error.message) || String(error) };
+  }
+
+  // Moving around the panel clears a message, except one that still asks
+  // for a restart.
+  _clearMessage() {
+    if (this.state.message && !this.state.message.restart) {
+      this.state.message = null;
     }
   }
 
@@ -258,9 +362,9 @@ class GiteaMarketplacePanel extends HTMLElement {
         await this._loadDetails(selected);
       }
       this.state.icons = {};
-      this.state.message = { kind: "info", text: "Repository information is up to date." };
+      this._done("Repository information is up to date.");
     } catch (error) {
-      this.state.message = { kind: "error", text: (error && error.message) || String(error) };
+      this._showError(error);
     } finally {
       this.state.checking = false;
       this._render();
@@ -290,17 +394,18 @@ class GiteaMarketplacePanel extends HTMLElement {
 
   _askToInstall(integration, version, ref, development, { open = false } = {}) {
     const confirmation = installConfirmation(integration, version, ref, development);
+    const openedFrom = this.state.selected;
     this.state.confirm = {
       confirmation,
       run: () =>
-        this._run(async () => {
+        this._work(integration.id, integration.installed ? "Updating…" : "Installing…", async () => {
           const result = await api.install(this._hass, integration.id, ref, confirmation.overwrite, confirmation.takeOver);
           await this._reload(integration.id);
-          if (open) {
+          if (open && this.state.selected === openedFrom) {
             // Installed from another source: its details are now the integration's.
             await this._go({ tab: this.state.tab, integration: integration.id }, { replace: true });
           }
-          this._done(`${integration.name} ${version} is installed from ${integration.instance}. ${changeNote(result)}`);
+          this._done(`${integration.name} ${version} is installed from ${integration.instance}. ${changeNote(result)}`, needsRestart(result));
         }),
     };
     this._render();
@@ -310,9 +415,10 @@ class GiteaMarketplacePanel extends HTMLElement {
     this.state.confirm = {
       confirmation: blueprintConfirmation(blueprint),
       run: () =>
-        this._run(async () => {
+        this._work(blueprint.key, "Updating…", async () => {
           this._setBlueprints(await api.updateBlueprint(this._hass, blueprint.key));
-        }, `The blueprint ${blueprint.name} is updated to ${blueprint.available_version}.`),
+          this._done(`The blueprint ${blueprint.name} is updated to ${blueprint.available_version}.`);
+        }),
     };
     this._render();
   }
@@ -321,14 +427,15 @@ class GiteaMarketplacePanel extends HTMLElement {
     this.state.confirm = {
       confirmation: newBlueprintConfirmation(blueprint),
       run: () =>
-        this._run(async () => {
+        this._work(blueprint.source_url, "Installing…", async () => {
           const result = await api.installBlueprint(this._hass, blueprint.source_url);
           this._setBlueprints(result);
           // Its details become the installed blueprint's; the list stays the list.
           if (this.state.selectedBlueprint === blueprint.source_url) {
             await this._go({ tab: "blueprints", blueprint: result.key }, { replace: true });
           }
-        }, `The blueprint ${blueprint.name} is installed. Create an automation or script from it under Settings > Automations & scenes > Blueprints.`),
+          this._done(`The blueprint ${blueprint.name} is installed. Create an automation or script from it under Settings > Automations & scenes > Blueprints.`);
+        }),
     };
     this._render();
   }
@@ -339,10 +446,11 @@ class GiteaMarketplacePanel extends HTMLElement {
     this.state.confirm = {
       confirmation,
       run: () =>
-        this._run(async () => {
+        this._work(integration.id, "Installing…", async () => {
           await api.install(this._hass, integration.id, null, true, true);
           await this._reload(integration.id);
-        }, `Gitea Marketplace now manages ${integration.name} (${version}). ${RESTART_NOTE}`),
+          this._done(`Gitea Marketplace now manages ${integration.name} (${version}). ${RESTART_NOTE}`, { restart: true });
+        }),
     };
     this._render();
   }
@@ -360,19 +468,60 @@ class GiteaMarketplacePanel extends HTMLElement {
     this.state.confirm = {
       confirmation: rollbackConfirmation(item),
       run: () =>
-        this._run(async () => {
+        this._work(item.id, "Rolling back…", async () => {
           const result = await api.rollback(this._hass, item.domain);
           await this._reload(item.id);
-          this._done(`${item.name} is back on ${item.previous_version}. ${changeNote(result)}`);
+          this._done(`${item.name} is back on ${item.previous_version}. ${changeNote(result)}`, needsRestart(result));
         }),
     };
     this._render();
   }
 
-  // The message after an action that ran: set inside the action, because
-  // what it says depends on Home Assistant's answer.
-  _done(text) {
-    this.state.message = { kind: "info", text: text.trim() };
+  _askToRestart() {
+    this.state.confirm = { confirmation: restartConfirmation(), run: () => this._restart() };
+    this._render();
+  }
+
+  // Home Assistant answers before its integrations are set up: wait until
+  // it says it is running (or five minutes, then try anyway).
+  async _homeAssistantRunning() {
+    for (let attempt = 0; attempt < 150 && this.isConnected; attempt += 1) {
+      try {
+        const config = await this._hass.callWS({ type: "get_config" });
+        if (config.state === "RUNNING") {
+          return;
+        }
+      } catch (error) {
+        // Not answering yet.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+
+  /** Restart Home Assistant, and read the lists again once it is back. */
+  async _restart() {
+    const connection = this._hass.connection;
+    const back = async () => {
+      connection.removeEventListener("ready", back);
+      await this._homeAssistantRunning();
+      this.state.message = null;
+      await this._load();
+      await this._applyView(viewFromQuery(window.location.search));
+    };
+    connection.addEventListener("ready", back);
+    this.state.message = { kind: "info", text: "Home Assistant is restarting…" };
+    this._render();
+    try {
+      await this._hass.callService("homeassistant", "restart");
+    } catch (error) {
+      // The connection going away is the restart; anything else (an
+      // invalid configuration, say) means that there is none.
+      if (error !== CONNECTION_LOST && !(error && error.code === CONNECTION_LOST)) {
+        connection.removeEventListener("ready", back);
+        this._showError(error);
+        this._render();
+      }
+    }
   }
 
   async _askToUninstall(integration) {
@@ -384,27 +533,33 @@ class GiteaMarketplacePanel extends HTMLElement {
     this.state.confirm = {
       confirmation: uninstallConfirmation(integration, configEntries),
       run: () =>
-        this._run(async () => {
+        this._work(integration.id, "Removing…", async () => {
           const result = await api.uninstall(this._hass, integration.domain);
-          await this._reload();
           // Its details are gone: back to the list, in place of the details' history entry.
-          await this._go({ tab: this.state.tab }, { replace: true });
-          this._done(`${integration.name} is removed. ${result && result.restart_required === false ? "" : RESTART_NOTE}`);
+          if (this.state.selected === integration.id) {
+            await this._go({ tab: this.state.tab }, { replace: true });
+          }
+          await this._reload();
+          const restart = needsRestart(result);
+          this._done(`${integration.name} is removed. ${restart.restart ? RESTART_NOTE : ""}`, restart);
         }),
     };
     this._render();
   }
 
-  async _reload(selectedId = null) {
+  // The lists again after a change to changedId, and the details shown now
+  // (the person may have opened others meanwhile).
+  async _reload(changedId = null) {
     const list = await api.listIntegrations(this._hass);
     this.state.integrations = list.integrations;
-    this.state.details = {};
-    if (selectedId && this.state.selected === selectedId) {
-      await this._loadDetails(selectedId);
+    const selected = this.state.selected;
+    this.state.details = selected && this.state.details[selected] ? { [selected]: this.state.details[selected] } : {};
+    if (selected) {
+      await this._loadDetails(selected);
     }
     // An install may have brought an icon onto the disk.
-    if (selectedId) {
-      delete this.state.icons[selectedId];
+    if (changedId) {
+      delete this.state.icons[changedId];
     }
     this._loadIcons();
   }
@@ -431,6 +586,10 @@ class GiteaMarketplacePanel extends HTMLElement {
       window.history.pushState(state, "", url);
     }
     await this._applyView(view);
+    if (!replace) {
+      // A page that was just opened starts at its top.
+      scrollerOf(this).scrollTop = 0;
+    }
   }
 
   /**
@@ -445,8 +604,9 @@ class GiteaMarketplacePanel extends HTMLElement {
 
   /** Show a view: on a tab change, Back or Forward, or after a reload. */
   async _applyView(view) {
+    this._scrollPositions.set(queryFromView(this._view()), scrollerOf(this).scrollTop);
     if (this.state.tab !== view.tab) {
-      this.state.message = null;
+      this._clearMessage();
     }
     this.state.tab = view.tab;
     this.state.selectedBlueprint = view.blueprint;
@@ -473,8 +633,37 @@ class GiteaMarketplacePanel extends HTMLElement {
     }
   }
 
+  _onKeyDown(event) {
+    if (!this.state.confirm) {
+      return;
+    }
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      this._closeDialog();
+    } else if (event.key === "Tab") {
+      wrapFocus(event, this.shadowRoot.querySelector(".dialog"), this.shadowRoot.activeElement);
+    }
+  }
+
+  _closeDialog() {
+    this.state.confirm = null;
+    this._render();
+  }
+
   async _onClick(event) {
-    const target = event.target.closest("[data-action]");
+    if (event.target.classList.contains("dialog-backdrop")) {
+      if (this._pressedBackdrop) {
+        this._closeDialog();
+      }
+      return;
+    }
+    let target = event.target.closest("[data-action]");
+    if (!target) {
+      // Anywhere on a row opens its details, as its Details button does
+      // (which is not there while the row shows a running change).
+      const row = event.target.closest(".row[data-open]");
+      target = row && row.querySelector(`[data-action="${row.dataset.open}"]`);
+    }
     if (!target || target.tagName === "FORM" || this.state.busy) {
       return;
     }
@@ -548,6 +737,17 @@ class GiteaMarketplacePanel extends HTMLElement {
       case "rollback":
         this._askToRollBack(this._integration(id));
         break;
+      case "reload":
+        await this._load();
+        await this._applyView(viewFromQuery(window.location.search));
+        break;
+      case "restart":
+        this._askToRestart();
+        break;
+      case "dismiss":
+        this.state.message = null;
+        this._renderMessage();
+        break;
       case "refresh":
         await this._checkForUpdates();
         break;
@@ -560,8 +760,7 @@ class GiteaMarketplacePanel extends HTMLElement {
         break;
       }
       case "cancel":
-        this.state.confirm = null;
-        this._render();
+        this._closeDialog();
         break;
       default:
         break;
@@ -585,19 +784,20 @@ class GiteaMarketplacePanel extends HTMLElement {
   // ------------------------------------------------------------------
 
   _content() {
+    const { working, factsOpen } = this.state;
     if (this.state.selected && this.state.details[this.state.selected]) {
       const details = this.state.details[this.state.selected];
-      return integrationDetails(details, iconForDetails(this.state.icons, details), this.state.pickedRefs[details.id]);
+      return integrationDetails(details, iconForDetails(this.state.icons, details), this.state.pickedRefs[details.id], { working, factsOpen });
     }
     const blueprint = this.state.selectedBlueprint
       && this.state.blueprints.find((item) => item.key === this.state.selectedBlueprint);
     if (blueprint) {
-      return blueprintDetails(blueprint);
+      return blueprintDetails(blueprint, { working, factsOpen });
     }
     const available = this.state.selectedBlueprint
       && this.state.availableBlueprints.find((item) => item.source_url === this.state.selectedBlueprint);
     if (available) {
-      return availableDetails(available);
+      return availableDetails(available, { working, factsOpen });
     }
     return this.state.tab === "blueprints" ? blueprintsView(this.state) : integrationsView(this.state);
   }
@@ -618,37 +818,79 @@ class GiteaMarketplacePanel extends HTMLElement {
   }
 
   _render() {
+    // Redrawing replaces the elements: keep the keyboard focus (and the
+    // cursor in the search field) where it was.
+    const focused = this.shadowRoot.activeElement;
+    const inDialog = Boolean(focused && focused.closest("#dialog"));
+    const focusedElement = inDialog ? null : focusSelector(focused);
+    const caret = focused && focused.type === "search" ? focused.selectionStart : null;
+
     // Each tab counts its own updates.
     const updates = this._updates();
-    this.shadowRoot.querySelector("nav.tabs").innerHTML = TABS.map(([tab, label]) => {
+    this.shadowRoot.querySelector("nav.tabs").innerHTML = TABS.map(([tab, label, shortLabel]) => {
       const count = updates[tab] > 0 ? ` <span class="count" title="Updates">${updates[tab]}</span>` : "";
       const active = tab === this.state.tab ? " active" : "";
-      return `<button type="button" class="tab${active}" data-action="tab" data-tab="${tab}">${escapeHtml(label)}${count}</button>`;
+      const name = shortLabel
+        ? `<span class="wide">${escapeHtml(label)}</span><span class="short">${escapeHtml(shortLabel)}</span>`
+        : escapeHtml(label);
+      return `<button type="button" class="tab${active}" data-action="tab" data-tab="${tab}">${name}${count}</button>`;
     }).join("");
 
-    // Keep the cursor in the search field while typing.
-    const focused = this.shadowRoot.activeElement;
-    const focusedInput = focused && focused.dataset ? focused.dataset.input : null;
-    const caret = focusedInput === "search" ? focused.selectionStart : null;
-
-    const message = this.state.message
-      ? `<div class="message ${escapeHtml(this.state.message.kind)}">${escapeHtml(this.state.message.text)}</div>`
-      : "";
+    this._renderMessage();
     const main = this.shadowRoot.querySelector("main");
     main.className = this.state.busy ? "busy" : "";
-    main.innerHTML = `${message}${this._content()}`;
-    this.shadowRoot.getElementById("dialog").innerHTML = confirmDialog(
-      this.state.confirm && this.state.confirm.confirmation,
-    );
-
-    if (focusedInput) {
-      const input = this.shadowRoot.querySelector(`[data-input="${focusedInput}"]`);
-      if (input) {
-        input.focus();
-        if (caret !== null) {
-          input.setSelectionRange(caret, caret);
+    main.innerHTML = this._content();
+    if (this.state.working) {
+      for (const action of CHANGE_ACTIONS) {
+        for (const button of this.shadowRoot.querySelectorAll(`[data-action="${action}"]`)) {
+          button.disabled = true;
         }
       }
+    }
+    this._focus(focusedElement, caret);
+    this._renderDialog(focusedElement);
+  }
+
+  _focus(selector, caret = null) {
+    const element = selector && this.shadowRoot.querySelector(selector);
+    if (!element) {
+      return;
+    }
+    element.focus({ preventScroll: true });
+    if (caret !== null) {
+      element.setSelectionRange(caret, caret);
+    }
+  }
+
+  _renderMessage() {
+    const { message } = this.state;
+    this.shadowRoot.getElementById("message").innerHTML = message
+      ? `<div class="message ${escapeHtml(message.kind)}">
+          <span class="message-text">${escapeHtml(message.text)}</span>
+          ${message.restart ? actionButton("restart", "Restart", {}, "primary") : ""}
+          <button type="button" class="dismiss" data-action="dismiss" aria-label="Dismiss">×</button>
+        </div>`
+      : "";
+  }
+
+  // Drawn only when it opens or closes, so a redraw of the panel behind it
+  // doesn't take the focus out of it. Opening moves the focus into the
+  // dialog (not onto a button, so a held Enter confirms nothing); closing
+  // gives it back to the button that opened it.
+  _renderDialog(focusedElement) {
+    const { confirm } = this.state;
+    if (confirm === this._shownConfirm) {
+      return;
+    }
+    if (confirm && !this._shownConfirm) {
+      this._openedBy = focusedElement;
+    }
+    this._shownConfirm = confirm;
+    this.shadowRoot.getElementById("dialog").innerHTML = confirmDialog(confirm && confirm.confirmation);
+    if (confirm) {
+      this.shadowRoot.querySelector(".dialog").focus();
+    } else {
+      this._focus(this._openedBy);
     }
   }
 

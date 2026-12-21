@@ -11,11 +11,11 @@ import { badges, statusText } from "../../custom_components/gitea_marketplace/fr
 import { haMarketplaceUpdates, integrationSections } from "../../custom_components/gitea_marketplace/frontend/lib/filter.js";
 import { haMarketplacePath } from "../../custom_components/gitea_marketplace/frontend/lib/route.js";
 
-import { HA_MARKETPLACE_MANAGED, HA_MARKETPLACE_UPDATE, details, integration } from "./fixtures.mjs";
+import { HA_MARKETPLACE_MANAGED, HA_MARKETPLACE_UPDATE, details, integration, textOf } from "./fixtures.mjs";
 
 test("a row with an update in the Home Assistant Marketplace says so and opens its page", () => {
   const html = integrationRow(HA_MARKETPLACE_UPDATE);
-  assert.ok(html.includes("Home Assistant Marketplace · 1.0.0 available"));
+  assert.ok(textOf(html).includes("Home Assistant Marketplace · 1.0.0 available"));
   assert.ok(html.includes('data-action="open-ha-marketplace"'));
   assert.ok(html.includes('data-url="/marketplace/repository/123"'));
   assert.ok(html.includes("Open to update"));
@@ -30,7 +30,7 @@ test("a row without an update there has no button but Details", () => {
 
 test("an update whose version isn't known still shows", () => {
   const html = integrationRow({ ...HA_MARKETPLACE_UPDATE, ha_marketplace_latest_version: null });
-  assert.ok(html.includes("Home Assistant Marketplace · Update available"));
+  assert.ok(textOf(html).includes("Home Assistant Marketplace · Update available"));
 });
 
 test("status and badges name the update in the Home Assistant Marketplace", () => {

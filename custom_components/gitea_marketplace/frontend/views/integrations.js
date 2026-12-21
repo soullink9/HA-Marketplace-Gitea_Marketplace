@@ -3,7 +3,7 @@
 // update first), everything else in the middle, and integrations the Home
 // Assistant Marketplace manages at the bottom.
 
-import { integrationRow, listSection } from "../components/integration-list.js";
+import { integrationRow, listSection, loadingRows } from "../components/integration-list.js";
 import { integrationSections } from "../lib/filter.js";
 import { actionButton, escapeHtml } from "../lib/html.js";
 import { KIND_INTEGRATION, kindInfo, kindOfTab, ofKind } from "../lib/kinds.js";
@@ -31,12 +31,30 @@ export function toolbar(search, checking = false) {
     </div>`;
 }
 
+/**
+ * What stands in for the lists until they were read: grey rows while they
+ * load, or a way to try again when that failed. "" once they are there.
+ */
+export function loadingView(state) {
+  if (state.loading) {
+    return `${toolbar(state.search, state.checking)}${loadingRows()}`;
+  }
+  if (state.loadFailed) {
+    return `<div class="empty-state"><p>The list could not be loaded.</p>${actionButton("reload", "Try again", {}, "primary")}</div>`;
+  }
+  return "";
+}
+
 export function integrationsView(state) {
+  const loading = loadingView(state);
+  if (loading) {
+    return loading;
+  }
   const icons = state.icons || {};
   const kind = kindOfTab(state.tab) || KIND_INTEGRATION;
   const items = ofKind(state.integrations, kind);
   const sections = integrationSections(items, state.search);
-  const rows = (items) => items.map((item) => integrationRow(item, icons[item.id]));
+  const rows = (items) => items.map((item) => integrationRow(item, icons[item.id], state.working));
   const body = [
     listSection("Installed", rows(sections.installed)),
     listSection("Available", rows(sections.available)),
