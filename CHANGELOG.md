@@ -2,6 +2,14 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.20.2
+
+- **The 2026.12.20 release is built now.** Its tests failed in the workflows before anything was released, because a new version of a Bluetooth library that Home Assistant's test framework uses (habluetooth 10) broke every test. The integration itself was not affected. This release is 2026.12.20 as it was, with the test setup fixed; install this one.
+
+### Repository
+
+- `scripts/install-tools.sh` installs `requirements_test.txt` a second time within the installed Home Assistant's `package_constraints.txt`, so test dependencies stay at the versions Home Assistant was released with. CONTRIBUTING.md and docs/Development.md say the same for running the tests by hand.
+
 ## 2026.12.20
 
 - **Dashboard cards.** A repository with a `hacs.json` and a card's JavaScript module (in its root, in `dist/`, or attached to the release as the file or a ZIP) is offered under a new **Dashboard cards** tab. Installing it copies the card to `www/gitea_marketplace/<repository>/`, which Home Assistant serves at `/gitea_marketplace_files/`, and adds it as a dashboard resource, so it works without a restart: reload the dashboard and add the card. Updates change the version in the resource so browsers load the new file, and removing the card removes the resource. With resources kept in YAML, the card's details show the lines to add instead. See [Dashboard cards](docs/Usage.md#dashboard-cards).

@@ -10,6 +10,8 @@ With Python 3.14 (what Home Assistant 2026.12 runs on) and Node.js 20 or newer:
 ```sh
 python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
 python -m pip install -r requirements_test.txt
+# Again within Home Assistant's own versions (see scripts/install-tools.sh)
+python -m pip install -r requirements_test.txt -c "$(python -c 'import pathlib, homeassistant; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
 ruff check && ruff format --check
 mypy
 pytest --cov=custom_components/gitea_marketplace --cov-fail-under=95
