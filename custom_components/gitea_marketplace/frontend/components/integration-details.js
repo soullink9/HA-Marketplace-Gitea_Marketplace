@@ -5,6 +5,7 @@
 import { downloadsText, escapeHtml, link, actionButton } from "../lib/html.js";
 import { badges, cardActions, statusText } from "./status.js";
 import { integrationIcon } from "./icon.js";
+import { haMarketplaceButton, haMarketplaceUpdate } from "./integration-list.js";
 import { releaseList } from "./release-list.js";
 import { KIND_CARD, KIND_THEME, kindOf } from "../lib/kinds.js";
 
@@ -71,9 +72,11 @@ function kindFacts(details) {
 
 /**
  * The notice for an integration the Home Assistant Marketplace manages:
- * update it there. Taking
- * control is offered, but only as a small link, because it is not
- * recommended (see lib/confirm.js for the warning it shows first).
+ * update it there. Taking control is offered, but only as a small link,
+ * because it is not recommended (see lib/confirm.js for the warning it
+ * shows first). When the Home Assistant Marketplace has an update for it,
+ * the notice says so and offers both ways to get it: open its page in the
+ * Home Assistant Marketplace (recommended), or take control here.
  */
 export function haMarketplaceNotice(details) {
   if (!details.ha_marketplace_managed) {
@@ -82,7 +85,28 @@ export function haMarketplaceNotice(details) {
   const from = details.ha_marketplace_repository ? ` from ${escapeHtml(details.ha_marketplace_repository)}` : "";
   const version = details.ha_marketplace_version ? ` ${escapeHtml(details.ha_marketplace_version)}` : "";
   const installed = version || from ? ` It installed${version}${from}.` : "";
-  const takeControl = details.available_version
+  const canTakeControl = Boolean(details.available_version);
+  if (haMarketplaceUpdate(details)) {
+    const latest = details.ha_marketplace_latest_version
+      ? `Version ${escapeHtml(details.ha_marketplace_latest_version)} is available`
+      : "An update is available";
+    const here = canTakeControl
+      ? ` Or let Gitea Marketplace take control and install ${escapeHtml(details.available_version)} from ${escapeHtml(details.repository)} instead.`
+      : "";
+    const takeControl = canTakeControl
+      ? actionButton("take-control", "Take control in Gitea Marketplace…", { id: details.id }, "secondary")
+      : "";
+    return `
+    <aside class="notice ha-marketplace-notice update">
+      <p><strong>Update in the Home Assistant Marketplace.</strong> ${latest} in the Home Assistant Marketplace.${installed}
+        Install it there, so the two don't overwrite each other.${here}</p>
+      <div class="actions notice-actions">
+        ${haMarketplaceButton(details, "Open in the Home Assistant Marketplace")}
+        ${takeControl}
+      </div>
+    </aside>`;
+  }
+  const takeControl = canTakeControl
     ? `<button type="button" class="link subtle" data-action="take-control" data-id="${escapeHtml(details.id)}">Take control in Gitea Marketplace…</button>`
     : "";
   return `

@@ -30,15 +30,41 @@ export function managedBy(integration) {
   return count > 1 ? `Not installed · ${count} sources` : "Not installed";
 }
 
+/**
+ * True when the Home Assistant Marketplace has an update for an
+ * integration it manages. It is installed there (or by taking control),
+ * never by the Update button of Gitea Marketplace.
+ */
+export function haMarketplaceUpdate(integration) {
+  return Boolean(integration.ha_marketplace_managed && integration.ha_marketplace_update_available);
+}
+
+/** "1.3.0 available", or "Update available" when the version isn't known. */
+function haMarketplaceUpdateText(integration) {
+  return integration.ha_marketplace_latest_version
+    ? `${integration.ha_marketplace_latest_version} available`
+    : "Update available";
+}
+
+/**
+ * The button that opens an integration's page in the Home Assistant
+ * Marketplace, where its update is installed.
+ */
+export function haMarketplaceButton(integration, label, kind = "primary") {
+  return actionButton("open-ha-marketplace", label, { url: integration.ha_marketplace_url || "/marketplace" }, kind);
+}
+
 export function integrationRow(integration, icon = null) {
   const data = { id: integration.id };
-  const update =
-    integration.installed && integration.update_available && !integration.ha_marketplace_managed
-      ? actionButton("update", "Update", data, "primary")
-      : "";
-  const label = integration.update_available && integration.installed
-    ? `${managedBy(integration)} · ${integration.available_version} available`
-    : managedBy(integration);
+  let update = "";
+  let label = managedBy(integration);
+  if (haMarketplaceUpdate(integration)) {
+    update = haMarketplaceButton(integration, "Open to update");
+    label = `${label} · ${haMarketplaceUpdateText(integration)}`;
+  } else if (integration.installed && integration.update_available && !integration.ha_marketplace_managed) {
+    update = actionButton("update", "Update", data, "primary");
+    label = `${label} · ${integration.available_version} available`;
+  }
   return `
     <li class="row" data-integration="${escapeHtml(integration.id)}">
       ${integrationIcon(integration, icon, "small")}

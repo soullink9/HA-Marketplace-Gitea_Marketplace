@@ -2,6 +2,16 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.21
+
+- **Updates waiting in the Home Assistant Marketplace show in the panel.** When the Home Assistant Marketplace has an update for an integration it manages, its row says which version is available, moves to the top of **Managed by the Home Assistant Marketplace**, and has an **Open to update** button that opens the integration's page in the Home Assistant Marketplace. The tab counts it with the other updates. Its details say which version is waiting and offer **Open in the Home Assistant Marketplace** or **Take control in Gitea Marketplace…** to install the version on offer here instead. The update is read from the Home Assistant Marketplace's own update entity (what Settings → Updates shows), or from its `.storage/marketplace.repositories` without one; nothing is fetched for it. See [Updates waiting in the Home Assistant Marketplace](docs/Usage.md#updates-waiting-in-the-home-assistant-marketplace).
+
+### Repository
+
+- `ha_marketplace.py`: `HaMarketplaceEntry` gained `repository_id`, `latest_version` (`last_version`, or `last_commit` for a branch install) and `url` (`/marketplace/repository/<id>`); new `ha_marketplace_update()` reads the update entity (platform `marketplace`, unique id = repository id) through the entity registry, and falls back to the storage file when it has no `on`/`off` state.
+- WebSocket rows carry `ha_marketplace_update_available`, `ha_marketplace_latest_version` and `ha_marketplace_url`.
+- Panel: `haMarketplaceUpdate`, `haMarketplaceButton` (`integration-list.js`), `haMarketplaceUpdates` (`lib/filter.js`, counted in the tab), `haMarketplacePath` (`lib/route.js`: only `/marketplace` pages are opened, through `location-changed` like Home Assistant's own links). New `tests/frontend/ha-marketplace-updates.test.mjs`; more cases in `tests/test_ha_marketplace.py`.
+
 ## 2026.12.20.2
 
 - **The 2026.12.20 release is built now.** Its tests failed in the workflows before anything was released, because a new version of a Bluetooth library that Home Assistant's test framework uses (habluetooth 10) broke every test. The integration itself was not affected. This release is 2026.12.20 as it was, with the test setup fixed; install this one.

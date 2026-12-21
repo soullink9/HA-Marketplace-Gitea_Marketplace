@@ -78,7 +78,7 @@ An integration runs inside Home Assistant with full access to it, and a dashboar
 - A card or theme is installed only into its own folder (`www/gitea_marketplace/<folder>`, `themes/<folder>`), whose name may hold only letters, digits, `.`, `_` and `-`.
 - A theme's files must be valid YAML without tags (no `!include`, `!secret` or `!env_var`, which could hand a file of your configuration to every user) and valid theme settings, so a broken theme can't stop Home Assistant from starting.
 - A directory in `custom_components` that Gitea Marketplace didn't install, or installed from another repository, is not replaced without confirmation.
-- An integration the Home Assistant Marketplace manages is not installed over at all, unless you take control of it after a not-recommended warning. The Home Assistant Marketplace's own data (`.storage/marketplace.repositories`) is only read, never changed.
+- An integration the Home Assistant Marketplace manages is not installed over at all, unless you take control of it after a not-recommended warning. The Home Assistant Marketplace's own data (`.storage/marketplace.repositories`) and the state of its update entities, which tell the panel which of these integrations have an update there, are only read, never changed.
 - Icons are shown only when they are PNG files of at most 512 KB, as data from Home Assistant, never as a link the repository chooses.
 - Updates keep a backup and roll back when they fail.
 - Downloaded code is never imported or run, and no shell commands are used. Home Assistant loads the code only after you restart it.

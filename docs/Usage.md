@@ -30,6 +30,16 @@ When the Home Assistant Marketplace (**Settings → Marketplace**, part of Home 
 
 Gitea Marketplace knows this from the Home Assistant Marketplace's own list of repositories, `<config>/.storage/marketplace.repositories`, which it only reads. An integration counts as managed by the Home Assistant Marketplace when that list has it as an installed integration, `custom_components/<domain>/` exists, and Gitea Marketplace has no install record for it. The list is read again whenever it changes, so an install or removal there shows the next time the panel loads its list. Until Home Assistant has started once after updating to 2026.11 and taken over the older `.storage/hacs.repositories`, that file is read instead.
 
+### Updates waiting in the Home Assistant Marketplace
+
+When the Home Assistant Marketplace has an update for one of these integrations, Gitea Marketplace flags it, so every update shows in one place:
+
+- its row says **Home Assistant Marketplace · 1.7.0 available**, moves to the top of its section, and has an **Open to update** button that opens its page in the Home Assistant Marketplace, where you install the update,
+- the tab counts it with the other updates,
+- its details say which version is waiting and offer two ways to get it: **Open in the Home Assistant Marketplace** (recommended), or **Take control in Gitea Marketplace…** to install the version a Gitea or GitHub repository offers here instead (see below).
+
+Whether there is an update comes from the Home Assistant Marketplace itself: the state of its update entity for that integration, the one **Settings → Updates** shows. Without that entity (the Home Assistant Marketplace not loaded, or the entity disabled), the newest version its `.storage/marketplace.repositories` remembers is compared with the installed one. Gitea Marketplace contacts nobody for this, and never installs the update itself unless you take control. Gitea Marketplace's own update entities and Updates sensor don't count these updates: the Home Assistant Marketplace's own update entity already does.
+
 To move an integration to Gitea for good, open its details and use the small **Take control in Gitea Marketplace…** link. This is not recommended: the Home Assistant Marketplace keeps listing it as installed and may offer its own updates, which would overwrite it again. After confirming, Gitea Marketplace replaces the directory with the version on offer (keeping a backup) and manages it from then on; remove it from the Home Assistant Marketplace yourself (there, not by deleting the files) if you go ahead.
 
 ## What is offered

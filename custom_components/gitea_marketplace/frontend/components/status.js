@@ -6,9 +6,15 @@ import { actionButton } from "../lib/html.js";
 /** The status line: installed version, available version, development flag. */
 export function statusText(integration) {
   if (integration.ha_marketplace_managed) {
-    return integration.ha_marketplace_version
+    const managed = integration.ha_marketplace_version
       ? `Managed by the Home Assistant Marketplace (${integration.ha_marketplace_version})`
       : "Managed by the Home Assistant Marketplace";
+    if (!integration.ha_marketplace_update_available) {
+      return managed;
+    }
+    return integration.ha_marketplace_latest_version
+      ? `${managed}, ${integration.ha_marketplace_latest_version} available there`
+      : `${managed}, update available there`;
   }
   if (integration.installed) {
     const installed = `Installed ${integration.installed_version}`;
@@ -67,7 +73,9 @@ export function badges(integration) {
   } else if (integration.installed) {
     found.push('<span class="badge installed">Installed</span>');
   }
-  if (integration.update_available) {
+  if (integration.ha_marketplace_managed && integration.ha_marketplace_update_available) {
+    found.push('<span class="badge update" title="Install it in the Home Assistant Marketplace">Update there</span>');
+  } else if (integration.update_available) {
     found.push('<span class="badge update">Update</span>');
   }
   if (integration.managed_from && !integration.ha_marketplace_managed) {

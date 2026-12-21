@@ -21,6 +21,7 @@ from .const import (
     KIND_THEME,
 )
 from .dashboard import async_load_resources, card_resource_listed, resource_url, themes_loaded
+from .ha_marketplace import ha_marketplace_update
 from .icons import png_data_url
 from .installer import ExistingInstallationError, HaMarketplaceManagedError, InstallError
 from .manager import GiteaMarketplace
@@ -101,6 +102,7 @@ def _integration_summary(
     present = marketplace.installer.is_present(domain)
     kind = integration.kind if integration else (record.kind if record else KIND_INTEGRATION)
     ha_marketplace = marketplace.ha_marketplace_entry(domain) if kind == KIND_INTEGRATION else None
+    ha_marketplace_pending = ha_marketplace_update(marketplace.hass, ha_marketplace) if ha_marketplace else None
     folder = integration.folder if integration else domain.partition(":")[2] or domain
 
     return {
@@ -139,6 +141,11 @@ def _integration_summary(
         "ha_marketplace_managed": ha_marketplace is not None,
         "ha_marketplace_repository": ha_marketplace.repository if ha_marketplace else None,
         "ha_marketplace_version": ha_marketplace.version if ha_marketplace else None,
+        # Its update there, if it has one: the panel flags it and links to
+        # the Home Assistant Marketplace's page for it (or offers to take control).
+        "ha_marketplace_update_available": ha_marketplace_pending is not None,
+        "ha_marketplace_latest_version": ha_marketplace_pending.latest_version if ha_marketplace_pending else None,
+        "ha_marketplace_url": ha_marketplace.url if ha_marketplace else None,
         "reachable": repository is not None,
     }
 

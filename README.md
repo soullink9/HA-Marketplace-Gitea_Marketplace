@@ -32,7 +32,7 @@ Gitea Marketplace discovers, installs and updates custom integrations, dashboard
 - **More blueprints from the same repositories:** the other blueprints next to a followed one are offered under **Not installed**, ready to install in one step.
 - **A Gitea Marketplace panel** in the sidebar with a clean list of your integrations (installed, available, and those the Home Assistant Marketplace manages), dashboard cards, themes and the blueprints it follows, to search, install, update, roll back and remove them.
 - **One-click restart:** the "Restart required" repair after an install or update of an integration has a Restart button.
-- **Plays well with the Home Assistant Marketplace:** integrations it manages are recognised and left to it.
+- **Plays well with the Home Assistant Marketplace:** integrations it manages are recognised and left to it, and when it has an update for one, the panel flags it with a button that opens the integration's page there (or lets you take control).
 - Setup and settings are done entirely in the UI, with no YAML or extra packages.
 
 Each Gitea server or GitHub account you add appears as a device with two status sensors; every integration, card and theme installed through Gitea Marketplace gets its own update entity. An integration runs inside Home Assistant with full access to it, and a card in the browser of everyone who opens a dashboard, so only install from repositories you trust, also on your own Gitea.

@@ -7,8 +7,9 @@
 
 import * as api from "./lib/api.js";
 import { styles } from "./lib/styles.js";
+import { haMarketplacePath } from "./lib/route.js";
 import { escapeHtml } from "./lib/html.js";
-import { blueprintsWithUpdates, integrationsWithUpdates } from "./lib/filter.js";
+import { blueprintsWithUpdates, haMarketplaceUpdates, integrationsWithUpdates } from "./lib/filter.js";
 import { RESTART_NOTE, blueprintConfirmation, changeNote, installConfirmation, newBlueprintConfirmation, rollbackConfirmation, takeOverConfirmation, uninstallConfirmation } from "./lib/confirm.js";
 import { KIND_CARD, KIND_INTEGRATION, KIND_THEME, kindInfo, kindOf, kindOfTab, ofKind } from "./lib/kinds.js";
 import { confirmDialog } from "./components/confirm-dialog.js";
@@ -432,6 +433,16 @@ class GiteaMarketplacePanel extends HTMLElement {
     await this._applyView(view);
   }
 
+  /**
+   * Open a page of the Home Assistant Marketplace (an integration's, where
+   * its update is installed) inside Home Assistant, the way its own links
+   * do: change the address, then tell Home Assistant it changed.
+   */
+  _openHaMarketplace(url) {
+    window.history.pushState(null, "", haMarketplacePath(url));
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
   /** Show a view: on a tab change, Back or Forward, or after a reload. */
   async _applyView(view) {
     if (this.state.tab !== view.tab) {
@@ -494,6 +505,9 @@ class GiteaMarketplacePanel extends HTMLElement {
       }
       case "take-control":
         this._askToTakeOver(this._integration(id));
+        break;
+      case "open-ha-marketplace":
+        this._openHaMarketplace(target.dataset.url);
         break;
       case "back":
         this._back();
@@ -594,7 +608,10 @@ class GiteaMarketplacePanel extends HTMLElement {
     for (const [tab] of TABS) {
       const kind = kindOfTab(tab);
       if (kind) {
-        updates[tab] = integrationsWithUpdates(ofKind(this.state.integrations, kind)).length;
+        // Updates the Home Assistant Marketplace offers count too: every
+        // update in one place, even those installed there.
+        const items = ofKind(this.state.integrations, kind);
+        updates[tab] = integrationsWithUpdates(items).length + haMarketplaceUpdates(items).length;
       }
     }
     return updates;

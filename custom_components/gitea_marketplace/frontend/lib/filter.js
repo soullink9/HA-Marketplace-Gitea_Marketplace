@@ -31,6 +31,11 @@ export function filterIntegrations(integrations, search) {
   return integrations.filter((integration) => matchesSearch(integration, search));
 }
 
+/** The same items, those with an update first; each part keeps its order. */
+function updatesFirst(items, hasUpdate) {
+  return [...items.filter(hasUpdate), ...items.filter((item) => !hasUpdate(item))];
+}
+
 const byName = (left, right) =>
   String(left.name || left.domain).localeCompare(String(right.name || right.domain), undefined, { sensitivity: "base" });
 
@@ -38,18 +43,19 @@ const byName = (left, right) =>
  * The three sections of the Integrations tab, each sorted by name:
  *   installed      installed by Gitea Marketplace; those with an update first
  *   available      everything else: not installed, or installed by hand
- *   haMarketplace  installed and updated by the Home Assistant Marketplace
+ *   haMarketplace  installed and updated by the Home Assistant Marketplace;
+ *                  those it has an update for first
  */
 export function integrationSections(integrations, search = "") {
   const shown = filterIntegrations(integrations, search);
   const installed = shown.filter((item) => item.installed).sort(byName);
   return {
-    installed: [
-      ...installed.filter((item) => item.update_available),
-      ...installed.filter((item) => !item.update_available),
-    ],
+    installed: updatesFirst(installed, (item) => item.update_available),
     available: shown.filter((item) => !item.installed && !item.ha_marketplace_managed).sort(byName),
-    haMarketplace: shown.filter((item) => !item.installed && item.ha_marketplace_managed).sort(byName),
+    haMarketplace: updatesFirst(
+      shown.filter((item) => !item.installed && item.ha_marketplace_managed).sort(byName),
+      (item) => item.ha_marketplace_update_available,
+    ),
   };
 }
 
@@ -65,4 +71,15 @@ export function blueprintsWithUpdates(blueprints) {
 
 export function integrationsWithUpdates(integrations) {
   return integrations.filter((integration) => integration.installed && integration.update_available);
+}
+
+/**
+ * The integrations the Home Assistant Marketplace manages and has an update
+ * for. The tab counts them too, so every update shows in one place, but
+ * they are installed there (or by taking control), not here.
+ */
+export function haMarketplaceUpdates(integrations) {
+  return integrations.filter(
+    (integration) => integration.ha_marketplace_managed && integration.ha_marketplace_update_available,
+  );
 }

@@ -24,6 +24,9 @@ export function integration(overrides = {}) {
     ha_marketplace_managed: false,
     ha_marketplace_repository: null,
     ha_marketplace_version: null,
+    ha_marketplace_update_available: false,
+    ha_marketplace_latest_version: null,
+    ha_marketplace_url: null,
     reachable: true,
     ...overrides,
   };
@@ -100,7 +103,15 @@ export const HA_MARKETPLACE_MANAGED = integration({
   ha_marketplace_managed: true,
   ha_marketplace_repository: "someone/marketplace_thing",
   ha_marketplace_version: "0.9.0",
+  ha_marketplace_url: "/marketplace/repository/123",
 });
+
+// The same, with an update waiting in the Home Assistant Marketplace.
+export const HA_MARKETPLACE_UPDATE = {
+  ...HA_MARKETPLACE_MANAGED,
+  ha_marketplace_update_available: true,
+  ha_marketplace_latest_version: "1.0.0",
+};
 
 // Shared helpers for the view tests.
 

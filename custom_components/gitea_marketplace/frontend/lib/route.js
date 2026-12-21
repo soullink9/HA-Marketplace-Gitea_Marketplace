@@ -49,3 +49,13 @@ export function queryFromView(view) {
   const query = params.toString();
   return query ? `?${query}` : "";
 }
+
+/**
+ * The path of a Home Assistant Marketplace page to open: /marketplace or a
+ * page under it, anything else falls back to /marketplace, so a link
+ * from the panel never leads anywhere else.
+ */
+export function haMarketplacePath(url) {
+  const path = String(url || "");
+  return /^\/marketplace(\/repository\/[A-Za-z0-9_.-]+)?$/.test(path) ? path : "/marketplace";
+}
