@@ -194,8 +194,7 @@ class GiteaMarketplacePanel extends HTMLElement {
   _loadIcons(extra = []) {
     // Every row's icon, and those of the other sources of the details shown
     // (they are not rows of the list).
-    // Cards and themes have no brand icon: their letter tile stays.
-    const ids = [...ofKind(this.state.integrations, KIND_INTEGRATION).map((integration) => integration.id), ...extra];
+    const ids = [...this.state.integrations.map((integration) => integration.id), ...extra];
     const added = [...new Set(ids)].filter((id) => !(id in this.state.icons));
     for (const id of added) {
       this.state.icons[id] = null;

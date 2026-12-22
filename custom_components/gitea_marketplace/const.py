@@ -91,11 +91,14 @@ LEGACY_MARKETPLACE_STORAGE_FILE: Final = ".storage/hacs.repositories"
 
 # Brand icons: <integration>/brand/icon.png, a PNG of at most this size.
 BRAND_ICON_PATH: Final = "brand/icon.png"
+# Where a card's or theme's repository can keep its icon, in the order tried.
+REPOSITORY_ICON_PATHS: Final = ("icon.png", BRAND_ICON_PATH)
 MAX_ICON_BYTES: Final = 512 * 1024
 # Pictures of the update entities, shown in Settings > Updates (icons.py).
 # An integration shows its own brand icon, or the integration picture when it
 # has none; a blueprint shows the blueprint picture. Both pictures ship in
-# images/.
+# images/. A card or theme shows its repository's icon, or Gitea
+# Marketplace's own.
 PICTURE_URL: Final = f"/api/{DOMAIN}/picture"
 IMAGES_DIRECTORY: Final = "images"
 INTEGRATION_PICTURE: Final = "integration.png"

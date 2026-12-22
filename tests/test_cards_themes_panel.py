@@ -87,11 +87,10 @@ async def test_install_a_card(ws, hass: HomeAssistant, config_dir: str) -> None:
     assert row["resource_listed"] is True
     assert row["previous_version"] is None
 
-    # The update entity: update.card_<folder>, without a picture of its own.
+    # The update entity: update.card_<folder> (its picture: test_icons.py).
     state = hass.states.get("update.card_fancy_card")
     assert state is not None
     assert state.attributes["kind"] == "card"
-    assert "entity_picture" not in state.attributes or state.attributes["entity_picture"] is None
 
     response = await ws("uninstall", domain="card:fancy-card", confirm=True)
     assert response["result"]["restart_required"] is False

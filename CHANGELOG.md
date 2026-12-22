@@ -2,6 +2,16 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.21.3
+
+- **Dashboard cards and themes show their own icon.** Put an `icon.png` in the root of a card's or theme's repository, or a `brand/icon.png`, and it shows in the panel and as the update's picture in **Settings → Updates**, the way integrations and blueprints already do. Cards and themes that are already installed get it too, without an update. Without an icon nothing changes. See [Icons](docs/Usage.md#icons).
+
+### Repository
+
+- `icons.py`: `IconCache.async_icon(location)` covers every kind; `async_repository_png` reads the places in `repository_icon_paths` and keeps the result per version (it was per ref, so a branch install never saw a new icon until a restart). `PictureView` also serves `/api/gitea_marketplace/picture/card/<folder>.png` and `/theme/<folder>.png`, only for installed ones, with Gitea Marketplace's own icon as the fallback.
+- The update entities of cards and themes always have an `entity_picture`, with the version on offer in its path.
+- The panel asks for the icons of cards and themes too.
+
 ## 2026.12.21.2
 
 - **An update shows where it happens.** Installing, updating, rolling back or removing no longer dims the whole panel: the item itself says **Updating…**, and you can keep looking around meanwhile. The result shows under the tabs and stays in view when you scroll, with a **Restart** button when Home Assistant needs one (it asks first, and the lists are read again once Home Assistant is back).

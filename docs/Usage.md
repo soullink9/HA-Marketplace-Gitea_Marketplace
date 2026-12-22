@@ -26,7 +26,9 @@ Every install, update, roll back and removal asks for confirmation first, and sa
 
 ### Icons
 
-Each integration shows its brand icon (cards and themes have none and keep their letter tile), `brand/icon.png` in the integration directory (the file Home Assistant shows for it too). It is read from `custom_components/<domain>/brand/` when the integration is there, otherwise from the repository (on Gitea or GitHub) at the version on offer, once per version. Home Assistant passes it to the panel, so your browser never contacts Gitea, GitHub or any icon service. Integrations without one get a coloured letter tile. Only PNG files up to 512 KB are shown.
+Each integration shows its brand icon, `brand/icon.png` in the integration directory (the file Home Assistant shows for it too). It is read from `custom_components/<domain>/brand/` when the integration is there, otherwise from the repository (on Gitea or GitHub) at the version on offer, once per version. Home Assistant passes it to the panel, so your browser never contacts Gitea, GitHub or any icon service. Without one, a coloured letter tile is shown. Only PNG files up to 512 KB are shown.
+
+A dashboard card or a theme brings its icon in its repository: `icon.png` in the root, else `brand/icon.png`. Make it square, ideally 256 × 256 px. It is read at the version on offer, also for an installed card or theme, and shows in the panel and as its update's picture in **Settings → Updates**. Without one, the panel keeps the letter tile and the update shows Gitea Marketplace's icon.
 
 ## Integrations managed by the Home Assistant Marketplace
 

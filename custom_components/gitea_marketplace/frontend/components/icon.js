@@ -1,5 +1,5 @@
-// An integration's brand icon, or a coloured letter tile while it loads or
-// when the integration has none.
+// The icon of an integration, card or theme, or a coloured letter tile while
+// it loads or when there is none.
 //
 // Icons come from the gitea_marketplace/icon command as PNG data: URLs.
 // Anything else is ignored, so no other kind of URL ever reaches an <img>.

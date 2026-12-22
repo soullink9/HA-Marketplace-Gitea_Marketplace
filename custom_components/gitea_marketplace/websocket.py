@@ -459,7 +459,7 @@ async def ws_refresh(hass: HomeAssistant, connection: websocket_api.ActiveConnec
 )
 @websocket_api.async_response
 async def ws_icon(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """An integration's brand icon as a data: URL, or null when it has none."""
+    """An integration's, card's or theme's icon as a data: URL, or null when it has none."""
     marketplace = _marketplace(hass)
     location = marketplace.find_integration(msg["integration_id"])
     if location is None:
@@ -468,7 +468,7 @@ async def ws_icon(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
         domain = msg["integration_id"].rpartition("#")[2]
         icon = await marketplace.icons.async_local_icon(domain)
     else:
-        icon = await marketplace.icons.async_icon(location, msg["integration_id"])
+        icon = await marketplace.icons.async_icon(location)
     connection.send_result(msg["id"], {"icon": icon})
 
 

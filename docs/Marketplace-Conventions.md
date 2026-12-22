@@ -48,6 +48,8 @@ card repository/                    theme repository/
 | Theme target | `<config>/themes/<file name>/`, then the themes are reloaded. | Same. |
 | Other categories (Python scripts, AppDaemon apps, templates) | Supported. | Not supported. |
 
+Gitea Marketplace also shows a card's or theme's own icon, `icon.png` in the repository root or else `brand/icon.png` ([Icons](Usage.md#icons)). It is optional.
+
 ## hacs.json
 
 `hacs.json` is optional for integrations and needed for cards and themes (without it, any repository with a JavaScript file named after it would look like a card). It lives in the repository root. Gitea Marketplace reads these keys and ignores any others:

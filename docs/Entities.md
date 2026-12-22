@@ -27,7 +27,7 @@ Attributes: `repository` (owner/name), `installed_ref` (the release, tag or bran
 
 ## Update entities for cards and themes
 
-A dashboard card gets `update.card_<folder>` and a theme `update.theme_<folder>`, for example `update.card_button_card` and `update.theme_ios_dark`, named after the card or theme, with everything an integration's has. They show Gitea Marketplace's icon, and need no restart after an update: a card's dashboard resource gets the new version, and themes are reloaded.
+A dashboard card gets `update.card_<folder>` and a theme `update.theme_<folder>`, for example `update.card_button_card` and `update.theme_ios_dark`, named after the card or theme, with everything an integration's has. In **Settings → Updates** they show the icon from their repository (`icon.png` or `brand/icon.png`, see [Icons](Usage.md#icons)), or Gitea Marketplace's icon without one. They need no restart after an update: a card's dashboard resource gets the new version, and themes are reloaded.
 
 ## Update entities for blueprints
 

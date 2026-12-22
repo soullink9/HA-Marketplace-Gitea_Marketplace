@@ -20,7 +20,7 @@ export const install = (hass, integrationId, ref, overwriteExisting, takeOverFro
     take_over_from_ha_marketplace: Boolean(takeOverFromHaMarketplace),
   });
 
-/** The brand icon of an integration: { icon: "data:image/png;base64,..." | null }. */
+/** The icon of an integration, card or theme: { icon: "data:image/png;base64,..." | null }. */
 export const getIcon = (hass, integrationId) =>
   hass.callWS({ type: `${PREFIX}/icon`, integration_id: integrationId });
 

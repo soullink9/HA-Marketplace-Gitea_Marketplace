@@ -20,7 +20,7 @@ custom_components/gitea_marketplace/
   coordinator.py     scheduled sync, one DataUpdateCoordinator per Gitea server
   manager.py         state shared by all servers: install records, installer, lookups
   ha_marketplace.py  reads which integrations the Home Assistant Marketplace manages
-  icons.py           integration brand icons for the panel (from disk or Gitea) and the update entities' pictures
+  icons.py           integration, card and theme icons for the panel (from disk or the repository) and the update entities' pictures
   storage.py         install records in Home Assistant storage
   installer.py       install, update, removal, backup and rollback of integrations, cards and themes
   dashboard.py       serving cards, their dashboard resources, reloading themes
@@ -149,7 +149,7 @@ All text that comes from a repository (names, descriptions, release notes) is es
 
 ## Pictures in Settings → Updates
 
-Home Assistant shows an update entity with its `entity_picture`, by default the brand icon of the integration that owns the entity, which would be Gitea Marketplace's for every update. So `update.py` sets the picture to a path of `PictureView` in `icons.py`: `/api/gitea_marketplace/picture/integration/<domain>.png?v=<installed version>` serves the installed integration's `brand/icon.png` (else `images/integration.png`), and `/api/gitea_marketplace/picture/blueprint.png` the blueprint picture. Only integrations Gitea Marketplace installed get a picture. The view needs authentication; because a browser loads entity pictures without the token, the paths are signed (`async_sign_path`, the Home Assistant content user) for 30 days and signed again once a day. Never point a picture at `/api/brands/…`: Home Assistant falls back to its brands server there, which this project avoids ([Privacy](Privacy.md)).
+Home Assistant shows an update entity with its `entity_picture`, by default the brand icon of the integration that owns the entity, which would be Gitea Marketplace's for every update. So `update.py` sets the picture to a path of `PictureView` in `icons.py`: `/api/gitea_marketplace/picture/integration/<domain>.png?v=<installed version>` serves the installed integration's `brand/icon.png` (else `images/integration.png`), `/api/gitea_marketplace/picture/card/<folder>.png` (or `theme/`) `?v=<version on offer>` the icon in the card's or theme's repository (else `brand/icon.png` of Gitea Marketplace, with `no-store`), and `/api/gitea_marketplace/picture/blueprint.png` the blueprint picture. Only what Gitea Marketplace installed gets a picture. The view needs authentication; because a browser loads entity pictures without the token, the paths are signed (`async_sign_path`, the Home Assistant content user) for 30 days and signed again once a day. Never point a picture at `/api/brands/…`: Home Assistant falls back to its brands server there, which this project avoids ([Privacy](Privacy.md)).
 
 ## Translations
 

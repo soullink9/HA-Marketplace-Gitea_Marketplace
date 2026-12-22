@@ -19,7 +19,7 @@ without a browser or npm packages. See [CONTRIBUTING.md](../CONTRIBUTING.md#chec
 | `test_blueprint_discovery.py` | More blueprints in the repositories of followed ones: finding them on Gitea and public GitHub, the per-file cache, the limits, and installing one |
 | `test_sources.py` | One integration in several repositories (a Gitea repository and its GitHub mirror): one row, picking and switching the source; download counts |
 | `test_ha_marketplace.py` | Recognising integrations the Home Assistant Marketplace manages |
-| `test_icons.py` | Integration icons for the panel, from disk or Gitea, with size limits |
+| `test_icons.py` | Icons of integrations, cards and themes for the panel, from disk or the repository, with size limits; card and theme update pictures |
 | `test_websocket.py` | The panel's WebSocket commands, confirmations, that no token is ever sent and that there are no settings commands |
 | `test_repairs.py` | The Restart button of the "Restart required" repair |
 | `test_diagnostics.py` | Diagnostics leave out the token, the server's address and the account |

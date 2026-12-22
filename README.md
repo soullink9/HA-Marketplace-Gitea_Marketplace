@@ -27,6 +27,7 @@ Gitea Marketplace discovers, installs and updates custom integrations, dashboard
 - **Safe installs and updates:** every change is confirmed first, archives are checked, and each update keeps a backup and rolls back if it fails.
 - **One-click roll back:** after an update, **Roll back to <version>** puts the previous version back from the copy kept at the update, and the update dialog's **Back up** switch makes a full Home Assistant backup first.
 - **Native update entities** with release notes under **Settings → Updates**.
+- **Card and theme icons:** a dashboard card or theme shows its own icon when its repository has an `icon.png` or `brand/icon.png` ([Icons](docs/Usage.md#icons)).
 - **Blueprint icons:** a blueprint shows its own icon when a PNG sits next to its file, as `<blueprint>.png` or `icon.png` ([how to set up a blueprint repository](docs/Usage.md#blueprint-icons)).
 - **Updates for your blueprints too:** every blueprint imported from a link is checked against its source (GitHub, also private, a gist, the community forum or a private Gitea) and a newer version is offered as an update.
 - **More blueprints from the same repositories:** the other blueprints next to a followed one are offered under **Not installed**, ready to install in one step.

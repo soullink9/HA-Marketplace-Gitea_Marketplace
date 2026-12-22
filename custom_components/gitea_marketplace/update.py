@@ -34,7 +34,7 @@ from .blueprints import BlueprintCoordinator, BlueprintUpdateError, TrackedBluep
 from .const import DOMAIN, KIND_INTEGRATION, SIGNAL_INSTALLED_CHANGED
 from .coordinator import GiteaMarketplaceCoordinator
 from .entity import GiteaMarketplaceEntity
-from .icons import SignedPicture, blueprint_picture_path, integration_picture_path
+from .icons import SignedPicture, blueprint_picture_path, integration_picture_path, item_picture_path
 from .installer import InstallError
 from .manager import GiteaMarketplace
 from .models import InstallRecord, Release, Repository, integration_id, split_item_key
@@ -190,18 +190,19 @@ class GiteaIntegrationUpdate(GiteaMarketplaceEntity, CoordinatorEntity[GiteaMark
         return self._domain
 
     @property
-    def entity_picture(self) -> str | None:
-        """The installed integration's own brand icon (see icons.py).
+    def entity_picture(self) -> str:
+        """The integration's own brand icon, or the icon in a card's or theme's repository (see icons.py).
 
         Without this, Home Assistant would show Gitea Marketplace's icon.
-        The installed version in the path makes browsers load the new icon
-        after an update. Cards and themes have no brand icon and show
-        Gitea Marketplace's.
+        The version in the path makes browsers load a new icon: the
+        installed one for an integration, whose icon is on disk, and the one
+        on offer for a card or theme, whose icon is read from there.
         """
-        if split_item_key(self._domain)[0] != KIND_INTEGRATION:
-            return None
-        path = integration_picture_path(self._domain)
-        if (version := self.installed_version) is not None:
+        if split_item_key(self._domain)[0] == KIND_INTEGRATION:
+            path, version = integration_picture_path(self._domain), self.installed_version
+        else:
+            path, version = item_picture_path(self._domain), self.latest_version
+        if version is not None:
             path += "?" + urlencode({"v": version})
         return self._picture.url(self.hass, path)
 
