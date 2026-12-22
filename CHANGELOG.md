@@ -2,6 +2,14 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.21.7
+
+- **The top of the details page is no longer squished.** On a tablet, an unfolded phone or a narrow window, Update, Roll back and Remove took more than half the width and pressed the description into a narrow column. The text now keeps a readable width, and buttons that don't fit next to it go below it. The details of blueprints change the same way.
+
+### Repository
+
+- `lib/styles.js`: `.hero .title` has a preferred width instead of taking what the buttons leave, which also replaces the phone rule for `.hero .actions`.
+
 ## 2026.12.21.6
 
 - **The details page shows the repository's README.** Unfold **README** below the releases to read what an integration, card or theme does and how to set it up, before installing it. It is read only when you open it, at the version on offer, so the details open as fast as before. Screenshots and logos stored in the repository show in place, also from a private repository: Home Assistant fetches them, not your browser. Images from other sites, such as badges, are links, so opening a README tells no other site about you. See [README](docs/Usage.md#readme).

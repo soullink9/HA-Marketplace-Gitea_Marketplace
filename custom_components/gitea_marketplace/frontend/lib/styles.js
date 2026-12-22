@@ -190,7 +190,6 @@ export const styles = `
     min-width: 0;
     transition: box-shadow 0.15s, border-color 0.15s;
   }
-  .hero .title { min-width: 0; flex: 1; }
   .card h3 { margin: 0; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { margin: 2px 0 0; color: var(--gm-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .instance, .date, .version, .downloads { color: var(--gm-muted); font-size: 13px; }
@@ -241,6 +240,10 @@ export const styles = `
   .details { display: flex; flex-direction: column; }
   .details > .card { margin-bottom: var(--gm-gap); }
   .hero { flex-direction: row; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding: 20px; }
+  /* The text keeps a readable width: buttons that don't fit next to it go below.
+     88px is the icon and its gap, so the text never drops below the icon. */
+  .hero .title { min-width: 0; flex: 1 1 min(480px, 100% - 88px); }
+  .hero .actions { justify-content: flex-start; margin-left: 0; }
   .hero h2 { margin: 0 0 4px; font-size: 24px; font-weight: 400; }
   .hero .description { margin-bottom: 8px; color: var(--gm-muted); }
   .status-line { margin: 10px 0 0; font-weight: 500; }
@@ -358,7 +361,6 @@ export const styles = `
     .row-version .separator { display: none; }
     .row button[data-action$="details"] { border: none; background: none; padding: 4px 8px; font-size: 0; }
     .row button[data-action$="details"]::after { content: "›"; font-size: 24px; line-height: 1; color: var(--gm-muted); }
-    .hero .actions { width: 100%; justify-content: flex-start; margin-left: 0; }
     .facts dl { grid-template-columns: 1fr; gap: 2px; }
     .facts dd { margin-bottom: 8px; }
   }
