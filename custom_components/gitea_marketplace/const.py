@@ -23,6 +23,8 @@ CONF_VERIFY_SSL: Final = "verify_ssl"
 CONF_FORGE: Final = "forge"
 FORGE_GITEA: Final = "gitea"
 FORGE_GITHUB: Final = "github"
+# The instance name of repositories on GitHub (the host of their address).
+GITHUB_INSTANCE: Final = "github.com"
 
 # Config entry options (changeable later, in the options flow or the panel).
 CONF_UPDATE_INTERVAL: Final = "update_interval"

@@ -40,11 +40,23 @@ const byName = (left, right) =>
   String(left.name || left.domain).localeCompare(String(right.name || right.domain), undefined, { sensitivity: "base" });
 
 /**
+ * True when there is a newer version of an integration the Home Assistant
+ * Marketplace manages: the Home Assistant Marketplace offers it, or one of
+ * the repositories the integration is in is ahead of it.
+ */
+export function haMarketplaceUpdate(integration) {
+  return Boolean(
+    integration.ha_marketplace_managed &&
+      (integration.ha_marketplace_update_available || integration.ha_marketplace_newer_source),
+  );
+}
+
+/**
  * The three sections of the Integrations tab, each sorted by name:
  *   installed      installed by Gitea Marketplace; those with an update first
  *   available      everything else: not installed, or installed by hand
  *   haMarketplace  installed and updated by the Home Assistant Marketplace;
- *                  those it has an update for first
+ *                  those with an update, there or in a repository, first
  */
 export function integrationSections(integrations, search = "") {
   const shown = filterIntegrations(integrations, search);
@@ -54,7 +66,7 @@ export function integrationSections(integrations, search = "") {
     available: shown.filter((item) => !item.installed && !item.ha_marketplace_managed).sort(byName),
     haMarketplace: updatesFirst(
       shown.filter((item) => !item.installed && item.ha_marketplace_managed).sort(byName),
-      (item) => item.ha_marketplace_update_available,
+      haMarketplaceUpdate,
     ),
   };
 }
@@ -74,12 +86,10 @@ export function integrationsWithUpdates(integrations) {
 }
 
 /**
- * The integrations the Home Assistant Marketplace manages and has an update
- * for. The tab counts them too, so every update shows in one place, but
+ * The integrations the Home Assistant Marketplace manages that have an
+ * update, there or in one of their repositories. The tab counts them too, so every update shows in one place, but
  * they are installed there (or by taking control), not here.
  */
 export function haMarketplaceUpdates(integrations) {
-  return integrations.filter(
-    (integration) => integration.ha_marketplace_managed && integration.ha_marketplace_update_available,
-  );
+  return integrations.filter(haMarketplaceUpdate);
 }

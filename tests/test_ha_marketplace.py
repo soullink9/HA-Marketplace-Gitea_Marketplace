@@ -12,6 +12,7 @@ import pytest
 from custom_components.gitea_marketplace.const import DOMAIN
 from custom_components.gitea_marketplace.ha_marketplace import HaMarketplaceEntry, parse_marketplace_repositories
 from custom_components.gitea_marketplace.models import integration_id
+from custom_components.gitea_marketplace.websocket import _ha_marketplace_newer_source
 
 from .conftest import setup_entry
 from .fake_gitea import INSTANCE, FakeGitea, FakeRepo, integration_files, manifest
@@ -308,3 +309,132 @@ async def test_entity_update_without_versions(hass: HomeAssistant, ws, config_di
     [row] = (await ws("integrations"))["result"]["integrations"]
     assert row["ha_marketplace_update_available"] is True
     assert row["ha_marketplace_latest_version"] is None
+
+
+# ---------------------------------------------------------------------
+# Newer versions in the repositories an integration is in
+# ---------------------------------------------------------------------
+
+
+def add_mirror(gitea: FakeGitea, version: str, prerelease: bool = False) -> str:
+    """The same integration in a second repository; returns its id."""
+    repo = gitea.add(FakeRepo("mirror", "example"))
+    repo.set_branch("main", integration_files("example"), "b" * 40)
+    repo.add_release(f"v{version}", integration_files("example", version), prerelease=prerelease)
+    return integration_id(f"{INSTANCE}/mirror/example", "example")
+
+
+async def newer_source(ws) -> dict | None:
+    [row] = (await ws("integrations"))["result"]["integrations"]
+    details = (await ws("integration", integration_id=EXAMPLE_ID))["result"]
+    assert details["ha_marketplace_newer_source"] == row["ha_marketplace_newer_source"]
+    return row["ha_marketplace_newer_source"]
+
+
+async def test_newer_release_in_a_source(hass: HomeAssistant, ws, config_dir: str) -> None:
+    # The Home Assistant Marketplace is up to date with GitHub; Gitea is ahead.
+    put_on_disk(config_dir)
+    write_marketplace(config_dir, marketplace_integration("example", last_version="0.9.0"))
+    register_update_entity(hass, STATE_OFF, installed_version="0.9.0", latest_version="0.9.0")
+    assert await newer_source(ws) == {
+        "id": EXAMPLE_ID,
+        "instance": INSTANCE,
+        "repository": "owner/example",
+        "version": "1.2.0",
+        "same_repository": False,
+    }
+
+
+async def test_newest_of_several_sources(ws, gitea: FakeGitea, config_dir: str) -> None:
+    put_on_disk(config_dir)
+    write_marketplace(config_dir, marketplace_integration("example"))
+    mirror = add_mirror(gitea, "1.4.0")
+    await ws("refresh")
+    found = await newer_source(ws)
+    assert found is not None
+    assert (found["id"], found["version"]) == (mirror, "1.4.0")
+
+
+@pytest.mark.parametrize("latest", ["1.2.0", "v1.2.0", "2.0.0"])
+async def test_source_not_ahead_of_ha_marketplace(ws, config_dir: str, latest: str) -> None:
+    # Its update is the same version or newer: that one is flagged already.
+    put_on_disk(config_dir)
+    write_marketplace(config_dir, marketplace_integration("example", last_version=latest))
+    assert await newer_source(ws) is None
+
+
+async def test_version_skipped_in_ha_marketplace(hass: HomeAssistant, ws, config_dir: str) -> None:
+    put_on_disk(config_dir)
+    write_marketplace(config_dir, marketplace_integration("example"))
+    register_update_entity(hass, STATE_OFF, installed_version="0.9.0", latest_version="1.2.0", skipped_version="1.2.0")
+    assert await newer_source(ws) is None
+
+
+async def test_branch_install_compares_the_version_on_disk(ws, config_dir: str) -> None:
+    directory = put_on_disk(config_dir)
+    # A commit of digits only would pass for a (huge) version.
+    branch = {"version_installed": None, "installed_commit": "1234567", "last_commit": "7654321"}
+    write_marketplace(config_dir, marketplace_integration("example", **branch))
+    found = await newer_source(ws)
+    assert found is not None
+    assert found["version"] == "1.2.0"
+
+    (directory / "manifest.json").write_bytes(manifest("example", "1.2.0"))
+    os.utime(write_marketplace(config_dir, marketplace_integration("example", **branch)), (1, 1))
+    assert await newer_source(ws) is None
+
+
+@pytest.mark.parametrize("content", ["not json", "[]", '{"version": 3}', None])
+async def test_nothing_to_compare_with(ws, config_dir: str, content: str | None) -> None:
+    path = put_on_disk(config_dir) / "manifest.json"
+    if content is None:
+        path.unlink()
+    else:
+        path.write_text(content)
+    write_marketplace(config_dir, marketplace_integration("example", version_installed="nightly"))
+    assert await newer_source(ws) is None
+
+
+async def test_development_version_is_not_flagged(ws, gitea: FakeGitea, config_dir: str) -> None:
+    put_on_disk(config_dir)
+    write_marketplace(config_dir, marketplace_integration("example", version_installed="1.2.0"))
+    repo = gitea.add(FakeRepo("mirror", "example"))
+    repo.set_branch("main", integration_files("example", "9.0.0"), "b" * 40)
+    await ws("refresh")
+    assert await newer_source(ws) is None
+
+
+async def test_not_managed_there_has_no_newer_source(ws) -> None:
+    assert await newer_source(ws) is None
+
+
+async def test_the_repository_it_follows_is_named_first(hass: HomeAssistant, ws, config_dir: str) -> None:
+    """The same new version on Gitea and in its own GitHub repository: it can be installed there."""
+    put_on_disk(config_dir)
+    write_marketplace(config_dir, marketplace_integration("example"))
+    await ws("integrations")
+
+    def source(instance: str, repository: str, version: str) -> dict:
+        return {
+            "id": f"{instance}/{repository}#example",
+            "instance": instance,
+            "repository": repository,
+            "available_version": version,
+            "available_development": False,
+        }
+
+    def find(*sources: dict) -> dict:
+        row = {"domain": "example", "ha_marketplace_managed": True, "sources": list(sources)}
+        found = _ha_marketplace_newer_source(hass.data[DOMAIN], row)
+        assert found is not None
+        return found
+
+    gitea, github = source("git.home.lan", "me/example", "1.2.0"), source("github.com", "Someone/Example", "1.2.0")
+    assert find(gitea, github)["same_repository"] is True
+    assert find(github, gitea)["same_repository"] is True
+    # A newer one on Gitea still wins.
+    ahead = source("git.home.lan", "me/example", "1.4.0")
+    assert find(github, ahead) == find(ahead, github)
+    assert find(github, ahead)["instance"] == "git.home.lan"
+    # A fork on GitHub is not the repository it follows.
+    assert find(source("github.com", "other/example", "1.2.0"))["same_repository"] is False

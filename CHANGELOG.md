@@ -2,6 +2,16 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.21.4
+
+- **Integrations the Home Assistant Marketplace manages are checked in every repository they are in.** The Home Assistant Marketplace only checks GitHub. The panel now also compares the releases on each Gitea server and GitHub account you added, and says where the newest one is: **1.8.0 on git.home.lan**. So a release that has not been pushed to GitHub yet shows, moves to the top of its section and counts for the tab. When the Home Assistant Marketplace has nothing to install yet, the row has a **See update** button instead of **Open to update**, and the details explain why and offer to take control, which installs that version. See [Newer in one of its repositories](docs/Usage.md#newer-in-one-of-its-repositories).
+
+### Repository
+
+- WebSocket rows and details carry `ha_marketplace_newer_source` (`id`, `instance`, `repository`, `version`, `same_repository`, or null), worked out across the merged sources by `_ha_marketplace_newer_source`; `_sources` became `_across_sources`.
+- `ha_marketplace.py`: new `is_newer_than_ha_marketplace()`; `HaMarketplaceEntry` gained `from_branch` and `manifest_version` (read from disk when the installed version can't be compared). `version.py`: `is_version`. `const.py`: `GITHUB_INSTANCE`.
+- Panel: `haMarketplaceUpdate` moved to `lib/filter.js` and covers both kinds of update; new `updatesInHaMarketplace` (`integration-list.js`). `take-control` loads the details of the source it installs from.
+
 ## 2026.12.21.3
 
 - **Dashboard cards and themes show their own icon.** Put an `icon.png` in the root of a card's or theme's repository, or a `brand/icon.png`, and it shows in the panel and as the update's picture in **Settings → Updates**, the way integrations and blueprints already do. Cards and themes that are already installed get it too, without an update. Without an icon nothing changes. See [Icons](docs/Usage.md#icons).

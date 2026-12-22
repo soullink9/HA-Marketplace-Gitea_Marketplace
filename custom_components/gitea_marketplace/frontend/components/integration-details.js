@@ -5,8 +5,9 @@
 import { downloadsText, escapeHtml, factsCard, link, actionButton, safeUrl, workingLabel } from "../lib/html.js";
 import { badges, cardActions, statusText } from "./status.js";
 import { integrationIcon } from "./icon.js";
-import { haMarketplaceButton, haMarketplaceUpdate, isWorkingOn } from "./integration-list.js";
+import { haMarketplaceButton, isWorkingOn, updatesInHaMarketplace } from "./integration-list.js";
 import { releaseList } from "./release-list.js";
+import { haMarketplaceUpdate } from "../lib/filter.js";
 import { KIND_CARD, KIND_THEME, kindOf } from "../lib/kinds.js";
 
 /**
@@ -71,12 +72,32 @@ function kindFacts(details) {
 }
 
 /**
+ * What a repository that is ahead of the Home Assistant Marketplace has, and
+ * why the Home Assistant Marketplace doesn't offer it. "" without one.
+ */
+function newerSourceText(details) {
+  const newer = details.ha_marketplace_newer_source;
+  if (!newer) {
+    return "";
+  }
+  const found = `Version ${escapeHtml(newer.version)} is on ${escapeHtml(newer.instance)} (${escapeHtml(newer.repository)})`;
+  if (newer.same_repository) {
+    return ` ${found}; the Home Assistant Marketplace has not noticed it yet.`;
+  }
+  const followed = details.ha_marketplace_repository
+    ? `${escapeHtml(details.ha_marketplace_repository)} on GitHub`
+    : "the GitHub repository it installed from";
+  return ` ${found}. The Home Assistant Marketplace only checks ${followed}, so it offers this version once it is released there.`;
+}
+
+/**
  * The notice for an integration the Home Assistant Marketplace manages:
  * update it there. Taking control is offered, but only as a small link,
  * because it is not recommended (see lib/confirm.js for the warning it
- * shows first). When the Home Assistant Marketplace has an update for it,
- * the notice says so and offers both ways to get it: open its page in the
- * Home Assistant Marketplace (recommended), or take control here.
+ * shows first). When there is an update for it, the notice says where: in
+ * the Home Assistant Marketplace (its page is one click away), in a
+ * repository that is ahead of it, or both. Taking control then installs the
+ * newest of them that a repository has.
  */
 export function haMarketplaceNotice(details) {
   if (!details.ha_marketplace_managed) {
@@ -85,28 +106,35 @@ export function haMarketplaceNotice(details) {
   const from = details.ha_marketplace_repository ? ` from ${escapeHtml(details.ha_marketplace_repository)}` : "";
   const version = details.ha_marketplace_version ? ` ${escapeHtml(details.ha_marketplace_version)}` : "";
   const installed = version || from ? ` It installed${version}${from}.` : "";
-  const canTakeControl = Boolean(details.available_version);
   if (haMarketplaceUpdate(details)) {
-    const latest = details.ha_marketplace_latest_version
-      ? `Version ${escapeHtml(details.ha_marketplace_latest_version)} is available`
-      : "An update is available";
-    const here = canTakeControl
-      ? ` Or let Gitea Marketplace take control and install ${escapeHtml(details.available_version)} from ${escapeHtml(details.repository)} instead.`
+    const newer = details.ha_marketplace_newer_source;
+    const there = updatesInHaMarketplace(details);
+    const title = there ? "Update in the Home Assistant Marketplace." : `Update on ${escapeHtml(newer.instance)}.`;
+    let offered = "";
+    if (details.ha_marketplace_update_available) {
+      offered = details.ha_marketplace_latest_version
+        ? ` Version ${escapeHtml(details.ha_marketplace_latest_version)} is available in the Home Assistant Marketplace.`
+        : " An update is available in the Home Assistant Marketplace.";
+    }
+    const installThere = there ? " Install it there, so the two don't overwrite each other." : "";
+    // What taking control installs: the newest version found, else the one on offer here.
+    const target = newer || { id: details.id, version: details.available_version, repository: details.repository };
+    const here = target.version
+      ? ` ${there ? "Or let" : "To have it now, let"} Gitea Marketplace take control and install ${escapeHtml(target.version)} from ${escapeHtml(target.repository)}${there ? " instead" : ""}.`
       : "";
-    const takeControl = canTakeControl
-      ? actionButton("take-control", "Take control in Gitea Marketplace…", { id: details.id }, "secondary")
+    const takeControl = target.version
+      ? actionButton("take-control", "Take control in Gitea Marketplace…", { id: target.id }, "secondary")
       : "";
     return `
     <aside class="notice ha-marketplace-notice update">
-      <p><strong>Update in the Home Assistant Marketplace.</strong> ${latest} in the Home Assistant Marketplace.${installed}
-        Install it there, so the two don't overwrite each other.${here}</p>
+      <p><strong>${title}</strong>${offered}${newerSourceText(details)}${installed}${installThere}${here}</p>
       <div class="actions notice-actions">
-        ${haMarketplaceButton(details, "Open in the Home Assistant Marketplace")}
+        ${there ? haMarketplaceButton(details, "Open in the Home Assistant Marketplace") : ""}
         ${takeControl}
       </div>
     </aside>`;
   }
-  const takeControl = canTakeControl
+  const takeControl = details.available_version
     ? `<button type="button" class="link subtle" data-action="take-control" data-id="${escapeHtml(details.id)}">Take control in Gitea Marketplace…</button>`
     : "";
   return `
@@ -130,6 +158,7 @@ export function sourcesCard(details) {
     return "";
   }
   const installedAnywhere = sources.some((source) => source.installed);
+  const newer = details.ha_marketplace_managed ? details.ha_marketplace_newer_source : null;
   const items = sources.map((source) => {
     const version = source.available_version
       ? `${escapeHtml(source.available_version)}${source.available_development ? " (development)" : ""}`
@@ -137,6 +166,8 @@ export function sourcesCard(details) {
     let action = "";
     if (source.installed) {
       action = '<span class="badge installed">Installed from here</span>';
+    } else if (newer && newer.id === source.id) {
+      action = '<span class="badge update">Update</span>';
     } else if (!details.ha_marketplace_managed && source.available_version && source.reachable) {
       action = actionButton(
         "install-source",
@@ -156,9 +187,13 @@ export function sourcesCard(details) {
         <div class="actions">${action}</div>
       </li>`;
   });
-  const intro = installedAnywhere
-    ? "It is in more than one repository. Updates come from the one it is installed from. Click a source to see its details below."
-    : "It is in more than one repository. Pick the one to install from; updates come from that one. Click a source to see its details below.";
+  let where = "Pick the one to install from; updates come from that one.";
+  if (details.ha_marketplace_managed) {
+    where = "Each is checked for a newer version than the Home Assistant Marketplace has.";
+  } else if (installedAnywhere) {
+    where = "Updates come from the one it is installed from.";
+  }
+  const intro = `It is in more than one repository. ${where} Click a source to see its details below.`;
   return `
     <h3 class="section-title">Sources</h3>
     <p class="hint sources-hint">${intro}</p>

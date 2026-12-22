@@ -16,12 +16,13 @@ from .blueprints import AvailableBlueprint, BlueprintUpdateError, TrackedBluepri
 from .const import (
     CHECK_FOR_UPDATES_WAIT_SECONDS,
     DOMAIN,
+    GITHUB_INSTANCE,
     KIND_CARD,
     KIND_INTEGRATION,
     KIND_THEME,
 )
 from .dashboard import async_load_resources, card_resource_listed, resource_url, themes_loaded
-from .ha_marketplace import ha_marketplace_update
+from .ha_marketplace import ha_marketplace_update, is_newer_than_ha_marketplace
 from .icons import png_data_url
 from .installer import ExistingInstallationError, HaMarketplaceManagedError, InstallError
 from .manager import GiteaMarketplace
@@ -184,7 +185,51 @@ def _all_integrations(marketplace: GiteaMarketplace) -> list[dict[str, Any]]:
         if record.domain not in seen_records:
             rows.append(_integration_summary(marketplace, None, None, record, record.domain))
     rows.sort(key=lambda row: (row["name"].lower(), row["repository"].lower()))
-    return _merge_sources(rows)
+    return [
+        {**row, "ha_marketplace_newer_source": _ha_marketplace_newer_source(marketplace, row)}
+        for row in _merge_sources(rows)
+    ]
+
+
+def _ha_marketplace_newer_source(marketplace: GiteaMarketplace, row: dict[str, Any]) -> dict[str, Any] | None:
+    """The source with a newer release than the Home Assistant Marketplace knows of, or None.
+
+    For an integration the Home Assistant Marketplace manages. It only
+    checks the GitHub repository it installed from; this looks at every
+    repository the integration is in, so a release that is on Gitea but
+    not on GitHub yet shows too. Development versions don't count.
+    """
+    entry = marketplace.ha_marketplace_entry(row["domain"]) if row["ha_marketplace_managed"] else None
+    if entry is None:
+        return None
+    best: dict[str, Any] | None = None
+    for source in row["sources"]:
+        version = source["available_version"]
+        if version is None or source["available_development"]:
+            continue
+        if not is_newer_than_ha_marketplace(marketplace.hass, entry, version):
+            continue
+        # The repository the Home Assistant Marketplace itself follows. With
+        # the same version in several repositories it is the one to name:
+        # the update can then be installed there after all.
+        same_repository = (
+            source["instance"] == GITHUB_INSTANCE
+            and entry.repository is not None
+            and source["repository"].lower() == entry.repository.lower()
+        )
+        if (
+            best is None
+            or is_newer(version, best["version"])
+            or (same_repository and not is_newer(best["version"], version))
+        ):
+            best = {
+                "id": source["id"],
+                "instance": source["instance"],
+                "repository": source["repository"],
+                "version": version,
+                "same_repository": same_repository,
+            }
+    return best
 
 
 # Fields of a row that describe one source of an integration (see _merge_sources).
@@ -210,7 +255,7 @@ def _source_rank(row: dict[str, Any]) -> tuple[bool, bool, bool]:
     install; else a Gitea server before GitHub (a GitHub copy is often a
     push mirror of a Gitea repository). Versions are compared in _primary.
     """
-    return (not row["installed"], row["available_version"] is None, row["instance"] == "github.com")
+    return (not row["installed"], row["available_version"] is None, row["instance"] == GITHUB_INSTANCE)
 
 
 def _primary(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -255,13 +300,12 @@ def _merge_sources(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return merged
 
 
-def _sources(marketplace: GiteaMarketplace, domain: str) -> list[dict[str, Any]]:
-    """Every source of one domain, as the integration list has them."""
+def _across_sources(marketplace: GiteaMarketplace, domain: str) -> dict[str, Any]:
+    """What the integration list knows of one domain from all its repositories together."""
     for row in _all_integrations(marketplace):
         if row["domain"] == domain:
-            sources: list[dict[str, Any]] = row["sources"]
-            return sources
-    return []
+            return {key: row[key] for key in ("sources", "ha_marketplace_newer_source")}
+    return {"sources": [], "ha_marketplace_newer_source": None}
 
 
 # ----------------------------------------------------------------------
@@ -312,8 +356,9 @@ async def ws_integration(hass: HomeAssistant, connection: websocket_api.ActiveCo
             ),
             "filename": location.integration.filename,
             "homeassistant": repository.hacs.homeassistant,
-            # Every repository this integration is in, to pick where to install from.
-            "sources": _sources(marketplace, domain),
+            # Every repository this integration is in, to pick where to
+            # install from, and the one that is ahead of the Home Assistant Marketplace.
+            **_across_sources(marketplace, domain),
         },
     )
 

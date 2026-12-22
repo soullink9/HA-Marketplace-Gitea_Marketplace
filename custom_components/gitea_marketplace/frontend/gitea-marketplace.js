@@ -692,7 +692,9 @@ class GiteaMarketplacePanel extends HTMLElement {
         break;
       }
       case "take-control":
-        this._askToTakeOver(this._integration(id));
+        // It can be another source than the one shown (the one with the
+        // newest version), whose details aren't loaded yet.
+        this._askToTakeOver(this.state.details[id] || (await this._loadDetails(id)));
         break;
       case "open-ha-marketplace":
         this._openHaMarketplace(target.dataset.url);
@@ -807,8 +809,8 @@ class GiteaMarketplacePanel extends HTMLElement {
     for (const [tab] of TABS) {
       const kind = kindOfTab(tab);
       if (kind) {
-        // Updates the Home Assistant Marketplace offers count too: every
-        // update in one place, even those installed there.
+        // Updates of what the Home Assistant Marketplace manages count
+        // too: every update in one place, even those installed there.
         const items = ofKind(this.state.integrations, kind);
         updates[tab] = integrationsWithUpdates(items).length + haMarketplaceUpdates(items).length;
       }

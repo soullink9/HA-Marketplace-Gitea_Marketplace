@@ -1,7 +1,7 @@
 // What an integration's state is, in words, badges and buttons. Used by the
 // details view; the list rows (integration-list.js) show less.
 
-import { actionButton } from "../lib/html.js";
+import { actionButton, escapeHtml } from "../lib/html.js";
 
 /** The status line: installed version, available version, development flag. */
 export function statusText(integration) {
@@ -9,12 +9,15 @@ export function statusText(integration) {
     const managed = integration.ha_marketplace_version
       ? `Managed by the Home Assistant Marketplace (${integration.ha_marketplace_version})`
       : "Managed by the Home Assistant Marketplace";
-    if (!integration.ha_marketplace_update_available) {
-      return managed;
+    const found = [managed];
+    if (integration.ha_marketplace_update_available) {
+      found.push(`${integration.ha_marketplace_latest_version || "update"} available there`);
     }
-    return integration.ha_marketplace_latest_version
-      ? `${managed}, ${integration.ha_marketplace_latest_version} available there`
-      : `${managed}, update available there`;
+    const newer = integration.ha_marketplace_newer_source;
+    if (newer) {
+      found.push(`${newer.version} on ${newer.instance}`);
+    }
+    return found.join(", ");
   }
   if (integration.installed) {
     const installed = `Installed ${integration.installed_version}`;
@@ -75,6 +78,8 @@ export function badges(integration) {
   }
   if (integration.ha_marketplace_managed && integration.ha_marketplace_update_available) {
     found.push('<span class="badge update" title="Install it in the Home Assistant Marketplace">Update there</span>');
+  } else if (integration.ha_marketplace_managed && integration.ha_marketplace_newer_source) {
+    found.push(`<span class="badge update">Update on ${escapeHtml(integration.ha_marketplace_newer_source.instance)}</span>`);
   } else if (integration.update_available) {
     found.push('<span class="badge update">Update</span>');
   }

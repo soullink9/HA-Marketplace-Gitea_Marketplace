@@ -34,9 +34,14 @@ repository id), which is what Settings > Updates shows. Without that entity
 (the Home Assistant Marketplace not loaded, the entity disabled) the
 `last_version` its storage file keeps is compared instead. Either way
 nothing is fetched from the internet for it.
+
+The Home Assistant Marketplace only checks the GitHub repository it installed
+from. is_newer_than_ha_marketplace tells whether a version found in one of
+the configured sources is ahead of everything it knows, so the panel can
+flag a release that has not reached GitHub yet.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import logging
 import os
@@ -44,11 +49,12 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.const import STATE_OFF, STATE_ON
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 
-from .const import HA_MARKETPLACE_STORAGE_FILE, LEGACY_MARKETPLACE_STORAGE_FILE
+from .const import CUSTOM_COMPONENTS, HA_MARKETPLACE_STORAGE_FILE, LEGACY_MARKETPLACE_STORAGE_FILE, MANIFEST_JSON
 from .repository import is_valid_domain
+from .version import is_newer, is_version
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,6 +79,11 @@ class HaMarketplaceEntry:
     # The newest version the Home Assistant Marketplace knew of when it last
     # saved its storage file; see ha_marketplace_update for the live one.
     latest_version: str | None = None
+    # Installed from the default branch: the two versions above are commits.
+    from_branch: bool = False
+    # The version in its manifest.json on disk, read only when the installed
+    # version is a commit or a tag that can't be compared.
+    manifest_version: str | None = None
 
     @property
     def url(self) -> str:
@@ -112,7 +123,8 @@ def parse_marketplace_repositories(raw: Any) -> dict[str, HaMarketplaceEntry]:
         if not isinstance(domain, str) or not is_valid_domain(domain):
             continue
         repository = item.get("full_name")
-        if item.get("version_installed"):
+        from_branch = not item.get("version_installed")
+        if not from_branch:
             version, latest = item.get("version_installed"), item.get("last_version")
         else:
             # Installed from the default branch: versions are commits.
@@ -123,6 +135,7 @@ def parse_marketplace_repositories(raw: Any) -> dict[str, HaMarketplaceEntry]:
             version=str(version) if version else None,
             repository_id=str(key),
             latest_version=str(latest) if latest else None,
+            from_branch=from_branch,
         )
     return found
 
@@ -141,6 +154,7 @@ class HaMarketplaceRegistry:
             Path(hass.config.path(HA_MARKETPLACE_STORAGE_FILE)),
             Path(hass.config.path(LEGACY_MARKETPLACE_STORAGE_FILE)),
         )
+        self._custom_components = Path(hass.config.path(CUSTOM_COMPONENTS))
         self._read_state: tuple[Path, float] | None = None
         self._entries: dict[str, HaMarketplaceEntry] = {}
 
@@ -167,9 +181,34 @@ class HaMarketplaceRegistry:
             except (OSError, ValueError) as err:
                 _LOGGER.debug("Could not read %s: %s", path, err)
                 return state, {}
-            return state, parse_marketplace_repositories(raw)
+            return state, {
+                domain: self._with_manifest_version(entry)
+                for domain, entry in parse_marketplace_repositories(raw).items()
+            }
         # Neither file: nothing installed through the Home Assistant Marketplace yet.
         return None, {}
+
+    def _with_manifest_version(self, entry: HaMarketplaceEntry) -> HaMarketplaceEntry:
+        """Add the version on disk to an entry whose installed version can't be compared."""
+        if not entry.from_branch and entry.version and is_version(entry.version):
+            return entry
+        path = self._custom_components / entry.domain / MANIFEST_JSON
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as err:
+            _LOGGER.debug("Could not read %s: %s", path, err)
+            return entry
+        version = manifest.get("version") if isinstance(manifest, dict) else None
+        return replace(entry, manifest_version=version) if isinstance(version, str) else entry
+
+
+def _update_state(hass: HomeAssistant, entry: HaMarketplaceEntry) -> State | None:
+    """The state of the Home Assistant Marketplace's update entity for entry, if it has one that works."""
+    if entry.repository_id is None:
+        return None
+    entity_id = er.async_get(hass).async_get_entity_id(UPDATE_DOMAIN, HA_MARKETPLACE_DOMAIN, entry.repository_id)
+    state = hass.states.get(entity_id) if entity_id else None
+    return state if state is not None and state.state in (STATE_ON, STATE_OFF) else None
 
 
 def ha_marketplace_update(hass: HomeAssistant, entry: HaMarketplaceEntry) -> HaMarketplaceUpdate | None:
@@ -179,18 +218,36 @@ def ha_marketplace_update(hass: HomeAssistant, entry: HaMarketplaceEntry) -> HaM
     and it follows the Home Assistant Marketplace's own checks. Only
     without one is the version in its storage file compared.
     """
-    if entry.repository_id is not None:
-        entity_id = er.async_get(hass).async_get_entity_id(UPDATE_DOMAIN, HA_MARKETPLACE_DOMAIN, entry.repository_id)
-        state = hass.states.get(entity_id) if entity_id else None
-        if state is not None and state.state in (STATE_ON, STATE_OFF):
-            if state.state == STATE_OFF:
-                return None
-            installed = state.attributes.get("installed_version")
-            latest = state.attributes.get("latest_version")
-            return HaMarketplaceUpdate(
-                installed_version=str(installed) if installed else entry.version,
-                latest_version=str(latest) if latest else None,
-            )
+    state = _update_state(hass, entry)
+    if state is not None:
+        if state.state == STATE_OFF:
+            return None
+        installed = state.attributes.get("installed_version")
+        latest = state.attributes.get("latest_version")
+        return HaMarketplaceUpdate(
+            installed_version=str(installed) if installed else entry.version,
+            latest_version=str(latest) if latest else None,
+        )
     if entry.latest_version and entry.version and entry.latest_version != entry.version:
         return HaMarketplaceUpdate(installed_version=entry.version, latest_version=entry.latest_version)
     return None
+
+
+def is_newer_than_ha_marketplace(hass: HomeAssistant, entry: HaMarketplaceEntry, version: str) -> bool:
+    """Return True if version is newer than every version the Home Assistant Marketplace knows of entry.
+
+    That is the installed version and the newest one it found, also when
+    that one was skipped there: a skipped version is not flagged again
+    because another repository has it too. Commits can't be compared, so
+    for an install from the default branch the version on disk counts.
+    """
+    known: list[str | None] = []
+    if not entry.from_branch:
+        known = [entry.version, entry.latest_version]
+        state = _update_state(hass, entry)
+        if state is not None:
+            known += [state.attributes.get("installed_version"), state.attributes.get("latest_version")]
+    comparable = [str(item) for item in known if item and is_version(str(item))]
+    if not comparable and entry.manifest_version:
+        comparable = [entry.manifest_version]
+    return bool(comparable) and all(is_newer(version, item) for item in comparable)

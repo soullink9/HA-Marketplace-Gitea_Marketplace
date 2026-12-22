@@ -5,6 +5,7 @@
 // else is on the details page.
 
 import { actionButton, escapeHtml, workingLabel } from "../lib/html.js";
+import { haMarketplaceUpdate } from "../lib/filter.js";
 import { integrationIcon } from "./icon.js";
 
 /** The number of repositories an integration is in (a Gitea repository and its GitHub mirror are two). */
@@ -32,19 +33,33 @@ export function managedBy(integration) {
 }
 
 /**
- * True when the Home Assistant Marketplace has an update for an
- * integration it manages. It is installed there (or by taking control),
- * never by the Update button of Gitea Marketplace.
+ * What is newer than the installed version, and where: "1.3.0 available"
+ * in the Home Assistant Marketplace ("Update available" when the version
+ * isn't known), "1.4.0 on git.home.lan" in a repository that is ahead of
+ * it, or both.
  */
-export function haMarketplaceUpdate(integration) {
-  return Boolean(integration.ha_marketplace_managed && integration.ha_marketplace_update_available);
+function haMarketplaceUpdateText(integration) {
+  const found = [];
+  if (integration.ha_marketplace_update_available) {
+    const version = integration.ha_marketplace_latest_version;
+    found.push(version ? `${version} available` : "Update available");
+  }
+  const newer = integration.ha_marketplace_newer_source;
+  if (newer) {
+    found.push(`${newer.version} on ${newer.instance}`);
+  }
+  return found.join(" · ");
 }
 
-/** "1.3.0 available", or "Update available" when the version isn't known. */
-function haMarketplaceUpdateText(integration) {
-  return integration.ha_marketplace_latest_version
-    ? `${integration.ha_marketplace_latest_version} available`
-    : "Update available";
+/**
+ * True when the update is installed in the Home Assistant Marketplace: it
+ * offers one, or the repository it follows has one it has not noticed yet.
+ * Otherwise only another repository (a Gitea server, say) has it, and its
+ * page there has nothing to install.
+ */
+export function updatesInHaMarketplace(integration) {
+  const newer = integration.ha_marketplace_newer_source;
+  return Boolean(integration.ha_marketplace_update_available || (newer && newer.same_repository));
 }
 
 /**
@@ -91,8 +106,14 @@ export function integrationRow(integration, icon = null, working = null) {
   const data = { id: integration.id };
   let update = "";
   let version = "";
+  let details = actionButton("details", "Details", data, "secondary");
   if (haMarketplaceUpdate(integration)) {
-    update = haMarketplaceButton(integration, "Open to update");
+    if (updatesInHaMarketplace(integration)) {
+      update = haMarketplaceButton(integration, "Open to update");
+    } else {
+      // Nothing to install there yet: the details say what to do.
+      details = actionButton("details", "See update", data, "primary");
+    }
     version = haMarketplaceUpdateText(integration);
   } else if (integration.installed && integration.update_available && !integration.ha_marketplace_managed) {
     update = actionButton("update", "Update", data, "primary");
@@ -100,7 +121,7 @@ export function integrationRow(integration, icon = null, working = null) {
   }
   const actions = isWorkingOn(integration, working)
     ? workingLabel(working.label)
-    : `${update}${actionButton("details", "Details", data, "secondary")}`;
+    : `${update}${details}`;
   return `
     <li class="row" data-open="details" data-integration="${escapeHtml(integration.id)}">
       ${integrationIcon(integration, icon, "small")}

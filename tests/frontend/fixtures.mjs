@@ -27,6 +27,7 @@ export function integration(overrides = {}) {
     ha_marketplace_update_available: false,
     ha_marketplace_latest_version: null,
     ha_marketplace_url: null,
+    ha_marketplace_newer_source: null,
     reachable: true,
     ...overrides,
   };
@@ -111,6 +112,18 @@ export const HA_MARKETPLACE_UPDATE = {
   ...HA_MARKETPLACE_MANAGED,
   ha_marketplace_update_available: true,
   ha_marketplace_latest_version: "1.0.0",
+};
+
+// The same, but its Gitea repository is ahead of the Home Assistant Marketplace.
+export const HA_MARKETPLACE_BEHIND = {
+  ...HA_MARKETPLACE_MANAGED,
+  ha_marketplace_newer_source: {
+    id: HA_MARKETPLACE_MANAGED.id,
+    instance: "gitea.example.com",
+    repository: "owner/marketplace_thing",
+    version: "1.3.0",
+    same_repository: false,
+  },
 };
 
 // Shared helpers for the view tests.

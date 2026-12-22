@@ -30,6 +30,11 @@ def _parse(version: str) -> AwesomeVersion | None:
     return parsed
 
 
+def is_version(value: str) -> bool:
+    """Return True if value can be compared as a version (a commit or a word can't)."""
+    return _parse(version_from_tag(value)) is not None
+
+
 def is_newer(candidate: str, current: str) -> bool:
     """Return True if candidate is a newer version than current.
 
