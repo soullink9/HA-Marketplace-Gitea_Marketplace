@@ -58,7 +58,7 @@ from homeassistant.util import yaml as yaml_util
 from yarl import URL
 
 from .api import GiteaClient, GiteaError
-from .check import add_work, work_done
+from .check import CURRENT_CHECK, add_work, work_done
 from .const import (
     BACKUP_DIRECTORY,
     BLUEPRINT_BACKUP_DIRECTORY,
@@ -67,6 +67,7 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL_HOURS,
     DOMAIN,
     MAX_ICON_BYTES,
+    SILENT_SERVER_SECONDS,
     WORK_DIRECTORY,
     update_interval,
 )
@@ -235,6 +236,15 @@ class TrackedBlueprint:
     def has_update(self) -> bool:
         """Whether the source offers a newer version than the saved copy."""
         return self.source is not None and self.problem is None and update_available(self.saved, self.source)
+
+
+def fetch_timeout() -> int:
+    """Seconds a source gets to answer: fewer while someone waits for a check in the panel.
+
+    Then a little more than SILENT_SERVER_SECONDS, so that an API client's
+    own limit runs out first and it can note that its server is silent.
+    """
+    return BLUEPRINT_FETCH_TIMEOUT_SECONDS if CURRENT_CHECK.get() is None else SILENT_SERVER_SECONDS + 5
 
 
 async def read_at_most(response: aiohttp.ClientResponse, max_bytes: int) -> bytes | None:
@@ -491,7 +501,7 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
     async def async_fetch(self, url: str) -> BlueprintCopy:
         """Fetch the blueprint at a source_url. Raises BlueprintUpdateError."""
         try:
-            async with asyncio.timeout(BLUEPRINT_FETCH_TIMEOUT_SECONDS):
+            async with asyncio.timeout(fetch_timeout()):
                 if (found := self._server_source(url)) is not None:
                     client, owner, name, ref, path = found
                     content = await client.get_file(owner, name, path, ref)
@@ -552,7 +562,7 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
 
         for candidate in blueprint_icon_paths(path):
             try:
-                async with asyncio.timeout(BLUEPRINT_FETCH_TIMEOUT_SECONDS):
+                async with asyncio.timeout(fetch_timeout()):
                     data = await read(candidate)
             except (GiteaError, aiohttp.ClientError, TimeoutError) as err:
                 _LOGGER.debug("Could not read the blueprint icon %s: %s", candidate, err)

@@ -16,7 +16,7 @@ custom_components/gitea_marketplace/
   models.py          repository, integration (also a card or theme), release and install record data
   version.py         tag names, version comparison, latest release
   repository.py      reading a repository: integrations, cards, themes, manifest.json, hacs.json, releases
-  check.py           progress and rate limits of a check started from the panel
+  check.py           progress, rate limits and silent servers of a check started from the panel
   coordinator.py     scheduled sync, one DataUpdateCoordinator per Gitea server
   manager.py         state shared by all servers: install records, installer, lookups
   ha_marketplace.py  reads which integrations the Home Assistant Marketplace manages
@@ -51,7 +51,7 @@ docs/                these pages; docs/images/*.svg are the sources of the icon,
 ## How an update works
 
 1. Each Gitea server's coordinator syncs on the update interval. It lists the repositories (discovery, public repositories, ones added by hand, and those of installed integrations), reads each one with at most four at a time, and keeps those that contain an integration. A repository that can't be read keeps its last known state; a rejected token starts reauthentication.
-2. For each repository, `repository.py` finds the integrations and the version on offer: the newest release (pre-releases only when allowed), else the default branch as a development version.
+2. For each repository, `repository.py` finds the integrations and the version on offer: the newest release (pre-releases only when allowed), else the default branch as a development version. Tags and branches are read only when the releases don't settle it; `async_load_tags` in the coordinator reads the tags when the details or an install need them.
 3. The update entities and sensors compare the offer with the install records. An update is offered only when it is newer than what is installed.
 4. Installing downloads the archive (or the release attachment with `zip_release`), checks it, unpacks it into `.gitea_marketplace/staging/`, swaps it into `custom_components/` with an atomic rename, keeps the old copy in `.gitea_marketplace/backups/`, writes the install record (with the version it replaced, for a roll back) and raises a repair asking for a restart. On any failure the old copy is put back. Cards and themes take the same steps into `www/gitea_marketplace/` and `themes/`; then `dashboard.py` sets the card's dashboard resource or reloads the themes instead of asking for a restart.
 5. Rolling back (`Installer.async_rollback`) swaps the kept backup with the installed folder and swaps the record's installed and `previous_` fields, so it can be undone the same way.

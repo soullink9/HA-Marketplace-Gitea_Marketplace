@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 import pytest
 
+from custom_components.gitea_marketplace.api import GiteaConnectionError
 from custom_components.gitea_marketplace.const import (
     CONF_INCLUDE_PUBLIC_REPOSITORIES,
     DOMAIN,
@@ -287,6 +288,26 @@ async def test_install_a_chosen_release_or_tag(ws, gitea: FakeGitea) -> None:
     response = await ws("install", integration_id=EXAMPLE_ID, ref="v1.0.0", confirm=True)
     assert response["result"]["record"]["ref_type"] == "tag"
     assert response["result"]["record"]["installed_version"] == "1.0.0"
+
+
+async def test_details_read_the_tags(ws, gitea: FakeGitea) -> None:
+    """A sync leaves the tags out; the details read them, and do without when that fails."""
+    repo = gitea.repos["owner/example"]
+    repo.tags.append("v1.0.0")
+    await ws("refresh")
+    assert "list_tags" not in {name for name, _ in gitea.calls}
+
+    gitea.fail_with = GiteaConnectionError("down")
+    details = (await ws("integration", integration_id=EXAMPLE_ID))["result"]
+    assert details["tags"] == []
+    assert details["releases"]
+
+    gitea.fail_with = None
+    gitea.calls.clear()
+    for _ in range(2):
+        assert (await ws("integration", integration_id=EXAMPLE_ID))["result"]["tags"] == ["v1.0.0"]
+    # Kept until the next sync.
+    assert [name for name, _ in gitea.calls].count("list_tags") == 1
 
 
 async def test_install_an_unknown_integration(ws) -> None:

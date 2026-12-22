@@ -39,7 +39,7 @@ from .const import (
     update_interval,
 )
 from .models import Repository, repository_id
-from .repository import RepositoryScanner
+from .repository import RepositoryScanner, async_list_tag_names
 from .storage import InstalledStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -201,6 +201,16 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
         if self.include_public_repositories:
             listed += await self.client.list_public_repositories()
         return listed
+
+    async def async_load_tags(self, repository: Repository) -> list[str]:
+        """Return a repository's tags, reading them the first time they are needed.
+
+        A sync leaves them out: only the details' Version drop-down and
+        installing a chosen tag use them. Raises GiteaError.
+        """
+        if repository.tags is None:
+            repository.tags = await async_list_tag_names(self.client, repository.owner, repository.name)
+        return repository.tags
 
     def find_repository(self, repo_id: str) -> Repository | None:
         """Return a repository of this instance by its id, if known."""

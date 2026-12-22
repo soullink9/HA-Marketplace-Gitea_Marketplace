@@ -2,6 +2,17 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.21.5
+
+- **Check for updates no longer waits long for a server that doesn't answer.** Pressing the button used to give a silent server three tries of 30 seconds, about a minute and a half before the check could end. It now gets 10 seconds, and after two requests in a row without an answer the rest of that server is skipped. Its integrations keep their last known state, and the other servers are not affected. The scheduled check is as patient as before.
+- **Checks ask your servers for much less.** The tags and the default branch of a repository are only read when its releases don't already say which version is on offer, so most repositories take one request per check instead of three. The tags for the **Version** drop-down are read when you open the details.
+- **Fixed:** when a server stopped halfway through an answer, that server's whole check failed. Now only the repository being read is skipped.
+
+### Repository
+
+- `check.py`: `ManualCheck.unanswered` with `is_silent`, `got_answer` and `got_no_answer` (`UNANSWERED_LIMIT`). `GiteaClient._request` uses `SILENT_SERVER_SECONDS` as the connect and read timeout in a manual check and doesn't repeat a timed-out request; `_get_validated` turns a broken-off body into `GiteaConnectionError`. `blueprints.py`: `fetch_timeout`.
+- `RepositoryScanner._choose_ref` reads tags and branches itself, when needed. `Repository.tags` is `None` until `GiteaMarketplaceCoordinator.async_load_tags` reads them (details, installing a chosen ref); diagnostics show `null` then. The unused `Repository.default_branch_commit` is gone.
+
 ## 2026.12.21.4
 
 - **Integrations the Home Assistant Marketplace manages are checked in every repository they are in.** The Home Assistant Marketplace only checks GitHub. The panel now also compares the releases on each Gitea server and GitHub account you added, and says where the newest one is: **1.8.0 on git.home.lan**. So a release that has not been pushed to GitHub yet shows, moves to the top of its section and counts for the tab. When the Home Assistant Marketplace has nothing to install yet, the row has a **See update** button instead of **Open to update**, and the details explain why and offer to take control, which installs that version. See [Newer in one of its repositories](docs/Usage.md#newer-in-one-of-its-repositories).

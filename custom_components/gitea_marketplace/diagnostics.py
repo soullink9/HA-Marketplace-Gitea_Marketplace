@@ -24,7 +24,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: GiteaMa
             "integrations": [item.domain for item in repository.integrations],
             "available": repository.available.version if repository.available else None,
             "releases": len(repository.releases),
-            "tags": len(repository.tags),
+            # null: not read, because nothing needed them since the last sync.
+            "tags": len(repository.tags) if repository.tags is not None else None,
             "hacs": repository.hacs.as_dict(),
         }
         for repository in (coordinator.data or {}).values()

@@ -6,12 +6,14 @@ settings live in the integration's options (config_flow.py).
 """
 
 import asyncio
+import logging
 from typing import Any
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 import probatio
 
+from .api import GiteaError
 from .blueprints import AvailableBlueprint, BlueprintUpdateError, TrackedBlueprint
 from .const import (
     CHECK_FOR_UPDATES_WAIT_SECONDS,
@@ -20,15 +22,18 @@ from .const import (
     KIND_CARD,
     KIND_INTEGRATION,
     KIND_THEME,
+    SILENT_SERVER_SECONDS,
 )
 from .dashboard import async_load_resources, card_resource_listed, resource_url, themes_loaded
 from .ha_marketplace import ha_marketplace_update, is_newer_than_ha_marketplace
 from .icons import png_data_url
 from .installer import ExistingInstallationError, HaMarketplaceManagedError, InstallError
-from .manager import GiteaMarketplace
+from .manager import GiteaMarketplace, IntegrationLocation
 from .models import InstallRecord, Integration, Repository, integration_id
 from .repository import download_totals, pending_update
 from .version import is_newer
+
+_LOGGER = logging.getLogger(__name__)
 
 PREFIX = DOMAIN
 
@@ -324,6 +329,20 @@ async def ws_integrations(hass: HomeAssistant, connection: websocket_api.ActiveC
     connection.send_result(msg["id"], {"integrations": _all_integrations(marketplace)})
 
 
+async def _tags(location: IntegrationLocation) -> list[str]:
+    """The repository's tags for the Version drop-down; without them when the server doesn't answer soon.
+
+    The rest of the details is already known, so it is shown either way.
+    """
+    repository = location.repository
+    try:
+        async with asyncio.timeout(SILENT_SERVER_SECONDS):
+            return await location.coordinator.async_load_tags(repository)
+    except (GiteaError, TimeoutError) as err:
+        _LOGGER.debug("Could not read the tags of %s: %s", repository.full_name, err)
+        return []
+
+
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {probatio.Required("type"): f"{PREFIX}/integration", probatio.Required("integration_id"): str}
@@ -342,6 +361,7 @@ async def ws_integration(hass: HomeAssistant, connection: websocket_api.ActiveCo
     domain = location.integration.domain
     record = marketplace.store.get(domain)
     summary = _integration_summary(marketplace, repository, location.integration, record, domain)
+    tags = await _tags(location)
     tags_with_release = {release.tag for release in repository.releases}
     connection.send_result(
         msg["id"],
@@ -350,7 +370,7 @@ async def ws_integration(hass: HomeAssistant, connection: websocket_api.ActiveCo
             "documentation": location.integration.documentation,
             "default_branch": None if repository.hacs.hide_default_branch else repository.default_branch,
             "releases": [release.as_dict() for release in repository.releases],
-            "tags": [tag for tag in repository.tags if tag not in tags_with_release],
+            "tags": [tag for tag in tags if tag not in tags_with_release],
             "config_entries": (
                 len(hass.config_entries.async_entries(domain)) if location.integration.kind == KIND_INTEGRATION else 0
             ),

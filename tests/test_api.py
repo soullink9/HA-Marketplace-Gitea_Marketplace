@@ -24,7 +24,7 @@ from custom_components.gitea_marketplace.api import (
     normalize_base_url,
 )
 from custom_components.gitea_marketplace.check import CURRENT_CHECK, ManualCheck
-from custom_components.gitea_marketplace.const import PAGE_SIZE
+from custom_components.gitea_marketplace.const import MAX_RETRIES, PAGE_SIZE
 
 from .fake_gitea import BASE_URL, TOKEN
 
@@ -375,3 +375,53 @@ async def test_manual_check_does_not_wait_out_a_rate_limit(
         CURRENT_CHECK.reset(token)
     # Outside the check the client works as before.
     assert (await client.get_repository("o", "r"))["full_name"] == "o/r"
+
+
+async def test_manual_check_gives_up_on_a_silent_server(
+    client: GiteaClient, aioclient_mock: AiohttpClientMocker, no_sleep: AsyncMock, hass: HomeAssistant
+) -> None:
+    """No second try, and after two silent requests in a row no further requests; other servers go on."""
+    aioclient_mock.get(f"{API}/repos/o/r", exc=TimeoutError())
+    aioclient_mock.get("https://other.example.com/api/v1/user", json={"login": "x"})
+    other = GiteaClient(async_get_clientsession(hass), "https://other.example.com", TOKEN)
+    token = CURRENT_CHECK.set(ManualCheck())
+    try:
+        for calls in (1, 2, 2):
+            with pytest.raises(GiteaConnectionError):
+                await client.get_repository("o", "r")
+            assert aioclient_mock.call_count == calls
+        no_sleep.assert_not_awaited()
+        assert (await other.get_user())["login"] == "x"
+    finally:
+        CURRENT_CHECK.reset(token)
+    # The scheduled check still tries again.
+    aioclient_mock.mock_calls.clear()
+    with pytest.raises(GiteaConnectionError):
+        await client.get_repository("o", "r")
+    assert len(aioclient_mock.mock_calls) == MAX_RETRIES
+
+
+async def test_manual_check_keeps_a_server_that_answers_other_requests(
+    client: GiteaClient, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """One slow repository between answers doesn't write off its server."""
+    aioclient_mock.get(f"{API}/repos/o/slow", exc=TimeoutError())
+    aioclient_mock.get(f"{API}/user", json={"login": "x"})
+    token = CURRENT_CHECK.set(ManualCheck())
+    try:
+        for _ in range(3):
+            with pytest.raises(GiteaConnectionError):
+                await client.get_repository("o", "slow")
+            assert (await client.get_user())["login"] == "x"
+    finally:
+        CURRENT_CHECK.reset(token)
+
+
+async def test_answer_that_stops_halfway(client: GiteaClient, aioclient_mock: AiohttpClientMocker) -> None:
+    """It is reported like any other connection problem, so a sync skips only that repository."""
+    aioclient_mock.get(f"{API}/user", json={"login": "x"})
+    with (
+        patch.object(AiohttpClientMockResponse, "read", side_effect=TimeoutError),
+        pytest.raises(GiteaConnectionError),
+    ):
+        await client.get_user()

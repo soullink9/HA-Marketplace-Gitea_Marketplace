@@ -11,21 +11,42 @@ A manual check
   listed, so it is an estimate until the end;
 - does not wait out a rate limit: the first one marks that server's client,
   and its remaining requests in this check fail at once (the last known
-  state is kept, as for any server that can't be read).
+  state is kept, as for any server that can't be read);
+- gives a silent server SILENT_SERVER_SECONDS instead of three tries of
+  REQUEST_TIMEOUT_SECONDS. After UNANSWERED_LIMIT requests in a row without
+  an answer, that client's remaining requests fail at once too. One slow
+  request alone doesn't write off a server that answers the others.
 """
 
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
+# Requests in a row without an answer before a server counts as silent.
+UNANSWERED_LIMIT = 2
+
 
 @dataclass(slots=True)
 class ManualCheck:
-    """Progress and rate limits of one manual check."""
+    """Progress, rate limits and silent servers of one manual check."""
 
     done: int = 0
     total: int = 0
     # id() of each API client that was rate limited during this check.
     rate_limited: set[int] = field(default_factory=set)
+    # id() of an API client -> its requests in a row that got no answer.
+    unanswered: dict[int, int] = field(default_factory=dict)
+
+    def is_silent(self, client: object) -> bool:
+        """Whether the client's server stopped answering during this check."""
+        return self.unanswered.get(id(client), 0) >= UNANSWERED_LIMIT
+
+    def got_answer(self, client: object) -> None:
+        """Note that the client's server answered."""
+        self.unanswered.pop(id(client), None)
+
+    def got_no_answer(self, client: object) -> None:
+        """Note that a request of the client timed out."""
+        self.unanswered[id(client)] = self.unanswered.get(id(client), 0) + 1
 
     def as_dict(self) -> dict[str, int]:
         """The progress, for the panel."""

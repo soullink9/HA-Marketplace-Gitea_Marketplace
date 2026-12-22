@@ -33,6 +33,7 @@ from .const import (
     MAX_RETRY_WAIT_SECONDS,
     PAGE_SIZE,
     REQUEST_TIMEOUT_SECONDS,
+    SILENT_SERVER_SECONDS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -221,7 +222,8 @@ class GiteaClient:
 
         During a check from the panel (see check.py) a rate limit is not
         waited out: it fails at once, and so does every later request of this
-        client in that check.
+        client in that check. A server that sends nothing gets less time and
+        no second try then; a slow answer that keeps arriving is still read.
         """
         url = f"{self._api_url}{path}"
         headers = self._headers if accept is None else {**self._headers, "Accept": accept}
@@ -230,6 +232,9 @@ class GiteaClient:
         check = CURRENT_CHECK.get()
         if check is not None and id(self) in check.rate_limited:
             raise GiteaRateLimitError(f"{self.forge} at {self.base_url} is rate limiting requests; try again later")
+        if check is not None and check.is_silent(self):
+            raise GiteaConnectionError(f"{self.forge} at {self.base_url} does not answer")
+        silence = SILENT_SERVER_SECONDS if check is not None else None
         attempt = 0
         while True:
             attempt += 1
@@ -238,13 +243,16 @@ class GiteaClient:
                     url,
                     params=params,
                     headers=headers,
-                    timeout=aiohttp.ClientTimeout(total=timeout),
+                    timeout=aiohttp.ClientTimeout(total=timeout, connect=silence, sock_read=silence),
                     # The API never needs a redirect; one means the address
                     # is not the final one (see GiteaRedirectError).
                     allow_redirects=False,
                 )
             except (aiohttp.ClientError, TimeoutError) as err:
-                if attempt >= MAX_RETRIES:
+                no_answer = check is not None and isinstance(err, TimeoutError)
+                if check is not None and no_answer:
+                    check.got_no_answer(self)
+                if attempt >= MAX_RETRIES or no_answer:
                     # The exception text can hold the URL but never the
                     # token: the token only travels in a header.
                     raise GiteaConnectionError(
@@ -253,6 +261,8 @@ class GiteaClient:
                 await self._wait_before_retry(attempt, None)
                 continue
 
+            if check is not None:
+                check.got_answer(self)
             if response.status == 429:
                 response.release()
                 if check is not None:
@@ -306,7 +316,13 @@ class GiteaClient:
             self._validated.move_to_end(key)
             return kept.body, kept.total_count
 
-        body = await (self._read_limited(response, max_bytes) if max_bytes is not None else response.read())
+        try:
+            body = await (self._read_limited(response, max_bytes) if max_bytes is not None else response.read())
+        except (aiohttp.ClientError, TimeoutError) as err:
+            # The answer stopped halfway: this request failed, not the whole sync.
+            raise GiteaConnectionError(
+                f"{self.forge} at {self.base_url} stopped answering: {type(err).__name__}"
+            ) from err
         total_count = response.headers.get("X-Total-Count")
         etag = response.headers.get("ETag")
         last_modified = response.headers.get("Last-Modified")

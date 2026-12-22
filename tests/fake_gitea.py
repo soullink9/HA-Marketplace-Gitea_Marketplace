@@ -184,12 +184,14 @@ class FakeGitea:
         return self._repo(owner, name).as_json()
 
     async def get_branch(self, owner: str, name: str, branch: str) -> dict[str, Any]:
+        self.calls.append(("get_branch", (owner, name, branch)))
         repo = self._repo(owner, name)
         if branch not in repo.branches:
             raise GiteaNotFoundError(f"No branch {branch}")
         return {"name": branch, "commit": {"id": repo.branches[branch]}}
 
     async def list_tags(self, owner: str, name: str) -> list[dict[str, Any]]:
+        self.calls.append(("list_tags", (owner, name)))
         return [{"name": tag} for tag in self._repo(owner, name).tags]
 
     async def list_releases(self, owner: str, name: str) -> list[dict[str, Any]]:

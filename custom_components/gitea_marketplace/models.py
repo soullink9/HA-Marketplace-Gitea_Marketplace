@@ -146,12 +146,13 @@ class Repository:
     url: str
     description: str
     default_branch: str
-    default_branch_commit: str | None
     updated_at: str | None
     hacs: HacsManifest
     integrations: list[Integration]
     releases: list[Release] = field(default_factory=list)
-    tags: list[str] = field(default_factory=list)
+    # None until something needs them: a sync reads the releases only (see
+    # GiteaMarketplaceCoordinator.async_load_tags).
+    tags: list[str] | None = None
     available: AvailableRef | None = None
     # The branch or tag the person chose for a manually added repository.
     ref_preference: str | None = None

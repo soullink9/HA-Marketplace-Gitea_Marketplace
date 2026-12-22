@@ -182,7 +182,7 @@ class GiteaMarketplace:
         for release in repository.releases:
             if release.tag == ref:
                 return AvailableRef(release.tag, REF_TYPE_RELEASE, release.version), None
-        if ref in repository.tags:
+        if ref in await location.coordinator.async_load_tags(repository):
             return AvailableRef(ref, REF_TYPE_TAG, version_from_tag(ref)), None
 
         if ref == repository.default_branch and repository.hacs.hide_default_branch:

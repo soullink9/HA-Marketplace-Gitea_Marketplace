@@ -151,7 +151,9 @@ async def test_single_integration_from_latest_release() -> None:
     assert [item.domain for item in result.integrations] == ["example"]
     assert result.available == AvailableRef("v1.3.0", REF_TYPE_RELEASE, "1.3.0")
     assert result.latest_release.body == "Fixed sensor availability"
-    assert result.tags == ["v1.3.0", "v1.2.0"]
+    # The releases settle the version, so the tags and the branch are not read.
+    assert result.tags is None
+    assert not {"list_tags", "get_branch"} & {name for name, _ in gitea.calls}
 
 
 async def test_multiple_integrations_in_one_repository() -> None:

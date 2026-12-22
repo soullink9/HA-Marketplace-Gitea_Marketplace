@@ -127,6 +127,9 @@ MAX_PAGES: Final = 100
 MAX_RETRIES: Final = 3
 MAX_RETRY_WAIT_SECONDS: Final = 60
 REQUEST_TIMEOUT_SECONDS: Final = 30
+# How long someone waiting in the panel waits for a server that sends
+# nothing at all: during "Check for updates" and when details are opened.
+SILENT_SERVER_SECONDS: Final = 10
 DOWNLOAD_TIMEOUT_SECONDS: Final = 300
 # Home Assistant allows 10 seconds for an import from the UI; a scheduled
 # check can wait a little longer.

@@ -316,33 +316,15 @@ class RepositoryScanner:
         releases = [
             release_from_gitea(item) for item in await self._client.list_releases(owner, name) if not item.get("draft")
         ]
-        tag_names = [item.get("name") for item in await self._client.list_tags(owner, name)]
-        tags = [tag for tag in tag_names if isinstance(tag, str) and tag]
-
-        default_commit = None
-        try:
-            branch = await self._client.get_branch(owner, name, default_branch)
-            default_commit = (branch.get("commit") or {}).get("id")
-        except GiteaNotFoundError:
-            # A repository without commits on its default branch.
-            pass
-
-        available = await self._choose_ref(
-            owner,
-            name,
-            releases,
-            tags,
-            default_branch,
-            default_commit,
-            include_prereleases,
-            ref_preference,
+        available, tags = await self._choose_ref(
+            owner, name, releases, default_branch, include_prereleases, ref_preference
         )
 
         # Read the contents at the ref that would be installed, falling back
         # to the default branch when nothing is installable (so a repository
         # is still recognised and listed).
         content_ref = available.ref if available else default_branch
-        content_key = available.version if available else (default_commit or default_branch)
+        content_key = available.version if available else default_branch
         release = next((item for item in releases if available and item.tag == available.ref), None)
         try:
             content = await self._read_contents(owner, name, repo_id, content_ref, content_key, release)
@@ -373,7 +355,6 @@ class RepositoryScanner:
             url=data.get("html_url") or f"{self._client.base_url}/{full_name}",
             description=data.get("description") or "",
             default_branch=default_branch,
-            default_branch_commit=default_commit,
             updated_at=updated_at,
             hacs=content.hacs,
             integrations=content.integrations,
@@ -389,32 +370,47 @@ class RepositoryScanner:
         owner: str,
         name: str,
         releases: list[Release],
-        tags: list[str],
         default_branch: str,
-        default_commit: str | None,
         include_prereleases: bool,
         ref_preference: str | None,
-    ) -> AvailableRef | None:
-        """Work out what would be installed: preference, release, or branch."""
+    ) -> tuple[AvailableRef | None, list[str] | None]:
+        """Work out what would be installed: preference, release, or branch.
+
+        The tags and a branch are read only when the releases don't settle
+        it, which saves two requests for most repositories. Returns the
+        tags too, or None when they were not read.
+        """
         if ref_preference:
             for release in releases:
                 if release.tag == ref_preference:
-                    return AvailableRef(release.tag, REF_TYPE_RELEASE, release.version)
+                    return AvailableRef(release.tag, REF_TYPE_RELEASE, release.version), None
+            tags = await async_list_tag_names(self._client, owner, name)
             if ref_preference in tags:
-                return AvailableRef(ref_preference, REF_TYPE_TAG, version_from_tag(ref_preference))
+                return AvailableRef(ref_preference, REF_TYPE_TAG, version_from_tag(ref_preference)), tags
             if ref_preference == default_branch:
-                commit = default_commit
+                commit = await self._default_commit(owner, name, default_branch)
             else:
                 branch = await self._client.get_branch(owner, name, ref_preference)
                 commit = (branch.get("commit") or {}).get("id")
-            return AvailableRef(ref_preference, REF_TYPE_BRANCH, development_version(ref_preference, commit))
+            return AvailableRef(ref_preference, REF_TYPE_BRANCH, development_version(ref_preference, commit)), tags
 
         latest = pick_latest(releases, include_prereleases)
         if latest is not None:
-            return AvailableRef(latest.tag, REF_TYPE_RELEASE, latest.version)
+            return AvailableRef(latest.tag, REF_TYPE_RELEASE, latest.version), None
+        default_commit = await self._default_commit(owner, name, default_branch)
         if default_commit is None:
+            return None, None
+        version = development_version(default_branch, default_commit)
+        return AvailableRef(default_branch, REF_TYPE_BRANCH, version), None
+
+    async def _default_commit(self, owner: str, name: str, default_branch: str) -> str | None:
+        """The commit of the default branch, or None for a repository without commits on it."""
+        try:
+            branch = await self._client.get_branch(owner, name, default_branch)
+        except GiteaNotFoundError:
             return None
-        return AvailableRef(default_branch, REF_TYPE_BRANCH, development_version(default_branch, default_commit))
+        commit: str | None = (branch.get("commit") or {}).get("id")
+        return commit
 
     async def _read_contents(
         self, owner: str, name: str, repo_id: str, ref: str, cache_key: str, release: Release | None = None
@@ -541,6 +537,12 @@ class RepositoryScanner:
             path=path,
             documentation=documentation if isinstance(documentation, str) else None,
         )
+
+
+async def async_list_tag_names(client: GiteaClient, owner: str, name: str) -> list[str]:
+    """Return the names of a repository's tags, newest first."""
+    names = [item.get("name") for item in await client.list_tags(owner, name)]
+    return [tag for tag in names if isinstance(tag, str) and tag]
 
 
 async def async_check_repository_access(client: GiteaClient, owner: str, name: str) -> dict[str, Any]:
