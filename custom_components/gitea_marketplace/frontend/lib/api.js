@@ -24,6 +24,14 @@ export const install = (hass, integrationId, ref, overwriteExisting, takeOverFro
 export const getIcon = (hass, integrationId) =>
   hass.callWS({ type: `${PREFIX}/icon`, integration_id: integrationId });
 
+/** The README of an item's repository: { readme: { text, path, files_url } | null }. */
+export const getReadme = (hass, integrationId) =>
+  hass.callWS({ type: `${PREFIX}/readme`, integration_id: integrationId });
+
+/** An image in it, by its path from the root or its full address: { image: "data:image/..." | null }. */
+export const getReadmeImage = (hass, integrationId, source) =>
+  hass.callWS({ type: `${PREFIX}/readme/image`, integration_id: integrationId, source });
+
 /** Go back to the version before the last update; answers like install. */
 export const rollback = (hass, domain) => hass.callWS({ type: `${PREFIX}/rollback`, domain, confirm: true });
 

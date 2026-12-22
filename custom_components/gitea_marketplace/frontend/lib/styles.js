@@ -246,10 +246,12 @@ export const styles = `
   .status-line { margin: 10px 0 0; font-weight: 500; }
   .summary { margin: 2px 0 0; font-size: 14px; color: var(--gm-muted); }
   .links { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0 0; font-size: 14px; }
-  .facts summary { cursor: pointer; font-weight: 500; }
-  .facts summary:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 4px; border-radius: 4px; }
-  .facts[open] summary { margin-bottom: 12px; }
-  .details > .card.facts { display: block; margin-top: var(--gm-gap); }
+  .facts summary, .readme > summary { cursor: pointer; font-weight: 500; }
+  .facts summary:focus-visible, .readme > summary:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 4px; border-radius: 4px; }
+  .facts[open] summary, .readme[open] > summary { margin-bottom: 12px; }
+  .details > .card.facts, .details > .card.readme { display: block; margin-top: var(--gm-gap); }
+  .details > .card.readme + .card.facts { margin-top: 0; }
+  .readme-retry { margin-top: 12px; }
   .facts dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; margin: 0; }
   .facts dt { color: var(--gm-muted); }
   .facts dd { margin: 0; overflow-wrap: anywhere; }
@@ -311,6 +313,13 @@ export const styles = `
   .markdown table { border-collapse: collapse; font-size: 13px; }
   .markdown th, .markdown td { border: 1px solid var(--gm-border); padding: 5px 10px; text-align: left; }
   .markdown th { font-weight: 500; background: var(--secondary-background-color); }
+  .markdown img { max-width: 100%; height: auto; vertical-align: middle; }
+  .markdown dd { margin: 0 0 6px 22px; }
+  .markdown details { margin: 0 0 10px; }
+  .markdown summary { cursor: pointer; }
+  .markdown kbd { border: 1px solid var(--gm-border); border-radius: 4px; padding: 1px 5px; font-size: 0.85em; }
+  /* A link to a heading stops below the tabs, which stay in view. */
+  .markdown [id] { scroll-margin-top: 72px; }
 
   /* Dialog --------------------------------------------------------------- */
   .dialog-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }

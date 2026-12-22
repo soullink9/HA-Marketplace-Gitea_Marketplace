@@ -1,5 +1,5 @@
-// A small, safe Markdown renderer for release notes and blueprint
-// descriptions, written for this panel (no npm packages).
+// A small, safe Markdown renderer for release notes, blueprint descriptions
+// and READMEs, written for this panel (no npm packages).
 //
 // It covers what release notes use: headings, paragraphs, line breaks,
 // bullet, numbered and task lists (nested), quotes, code blocks and code,
@@ -11,8 +11,15 @@
 // dropped), links are made only for http and https addresses, and images
 // become links instead of being loaded (the page fetches nothing it did not
 // ask for).
+//
+// A README is a file rather than a comment, and is shown the way Gitea and
+// GitHub show files: a line break is a space, and reference links, underlined
+// headings, indented code and some HTML work. It passes a `readme` object
+// (lib/readme.js), which makes its links and images; without one the rules
+// above hold.
 
 import { escapeHtml, safeUrl } from "./html.js";
+import { htmlAt, htmlBlock, startsHtmlBlock } from "./readme-html.js";
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
@@ -22,17 +29,24 @@ const LIST_ITEM = /^( *)([-*+]|\d{1,9}[.)])(?:[ \t]+(.*)|[ \t]*)$/;
 const TABLE_DELIMITER = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 const BARE_URL = /^https?:\/\/[^\s<]+/;
 const PUNCTUATION = /[!-/:-@[-`{-~]/;
+const INDENTED_CODE = /^ {4}/;
+const UNDERLINE = /^ {0,3}(=+|-+) *$/;
+const ALERT = /^\[!(note|tip|important|warning|caution)\] *$/i;
+// How far the end of a link's text or of emphasis is looked for, so a text
+// full of brackets or asterisks doesn't take ages.
+const MAX_SPAN = 2000;
 
 /** Markdown text to HTML. Empty text gives "". */
-export function renderMarkdown(text) {
+export function renderMarkdown(text, readme = null) {
   if (!text) {
     return "";
   }
-  const source = String(text)
-    .replace(/\r\n?/g, "\n")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\t/g, "    ");
-  return blocks(source.split("\n"), false);
+  let source = String(text).replace(/\r\n?/g, "\n").replace(/\t/g, "    ");
+  if (!readme) {
+    // A README has had its comments taken out already, except in code.
+    source = source.replace(/<!--[\s\S]*?-->/g, "");
+  }
+  return blocks(source.split("\n"), false, readme);
 }
 
 function isBlank(line) {
@@ -43,16 +57,29 @@ function indentOf(line) {
   return line.length - line.trimStart().length;
 }
 
-/** Does this line start a block that ends a paragraph? */
-function startsBlock(line) {
+/** Does this line start a block of its own? */
+function startsBlock(line, readme) {
+  if (readme && startsHtmlBlock(line)) {
+    return true;
+  }
   return FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || LIST_ITEM.test(line);
+}
+
+/** Does this line end the paragraph before it? */
+function endsParagraph(line, readme) {
+  const item = readme && line.match(LIST_ITEM);
+  if (item && /\d/.test(item[2]) && parseInt(item[2], 10) !== 1) {
+    // "…in the year\n2024. It" is a sentence that goes on, not a list.
+    return false;
+  }
+  return startsBlock(line, readme);
 }
 
 /**
  * Render a list of lines as blocks. In a tight list item, paragraphs are
  * not wrapped in <p>, so items keep the spacing of a list.
  */
-function blocks(lines, tight) {
+function blocks(lines, tight, readme) {
   const out = [];
   let index = 0;
   while (index < lines.length) {
@@ -80,12 +107,35 @@ function blocks(lines, tight) {
       continue;
     }
 
+    if (readme && INDENTED_CODE.test(line)) {
+      const code = [];
+      while (index < lines.length && (INDENTED_CODE.test(lines[index]) || isBlank(lines[index]))) {
+        code.push(lines[index].slice(4));
+        index += 1;
+      }
+      out.push(`<pre><code>${escapeHtml(code.join("\n").trimEnd())}</code></pre>`);
+      continue;
+    }
+
     const heading = line.match(HEADING);
     if (heading) {
-      // Notes sit under the panel's own headings: # is the panel's h4.
-      const level = Math.min(heading[1].length + 3, 6);
-      out.push(`<h${level}>${inline(heading[2] || "")}</h${level}>`);
+      out.push(headingHtml(heading[1].length, heading[2] || "", readme));
       index += 1;
+      continue;
+    }
+
+    if (readme && startsHtmlBlock(line)) {
+      // To the next blank line, but a <pre> to its end.
+      const isPre = /^ *<pre[\s>]/i.test(line);
+      const html = [];
+      while (index < lines.length && (isPre || !isBlank(lines[index]))) {
+        html.push(lines[index]);
+        index += 1;
+        if (isPre && /<\/pre>/i.test(html[html.length - 1])) {
+          break;
+        }
+      }
+      out.push(htmlBlock(html.join("\n"), readme));
       continue;
     }
 
@@ -101,35 +151,73 @@ function blocks(lines, tight) {
         quoted.push(lines[index].match(QUOTE)[1]);
         index += 1;
       }
-      out.push(`<blockquote>${blocks(quoted, false)}</blockquote>`);
+      const alert = readme && quoted[0].match(ALERT);
+      if (alert) {
+        // > [!NOTE]
+        quoted[0] = `**${alert[1][0].toUpperCase()}${alert[1].slice(1).toLowerCase()}**`;
+        quoted.splice(1, 0, "");
+      }
+      out.push(`<blockquote>${blocks(quoted, false, readme)}</blockquote>`);
       continue;
     }
 
     if (LIST_ITEM.test(line)) {
-      index = list(lines, index, out);
+      index = list(lines, index, out, readme);
       continue;
     }
 
     if (line.includes("|") && index + 1 < lines.length && TABLE_DELIMITER.test(lines[index + 1])) {
-      index = table(lines, index, out);
+      index = table(lines, index, out, readme);
       continue;
     }
 
     // A paragraph: up to a blank line or the start of another block.
-    const paragraph = [line.trim()];
+    const paragraph = [line];
     index += 1;
-    while (index < lines.length && !isBlank(lines[index]) && !startsBlock(lines[index])) {
-      paragraph.push(lines[index].trim());
+    let underline = null;
+    while (index < lines.length && !isBlank(lines[index])) {
+      underline = readme && lines[index].match(UNDERLINE);
+      if (underline || endsParagraph(lines[index], readme)) {
+        break;
+      }
+      paragraph.push(lines[index]);
       index += 1;
     }
-    const content = paragraph.map((part) => inline(part.replace(/\\$/, ""))).join("<br>");
+    const content = paragraphHtml(paragraph, readme);
+    if (underline) {
+      // A heading underlined with === or ---.
+      out.push(headingHtml(underline[1][0] === "=" ? 1 : 2, paragraph.map((part) => part.trim()).join(" "), readme));
+      index += 1;
+      continue;
+    }
     out.push(tight ? content : `<p>${content}</p>`);
   }
   return out.join("");
 }
 
+/** A heading. It sits under the panel's own headings: # is the panel's h4. */
+function headingHtml(depth, text, readme) {
+  const level = Math.min(depth + 3, 6);
+  const content = inline(text, false, readme);
+  const id = readme ? ` id="${escapeHtml(readme.headingId(content))}"` : "";
+  return `<h${level}${id}>${content}</h${level}>`;
+}
+
+/** The lines of a paragraph. In a README only two spaces or a backslash at the end break a line. */
+function paragraphHtml(lines, readme) {
+  if (!readme) {
+    return lines.map((line) => inline(line.trim().replace(/\\$/, ""))).join("<br>");
+  }
+  const text = lines.map((line, number) => {
+    const isLast = number === lines.length - 1;
+    return !isLast && /( {2}|\\)$/.test(line) ? `${line.replace(/\\$/, "").trim()}<br>` : line.trim();
+  });
+  // Read as one text: a tag or a link may run over several lines.
+  return inline(text.join("\n"), false, readme);
+}
+
 /** A bullet or numbered list starting at lines[start]; returns the next index. */
-function list(lines, start, out) {
+function list(lines, start, out, readme) {
   const first = lines[start].match(LIST_ITEM);
   const baseIndent = first[1].length;
   const ordered = /\d/.test(first[2]);
@@ -165,7 +253,7 @@ function list(lines, start, out) {
       const indent = indentOf(next);
       if (indent > baseIndent) {
         body.push(next.slice(Math.min(indent, contentIndent)));
-      } else if (!startsBlock(next) && !body[body.length - 1].match(/^\s*$/)) {
+      } else if (!startsBlock(next, readme) && !body[body.length - 1].match(/^\s*$/)) {
         // A lazy continuation of the item's text.
         body.push(next.trim());
       } else {
@@ -196,7 +284,7 @@ function list(lines, start, out) {
       checkbox = `<input type="checkbox" disabled${done ? " checked" : ""}> `;
       body[0] = task[2];
     }
-    return `<li${task ? ' class="task"' : ""}>${checkbox}${blocks(body, !(loose || blankInside))}</li>`;
+    return `<li${task ? ' class="task"' : ""}>${checkbox}${blocks(body, !(loose || blankInside), readme)}</li>`;
   });
   const startNumber = ordered ? parseInt(first[2], 10) : 1;
   const tag = ordered ? "ol" : "ul";
@@ -217,7 +305,7 @@ function tableCells(line) {
 }
 
 /** A pipe table starting at lines[start]; returns the next index. */
-function table(lines, start, out) {
+function table(lines, start, out, readme) {
   const header = tableCells(lines[start]);
   const aligns = tableCells(lines[start + 1]).map((cell) => {
     if (cell.startsWith(":") && cell.endsWith(":")) {
@@ -230,7 +318,7 @@ function table(lines, start, out) {
   });
   const cell = (tag, text, column) => {
     const align = aligns[column] ? ` style="text-align: ${aligns[column]}"` : "";
-    return `<${tag}${align}>${inline(text || "")}</${tag}>`;
+    return `<${tag}${align}>${inline(text || "", false, readme)}</${tag}>`;
   };
   const head = header.map((text, column) => cell("th", text, column)).join("");
   const rows = [];
@@ -247,7 +335,8 @@ function table(lines, start, out) {
 /** Where the bracket that opens at text[open] closes, or -1. */
 function closingBracket(text, open) {
   let depth = 0;
-  for (let index = open; index < text.length; index += 1) {
+  const end = Math.min(text.length, open + MAX_SPAN);
+  for (let index = open; index < end; index += 1) {
     const character = text[index];
     if (character === "\\") {
       index += 1;
@@ -272,13 +361,37 @@ function linkTarget(text, at) {
   return match ? { url: match[1], length: match[0].length } : null;
 }
 
+/** The address after a README's reference link, "[name]" or nothing, or null when it has none. */
+function referenceTarget(text, at, label, readme) {
+  const explicit = text[at] === "[" ? text.slice(at, at + MAX_SPAN).match(/^\[([^\]]*)\]/) : null;
+  const url = readme.reference((explicit && explicit[1]) || label);
+  return url === undefined ? null : { url, length: explicit ? explicit[0].length : 0 };
+}
+
+/** A link or an image from its label (Markdown) and address. */
+function linkOrImage(label, url, isImage, inLink, readme) {
+  if (readme) {
+    if (isImage) {
+      return readme.image(url, label, {}, inLink);
+    }
+    const open = readme.openLink(url);
+    return open ? `${open}${inline(label, true, readme)}</a>` : inline(label, false, readme);
+  }
+  // Release notes: an image is a link to it, never the image itself.
+  const href = inLink ? "" : safeUrl(url);
+  const content = isImage ? escapeHtml(label || "image") : inline(label, true);
+  return href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${content}</a>` : content;
+}
+
 /** Text with emphasis, code and links, as HTML. Links inside links are not made. */
-export function inline(text, inLink = false) {
+export function inline(text, insideLink = false, readme = null) {
   let out = "";
   let index = 0;
   while (index < text.length) {
     const character = text[index];
     const rest = text.slice(index);
+    // Also inside an <a> of a README's own HTML.
+    const inLink = insideLink || Boolean(readme && readme.anchorOpen);
 
     if (character === "\\" && index + 1 < text.length && PUNCTUATION.test(text[index + 1])) {
       out += escapeHtml(text[index + 1]);
@@ -303,19 +416,17 @@ export function inline(text, inLink = false) {
       continue;
     }
 
-    // ![alt](url): a link to the image, never the image itself.
+    // [text](url) or ![alt](url); an image may be inside a link, a link may not.
     const image = character === "!" && text[index + 1] === "[";
-    if ((character === "[" || image) && !inLink) {
+    if (image || (character === "[" && !inLink)) {
       const open = image ? index + 1 : index;
       const close = closingBracket(text, open);
-      const target = close === -1 ? null : linkTarget(text, close + 1);
+      const label = text.slice(open + 1, close);
+      const target = close === -1
+        ? null
+        : linkTarget(text, close + 1) || (readme && referenceTarget(text, close + 1, label, readme));
       if (target) {
-        const label = text.slice(open + 1, close);
-        const href = safeUrl(target.url);
-        const content = image ? escapeHtml(label || "image") : inline(label, true);
-        out += href
-          ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${content}</a>`
-          : content;
+        out += linkOrImage(label, target.url, image, inLink, readme);
         index = close + 1 + target.length;
         continue;
       }
@@ -326,6 +437,15 @@ export function inline(text, inLink = false) {
       if (autolink && !inLink && safeUrl(autolink[1])) {
         out += linkHtml(autolink[1]);
         index += autolink[0].length;
+        continue;
+      }
+    }
+
+    if (readme && (character === "<" || character === "&")) {
+      const found = htmlAt(rest, readme, inLink);
+      if (found) {
+        out += found.html;
+        index += found.length;
         continue;
       }
     }
@@ -349,7 +469,7 @@ export function inline(text, inLink = false) {
     if (character === "*" || character === "_" || character === "~") {
       const emphasis = emphasisAt(text, index);
       if (emphasis) {
-        out += `<${emphasis.tag}>${inline(emphasis.inner, inLink)}</${emphasis.tag}>`;
+        out += `<${emphasis.tag}>${inline(emphasis.inner, inLink, readme)}</${emphasis.tag}>`;
         index = emphasis.end;
         continue;
       }
@@ -387,7 +507,7 @@ function emphasisAt(text, index) {
   let search = innerStart;
   while (search < text.length) {
     const end = text.indexOf(marker, search);
-    if (end === -1) {
+    if (end === -1 || end - innerStart > MAX_SPAN) {
       return null;
     }
     const after = text[end + marker.length];

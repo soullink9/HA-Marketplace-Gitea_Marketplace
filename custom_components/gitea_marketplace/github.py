@@ -108,6 +108,10 @@ class GitHubClient(GiteaClient):
         """Split a GitHub file link into (owner, repository, ref, path); see github_file."""
         return github_file(url)
 
+    def files_url(self, repository_url: str, ref: str, *, is_branch: bool) -> str:
+        """The web address of a repository's files at a ref, ending in a slash (GitHub's is the same for any ref)."""
+        return f"{repository_url}/blob/{_quote_path(ref)}/"
+
     def _raise_for_status(self, response: aiohttp.ClientResponse, path: str) -> None:
         """As for Gitea, but GitHub reports a used-up rate limit as HTTP 403."""
         if response.status in (403, 429) and response.headers.get("X-RateLimit-Remaining") == "0":

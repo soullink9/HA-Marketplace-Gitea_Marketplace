@@ -21,6 +21,7 @@ custom_components/gitea_marketplace/
   manager.py         state shared by all servers: install records, installer, lookups
   ha_marketplace.py  reads which integrations the Home Assistant Marketplace manages
   icons.py           integration, card and theme icons for the panel (from disk or the repository) and the update entities' pictures
+  readme.py          the README on the details page and the images in it
   storage.py         install records in Home Assistant storage
   installer.py       install, update, removal, backup and rollback of integrations, cards and themes
   dashboard.py       serving cards, their dashboard resources, reloading themes
@@ -38,9 +39,9 @@ custom_components/gitea_marketplace/
   images/            blueprint.png and integration.png (256 px), pictures of the update entities
   frontend/          the panel: plain JavaScript modules, no framework, no build
     gitea-marketplace.js   the <gitea-marketplace-panel> element: state, actions
-    lib/                   WebSocket calls, HTML escaping, Markdown, filters, kinds, confirmations, styles, focus and scrolling, the route in the address bar
+    lib/                   WebSocket calls, HTML escaping, Markdown, READMEs, filters, kinds, confirmations, styles, focus and scrolling, the route in the address bar
     views/                 the Integrations, Dashboard cards and Themes tabs (one view) and the Blueprints tab
-    components/            list rows, icon, status, details, release list, confirm dialog
+    components/            list rows, icon, status, details, release list, README, confirm dialog
 tests/               pytest with Home Assistant's test framework; tests/frontend/ for the panel
 scripts/             checks and release steps shared by every workflow
 .gitea/workflows/    test.yml and release.yml on Gitea (the main copy)
@@ -140,6 +141,8 @@ Tests set the integration up the way Home Assistant does and replace the Gitea c
 The panel is served from `custom_components/gitea_marketplace/frontend/` as it is: no build step, no framework, no packages. It uses Home Assistant's theme variables for its colours, and talks to Home Assistant only through the WebSocket commands in `websocket.py`. Every file of it is served under `/gitea_marketplace_static/<version>/`, so after an update every module (not only the entry module) has a new URL: a browser never mixes cached files of two versions, and the files may be cached as long as the browser likes.
 
 All text that comes from a repository (names, descriptions, release notes) is escaped before it is shown, and only http and https links are made clickable. Release notes and blueprint descriptions are Markdown, rendered by `lib/markdown.js` (written for the panel, no packages): it escapes every character first, so raw HTML shows as text, HTML comments are dropped, links are made only through `safeUrl`, and images become links rather than being loaded.
+
+A README goes through the same renderer with a `Readme` object (`lib/readme.js`), which makes its links, images and heading ids and turns on the rules for files: a line break is a space, reference links, underlined headings, indented code, alerts and HTML. The HTML is never passed on: `lib/readme-html.js` writes each tag on its list anew with the few attributes it knows, leaves out tags such as `<iframe>`, and shows anything else as text. Each image starts as a link with `data-image`; `components/readme.js` asks `gitea_marketplace/readme/image` for it. `readme.py` answers only for files of that repository (a path from its root, or a full link to it on its own server), refuses `..`, and recognises images by their content. The README has its own element that the panel moves along when it redraws, so its images don't load again.
 
 ## The icon and logo
 

@@ -194,6 +194,10 @@ class GiteaClient:
         """
         return gitea_file(self.base_url, url)
 
+    def files_url(self, repository_url: str, ref: str, *, is_branch: bool) -> str:
+        """The web address of a repository's files at a branch or tag, ending in a slash."""
+        return f"{repository_url}/src/{'branch' if is_branch else 'tag'}/{_quote_path(ref)}/"
+
     @property
     def _headers(self) -> dict[str, str]:
         return {

@@ -30,6 +30,7 @@ from .icons import png_data_url
 from .installer import ExistingInstallationError, HaMarketplaceManagedError, InstallError
 from .manager import GiteaMarketplace, IntegrationLocation
 from .models import InstallRecord, Integration, Repository, integration_id
+from .readme import async_read_image, async_read_readme
 from .repository import download_totals, pending_update
 from .version import is_newer
 
@@ -45,6 +46,8 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_integrations,
         ws_integration,
         ws_icon,
+        ws_readme,
+        ws_readme_image,
         ws_blueprints,
         ws_blueprint_update,
         ws_blueprint_install,
@@ -535,6 +538,42 @@ async def ws_icon(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     else:
         icon = await marketplace.icons.async_icon(location)
     connection.send_result(msg["id"], {"icon": icon})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {probatio.Required("type"): f"{PREFIX}/readme", probatio.Required("integration_id"): str}
+)
+@websocket_api.async_response
+async def ws_readme(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The README of an item's repository at the version on offer, or null when it has none."""
+    location = _marketplace(hass).find_integration(msg["integration_id"])
+    if location is None:
+        connection.send_error(msg["id"], "not_found", "Unknown integration")
+        return
+    try:
+        readme = await async_read_readme(location)
+    except GiteaError as err:
+        connection.send_error(msg["id"], "readme_failed", str(err))
+        return
+    connection.send_result(msg["id"], {"readme": readme})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{PREFIX}/readme/image",
+        probatio.Required("integration_id"): str,
+        # A path from the repository's root, or a full link (see readme.repository_image).
+        probatio.Required("source"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_readme_image(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """An image in a README as a data: URL, or null when it isn't one of the repository's files."""
+    location = _marketplace(hass).find_integration(msg["integration_id"])
+    image = await async_read_image(location, msg["source"]) if location is not None else None
+    connection.send_result(msg["id"], {"image": image})
 
 
 def _blueprint_summary(tracked: TrackedBlueprint, source_of: tuple[str | None, str]) -> dict[str, Any]:

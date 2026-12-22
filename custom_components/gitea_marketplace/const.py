@@ -96,6 +96,10 @@ BRAND_ICON_PATH: Final = "brand/icon.png"
 # Where a card's or theme's repository can keep its icon, in the order tried.
 REPOSITORY_ICON_PATHS: Final = ("icon.png", BRAND_ICON_PATH)
 MAX_ICON_BYTES: Final = 512 * 1024
+# The README on the details page and each image in it (readme.py). A larger
+# README is refused; a larger image stays a link.
+MAX_README_BYTES: Final = 512 * 1024
+MAX_README_IMAGE_BYTES: Final = 5 * 1024 * 1024
 # Pictures of the update entities, shown in Settings > Updates (icons.py).
 # An integration shows its own brand icon, or the integration picture when it
 # has none; a blueprint shows the blueprint picture. Both pictures ship in

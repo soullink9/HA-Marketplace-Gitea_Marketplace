@@ -2,6 +2,16 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.21.6
+
+- **The details page shows the repository's README.** Unfold **README** below the releases to read what an integration, card or theme does and how to set it up, before installing it. It is read only when you open it, at the version on offer, so the details open as fast as before. Screenshots and logos stored in the repository show in place, also from a private repository: Home Assistant fetches them, not your browser. Images from other sites, such as badges, are links, so opening a README tells no other site about you. See [README](docs/Usage.md#readme).
+- **Fixed:** an image inside a link in release notes (a badge, usually) showed as raw Markdown. It now shows its description, as a link.
+
+### Repository
+
+- New `readme.py` and the WebSocket commands `gitea_marketplace/readme` and `gitea_marketplace/readme/image`; `GiteaClient.files_url` (and GitHub's) gives the web address relative links are completed with. Images are recognised by their content (PNG, JPEG, GIF, WebP, SVG; at most 5 MB) and only read from the item's own repository.
+- Panel: `lib/readme.js` (links, images, heading ids), `lib/readme-html.js` (the HTML allowed in a README) and `components/readme.js`. `lib/markdown.js` takes a `readme` object for the rules that differ from release notes. The search for the end of a link or emphasis stops after 2,000 characters.
+
 ## 2026.12.21.5
 
 - **Check for updates no longer waits long for a server that doesn't answer.** Pressing the button used to give a silent server three tries of 30 seconds, about a minute and a half before the check could end. It now gets 10 seconds, and after two requests in a row without an answer the rest of that server is skipped. Its integrations keep their last known state, and the other servers are not affected. The scheduled check is as patient as before.

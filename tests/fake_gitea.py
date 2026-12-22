@@ -149,6 +149,9 @@ class FakeGitea:
     def file_from_url(self, url: str) -> tuple[str, str, str, str] | None:
         return gitea_file(self.base_url, url)
 
+    def files_url(self, repository_url: str, ref: str, *, is_branch: bool) -> str:
+        return f"{repository_url}/src/{'branch' if is_branch else 'tag'}/{ref}/"
+
     def add(self, repo: FakeRepo) -> FakeRepo:
         self.repos[repo.full_name.lower()] = repo
         return repo

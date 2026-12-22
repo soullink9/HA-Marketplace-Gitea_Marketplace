@@ -65,6 +65,8 @@ Gitea Marketplace also shows a card's or theme's own icon, `icon.png` in the rep
 | `persistent_directory` | A directory inside the integration kept across updates | Supported. It is copied from the old installation into the new one. |
 | `country`, `hacs`, `render_readme` | Home Assistant Marketplace store settings | Ignored; they don't affect installation. |
 
+The README is shown on the details page at the version on offer, without the sections between `<!-- ha-marketplace:exclude-start -->` and `<!-- ha-marketplace:exclude-end -->`, as in the Home Assistant Marketplace. Images from outside the repository are links there (see [README](Usage.md#readme)).
+
 ## Versions and releases
 
 | Convention | Home Assistant Marketplace | Gitea Marketplace |

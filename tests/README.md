@@ -20,6 +20,7 @@ without a browser or npm packages. See [CONTRIBUTING.md](../CONTRIBUTING.md#chec
 | `test_sources.py` | One integration in several repositories (a Gitea repository and its GitHub mirror): one row, picking and switching the source; download counts |
 | `test_ha_marketplace.py` | Recognising integrations the Home Assistant Marketplace manages, its updates for them, and newer versions in any of their repositories |
 | `test_icons.py` | Icons of integrations, cards and themes for the panel, from disk or the repository, with size limits; card and theme update pictures |
+| `test_readme.py` | The README on the details page: which file, which version, its images, and that nothing outside the repository is read |
 | `test_websocket.py` | The panel's WebSocket commands, confirmations, that no token is ever sent and that there are no settings commands |
 | `test_repairs.py` | The Restart button of the "Restart required" repair |
 | `test_diagnostics.py` | Diagnostics leave out the token, the server's address and the account |
@@ -27,5 +28,5 @@ without a browser or npm packages. See [CONTRIBUTING.md](../CONTRIBUTING.md#chec
 | `test_brand.py` | The brand icons' sizes |
 | `test_quality_scale.py` | `quality_scale.yaml` lists every quality scale rule up to Platinum, each done or exempt with a reason |
 | `test_release.py` | Release scripts (tag rules, notes, the zip, planning GitHub releases, publishing against a fake Gitea), version and minimum Home Assistant agreement, and the workflows' rules: no telemetry, bash, no actions on Gitea, pinned actions |
-| `frontend/*.test.mjs` | One file per panel module: the Integrations and Blueprints tabs, sections and search, the address bar route for Back and Forward, details, confirmations, release list, icons, loading and running changes, focus in dialogs |
+| `frontend/*.test.mjs` | One file per panel module: the Integrations and Blueprints tabs, sections and search, the address bar route for Back and Forward, details, confirmations, release list, READMEs (links, images, safe HTML), icons, loading and running changes, focus in dialogs |
 | `frontend/fixtures.mjs` | Integration and blueprint data and helpers shared by the panel tests |

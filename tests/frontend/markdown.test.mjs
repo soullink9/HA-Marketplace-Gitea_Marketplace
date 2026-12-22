@@ -65,3 +65,10 @@ test("raw HTML is shown as text, comments dropped", () => {
   assert.ok(!html.includes("hidden"));
   assert.ok(html.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"));
 });
+
+test("an image inside a link shows its description", () => {
+  assert.equal(
+    renderMarkdown("[![build](https://x.org/b.svg)](https://x.org/ci)"),
+    '<p><a href="https://x.org/ci" target="_blank" rel="noopener noreferrer">build</a></p>',
+  );
+});

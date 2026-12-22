@@ -16,6 +16,7 @@ import { KIND_CARD, KIND_INTEGRATION, KIND_THEME, kindInfo, kindOf, kindOfTab, o
 import { confirmDialog } from "./components/confirm-dialog.js";
 import { integrationDetails } from "./components/integration-details.js";
 import { iconForDetails } from "./components/icon.js";
+import { ReadmeText } from "./components/readme.js";
 import { checkLabel, integrationsView } from "./views/integrations.js";
 import { availableDetails, blueprintDetails, blueprintsView } from "./views/blueprints.js";
 import { queryFromView, viewFromQuery } from "./lib/route.js";
@@ -85,6 +86,8 @@ class GiteaMarketplacePanel extends HTMLElement {
       loadFailed: false,
       // The technical details of a details page are unfolded.
       factsOpen: false,
+      // The integration id whose README is unfolded.
+      readmeOpen: null,
       // "Check for updates" is running: false, or its progress { done, total }.
       // Unlike busy, the panel stays usable.
       checking: false,
@@ -110,8 +113,12 @@ class GiteaMarketplacePanel extends HTMLElement {
     this.shadowRoot.addEventListener("change", (event) => this._onInput(event));
     // Whether a <details> is unfolded; its toggle event doesn't bubble.
     this.shadowRoot.addEventListener("toggle", (event) => {
-      if (event.target.dataset && "facts" in event.target.dataset) {
-        this.state.factsOpen = event.target.open;
+      const { open, dataset } = event.target;
+      if (dataset && "facts" in dataset) {
+        this.state.factsOpen = open;
+      } else if (dataset && "readme" in dataset) {
+        this.state.readmeOpen = open ? dataset.readme : null;
+        this._placeReadme();
       }
     }, true);
     this.shadowRoot.addEventListener("keydown", (event) => this._onKeyDown(event));
@@ -738,6 +745,18 @@ class GiteaMarketplacePanel extends HTMLElement {
       case "rollback":
         this._askToRollBack(this._integration(id));
         break;
+      case "readme-anchor": {
+        // A link to one of the README's own headings.
+        event.preventDefault();
+        const heading = this.shadowRoot.getElementById(target.dataset.anchor);
+        if (heading) {
+          heading.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        break;
+      }
+      case "reload-readme":
+        await this._readme.load();
+        break;
       case "reload":
         await this._load();
         await this._applyView(viewFromQuery(window.location.search));
@@ -788,7 +807,11 @@ class GiteaMarketplacePanel extends HTMLElement {
     const { working, factsOpen } = this.state;
     if (this.state.selected && this.state.details[this.state.selected]) {
       const details = this.state.details[this.state.selected];
-      return integrationDetails(details, iconForDetails(this.state.icons, details), this.state.pickedRefs[details.id], { working, factsOpen });
+      return integrationDetails(details, iconForDetails(this.state.icons, details), this.state.pickedRefs[details.id], {
+        working,
+        factsOpen,
+        readmeOpen: this.state.readmeOpen === details.id,
+      });
     }
     const blueprint = this.state.selectedBlueprint
       && this.state.blueprints.find((item) => item.key === this.state.selectedBlueprint);
@@ -841,6 +864,7 @@ class GiteaMarketplacePanel extends HTMLElement {
     const main = this.shadowRoot.querySelector("main");
     main.className = this.state.busy ? "busy" : "";
     main.innerHTML = this._content();
+    this._placeReadme();
     if (this.state.working) {
       for (const action of CHANGE_ACTIONS) {
         for (const button of this.shadowRoot.querySelectorAll(`[data-action="${action}"]`)) {
@@ -850,6 +874,27 @@ class GiteaMarketplacePanel extends HTMLElement {
     }
     this._focus(focusedElement, caret);
     this._renderDialog(focusedElement);
+  }
+
+  /**
+   * Put the README in its section when that is unfolded, reading it the
+   * first time (and again once another version is on offer). The last one
+   * shown is kept, so a redraw or going back doesn't read it again.
+   */
+  _placeReadme() {
+    const section = this.shadowRoot.querySelector("[data-readme]");
+    if (!section || this.state.readmeOpen !== section.dataset.readme) {
+      return;
+    }
+    const { readme: id, version } = section.dataset;
+    const isNew = !this._readme || !this._readme.isOf(id, version);
+    if (isNew) {
+      this._readme = new ReadmeText(() => this._hass, id, version);
+    }
+    section.querySelector(".readme-body").replaceChildren(this._readme.element);
+    if (isNew) {
+      this._readme.load();
+    }
   }
 
   _focus(selector, caret = null) {

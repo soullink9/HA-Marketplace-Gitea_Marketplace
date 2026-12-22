@@ -6,7 +6,7 @@ Gitea Marketplace needs no account anywhere, sends no usage data and has no trac
 
 | Sent to | What is sent | Why | How often |
 |---|---|---|---|
-| Your Gitea server (the address you entered) | Your access token, in the `Authorization` header; requests for repositories, releases, tags, files and archives | Listing what can be installed, checking for updates, downloading an integration you chose to install, reading its icon | On the update interval (default once a day), when you press **Check for updates**, and when you install or open an integration in the panel |
+| Your Gitea server (the address you entered) | Your access token, in the `Authorization` header; requests for repositories, releases, tags, files and archives | Listing what can be installed, checking for updates, downloading an integration you chose to install, reading its icon, and its README with the images in it | On the update interval (default once a day), when you press **Check for updates**, and when you install or open an integration, or unfold its README, in the panel |
 | GitHub's API, `api.github.com` (only if you add a GitHub account) | Your GitHub access token, in the `Authorization` header; requests for repositories, releases, tags, files and archives | The same as for a Gitea server, for that account's repositories | The same as for a Gitea server |
 | GitHub's download hosts (`codeload.github.com`, and the storage release attachments live on), only with a GitHub account | The download request GitHub redirects to, **without** your token (GitHub signs the link itself) | Downloading the archive or attachment of an integration you install or update | When you install or update an integration from GitHub |
 | Object storage your Gitea server redirects release attachments to (only if Gitea is set up that way) | The download request, **without** your token | Downloading a release attachment (`zip_release` integrations) | When you install or update such an integration |
@@ -16,6 +16,8 @@ Gitea Marketplace needs no account anywhere, sends no usage data and has no trac
 To ask less of each server, answers that say how to check for changes (an `ETag` or `Last-Modified` header) are kept in Home Assistant's memory, at most 16 MB per server or account, and the next request for the same thing sends `If-None-Match` / `If-Modified-Since` instead of reading it again. They are never written to disk and are gone after a restart. Downloads are never kept.
 
 Release notes and blueprint descriptions can hold images; the panel shows them as links and never loads them, so opening an integration's details asks no image host anything.
+
+A README is read only when you unfold it. Images in it that are files of the same repository are fetched by Home Assistant, from the Gitea server or GitHub the repository is on, and handed to the panel as image data. All others (badges, images on other sites) stay links. So unfolding a README contacts nobody but that server, and your browser contacts only your Home Assistant.
 
 The icons of integrations, cards and themes are fetched by Home Assistant from your Gitea server or GitHub (or, for an installed integration, read from `custom_components`) and handed to the panel as image data, so your browser asks no outside icon service, such as Home Assistant's brands server, which would learn which integrations you look at. The icons of the update entities in **Settings → Updates** come from your Home Assistant too: the installed integration's own `brand/icon.png`, the icon Home Assistant read from the card's or theme's repository, or a picture that ships with Gitea Marketplace, through a signed link that works only while Home Assistant runs. Nothing is asked of Home Assistant's brands server for them.
 
@@ -80,6 +82,7 @@ An integration runs inside Home Assistant with full access to it, and a dashboar
 - A directory in `custom_components` that Gitea Marketplace didn't install, or installed from another repository, is not replaced without confirmation.
 - An integration the Home Assistant Marketplace manages is not installed over at all, unless you take control of it after a not-recommended warning. The Home Assistant Marketplace's own data (`.storage/marketplace.repositories`) and the state of its update entities, which tell the panel which of these integrations have an update there, are only read, never changed.
 - Icons are shown only when they are PNG files of at most 512 KB, as data from Home Assistant, never as a link the repository chooses.
+- A README is third-party text: every character is escaped, only a short list of HTML tags is written anew without the author's scripts, styles or handlers, and links lead only to http and https addresses. Its images are shown only when they are image files of that same repository (at most 5 MB), as data from Home Assistant.
 - Updates keep a backup and roll back when they fail.
 - Downloaded code is never imported or run, and no shell commands are used. Home Assistant loads the code only after you restart it.
 - Install records track which repository each integration came from.

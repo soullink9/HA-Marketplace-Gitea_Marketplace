@@ -1,11 +1,13 @@
 // The details view of one integration: what it is, its versions, links and
 // the install and update controls first, then its releases (one at a time,
-// see release-list.js), and the technical details folded away at the end.
+// see release-list.js), and the README and the technical details folded away
+// at the end.
 
 import { downloadsText, escapeHtml, factsCard, link, actionButton, safeUrl, workingLabel } from "../lib/html.js";
 import { badges, cardActions, statusText } from "./status.js";
 import { integrationIcon } from "./icon.js";
 import { haMarketplaceButton, isWorkingOn, updatesInHaMarketplace } from "./integration-list.js";
+import { readmeCard } from "./readme.js";
 import { releaseList } from "./release-list.js";
 import { haMarketplaceUpdate } from "../lib/filter.js";
 import { KIND_CARD, KIND_THEME, kindOf } from "../lib/kinds.js";
@@ -242,10 +244,10 @@ function detailSummary(details) {
 /**
  * The details page. `pickedRef` is the version picked in the Releases
  * drop-down; without one, the release on offer is shown. `working` is the
- * change running now (see isWorkingOn) and `factsOpen` whether the
- * technical details are unfolded.
+ * change running now (see isWorkingOn) and `factsOpen` and
+ * `readmeOpen` whether the technical details and the README are unfolded.
  */
-export function integrationDetails(details, icon = null, pickedRef = null, { working = null, factsOpen = false } = {}) {
+export function integrationDetails(details, icon = null, pickedRef = null, { working = null, factsOpen = false, readmeOpen = false } = {}) {
   const facts = [
     ...kindFacts(details),
     ["Repository", link(details.repository_url, details.repository)],
@@ -290,6 +292,7 @@ export function integrationDetails(details, icon = null, pickedRef = null, { wor
       ${sourcesCard(details)}
       <h3 class="section-title">Releases</h3>
       ${releaseList(details, pickedRef)}
+      ${readmeCard(details, readmeOpen)}
       ${factsCard(facts, factsOpen)}
     </section>`;
 }

@@ -2,7 +2,7 @@
 // they work on, so the tests can pass plain objects.
 
 // What tells one control from another when the panel is redrawn.
-const IDENTITY = ["action", "input", "id", "key", "ref", "tab"];
+const IDENTITY = ["action", "input", "id", "key", "ref", "tab", "anchor"];
 
 /**
  * A selector that finds the same control after a redraw, from its data
