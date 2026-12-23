@@ -2,6 +2,18 @@
 
 Every release of Gitea Marketplace, newest first. Versions are release dates (`2026.11.29`, and `2026.11.29.2` for a second release that day); releases before 2026.11.29 used `0.x.y` numbers.
 
+## 2026.12.23
+
+- **The Blueprints tab shows every blueprint in your repositories that isn't installed.** Until now **Not installed** only listed the neighbours of a blueprint you had already installed; a repository you had nothing from was never looked at. Now every repository of your Gitea servers and GitHub accounts is searched, private ones too, and each blueprint found has an **Install** button. A repository mirrored from Gitea to GitHub shows its blueprints once, and not at all once they are installed. See [Blueprints that are not installed yet](docs/Usage.md#blueprints-that-are-not-installed-yet).
+- A Gitea server or GitHub account you add shows its blueprints right away instead of after the next check, and they go when you remove it.
+- **Fixed:** with two accounts on the same server, a blueprint in a private repository was read with the first account's token, even when only the second one can read it.
+
+### Repository
+
+- `blueprints.py`: `async_discover` searches `SearchedRepository` objects, from the coordinators' `async_listed_repositories` and from the followed links; `without_copies` merges mirrors by content or by owner, repository and path. Repositories without blueprints are remembered with their `updated_at`/`pushed_at` and not listed again until that changes.
+- `coordinator.py`: `_async_update_data` is split into listing (`_async_repositories_to_scan`) and scanning (`_async_scan_repositories`), and keeps the list in `listed_repositories`.
+- New limit: at most 100 folders per repository are searched for blueprints. Files and folders starting with a dot are skipped.
+
 ## 2026.12.21.7
 
 - **The top of the details page is no longer squished.** On a tablet, an unfolded phone or a narrow window, Update, Roll back and Remove took more than half the width and pressed the description into a narrow column. The text now keeps a readable width, and buttons that don't fit next to it go below it. The details of blueprints change the same way.

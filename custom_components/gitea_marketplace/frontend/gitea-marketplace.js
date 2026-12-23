@@ -63,7 +63,7 @@ class GiteaMarketplacePanel extends HTMLElement {
       integrations: [],
       // Followed blueprints (see blueprints.py); empty when turned off.
       blueprints: [],
-      // Blueprints in the repositories of the followed ones that are not saved here.
+      // Blueprints found in the repositories that are not saved here.
       availableBlueprints: [],
       blueprintsEnabled: true,
       details: {},

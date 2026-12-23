@@ -92,7 +92,7 @@ class GitHubClient(GiteaClient):
 
         Without a token it reads public repositories only, as anyone may
         (GitHub allows 60 such requests an hour); used to look for more
-        blueprints next to a followed one on a public GitHub link.
+        blueprints in the repository of one followed from a public GitHub link.
         """
         super().__init__(session, GITHUB_URL, token or "")
         self._api_url = GITHUB_API_URL

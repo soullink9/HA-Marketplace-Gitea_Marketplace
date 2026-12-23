@@ -108,6 +108,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigEn
         # fetching the sources never slows down the start, and every
         # blueprint domain (automation, script, ...) is loaded by then.
         entry.async_on_unload(async_at_started(hass, check_blueprints))
+    elif marketplace.blueprints is not None and hass.is_running:
+        # A server added later: search its repositories for blueprints now
+        # instead of on the next check.
+        entry.async_create_background_task(
+            hass, marketplace.blueprints.async_refresh(), "gitea_marketplace search for blueprints"
+        )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Changed options take effect without an update listener: the options
@@ -122,7 +128,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: GiteaMarketplaceConfigE
     if unloaded:
         marketplace: GiteaMarketplace = hass.data[DOMAIN]
         marketplace.coordinators.pop(entry.entry_id, None)
-        if marketplace.blueprints is not None and marketplace.blueprints.config_entry is entry:
-            await marketplace.blueprints.async_shutdown()
-            marketplace.blueprints = None
+        if marketplace.blueprints is not None:
+            if marketplace.blueprints.config_entry is entry:
+                await marketplace.blueprints.async_shutdown()
+                marketplace.blueprints = None
+            else:
+                marketplace.blueprints.forget_server(entry.entry_id)
     return unloaded

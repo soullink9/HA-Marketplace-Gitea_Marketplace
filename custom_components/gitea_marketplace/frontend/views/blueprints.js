@@ -1,8 +1,8 @@
 // Blueprints: every saved blueprint Gitea Marketplace follows (one with a
 // source link), in a section per kind (automation, script, template), those
-// with an update first; under "Not installed", the other blueprints found
-// in the repositories of the followed ones, with an Install button; and the
-// details of one. A followed blueprint is named by its key
+// with an update first; under "Not installed", the blueprints found in
+// the repositories of the servers set up here and of the followed ones, with
+// an Install button; and the details of one. A followed blueprint is named by its key
 // ("automation/<path>"), one not installed by its source link.
 
 import { actionButton, escapeHtml, factsCard, link, workingLabel } from "../lib/html.js";
@@ -126,15 +126,15 @@ export function blueprintsView(state) {
   const available = (state.availableBlueprints || []).filter((item) => matches(item, state.search));
   if (shown.length === 0 && available.length === 0) {
     const empty =
-      (state.blueprints || []).length === 0
-        ? "No followed blueprints yet. Blueprints imported from a link (Settings &gt; Automations &amp; scenes &gt; Blueprints &gt; Import) show up here."
+      (state.blueprints || []).length + (state.availableBlueprints || []).length === 0
+        ? "No blueprints yet. Blueprints in your repositories show up here to install, and so do the ones you import from a link (Settings &gt; Automations &amp; scenes &gt; Blueprints &gt; Import)."
         : "No blueprints match the search.";
     return `${toolbar(state.search, state.checking)}<div class="empty-state"><p>${empty}</p></div>`;
   }
   if (available.length === 0) {
     return `${toolbar(state.search, state.checking)}${kindSections(shown, blueprintRow, state.working)}`;
   }
-  // Installed first, then what else the followed repositories have.
+  // Installed first, then what else the repositories have.
   const installed = shown.length
     ? `<h2 class="group-title">Installed</h2>${kindSections(shown, blueprintRow, state.working)}`
     : "";

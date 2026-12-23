@@ -28,12 +28,12 @@ file link), and shown in the panel and as the update entity's picture.
 Only PNG files up to MAX_ICON_BYTES count; without one the blueprint keeps
 the generic blueprint picture.
 
-The repositories of the followed blueprints are also searched for other
-blueprints, which the panel offers to install (see async_discover): in the
-folder tree the followed file lives in (blueprints/ in a repository laid
-out as blueprints/<name>/<name>.yaml), at the same branch or tag. Installing
-one saves it the way an import does, with a source_url, so it is followed
-from then on.
+Blueprints that are not installed yet are looked for too, and the panel
+offers to install them (see async_discover). Two kinds of repositories are
+searched: every repository of the servers set up here (the same list the
+integrations are found in), and the repositories of the followed blueprints
+wherever they are. Installing one saves it the way an import does, with a
+source_url, so it is followed from then on.
 """
 
 import asyncio
@@ -73,9 +73,11 @@ from .const import (
 )
 from .github import GITHUB_RAW_HOST, GitHubClient, github_file
 from .icons import accepted_png
+from .models import repository_id
 from .version import is_newer
 
 if TYPE_CHECKING:
+    from .coordinator import GiteaMarketplaceCoordinator
     from .manager import GiteaMarketplace
 
 _LOGGER = logging.getLogger(__name__)
@@ -83,9 +85,12 @@ _LOGGER = logging.getLogger(__name__)
 # How many sources are fetched at the same time.
 PARALLEL_FETCHES = 4
 
-# Searching a repository for more blueprints: how deep below the top folder
-# of a followed blueprint, how many YAML files at most, and how large one may be.
+# Searching a repository for blueprints: the top folders that hold them, how
+# deep below a top folder, how many folders and YAML files at most, and how
+# large a file may be.
+BLUEPRINT_FOLDERS = ("blueprints", "blueprint")
 DISCOVERY_DEPTH = 2
+DISCOVERY_MAX_FOLDERS = 100
 DISCOVERY_MAX_FILES = 200
 MAX_BLUEPRINT_BYTES = 256 * 1024
 
@@ -310,9 +315,15 @@ def describe_source(url: str, server: tuple[str, str, str] | None = None) -> tup
     return None, site
 
 
+# A repository on its server, and the ref: (base URL, owner, name, ref).
+type RepositoryKey = tuple[str, str, str, str]
+# What tells that two blueprints are the same one (see without_copies).
+type Identity = tuple[str, ...]
+
+
 @dataclass(slots=True)
 class AvailableBlueprint:
-    """A blueprint in the repository of a followed one that is not saved here yet."""
+    """A blueprint in a searched repository that is not saved here yet."""
 
     # The link it is installed from, and followed by afterwards.
     source_url: str
@@ -322,11 +333,19 @@ class AvailableBlueprint:
     path: str
     copy: BlueprintCopy
     icon: bytes | None = None
+    # The config entry whose token reads the repository; None for public GitHub.
+    entry_id: str | None = None
+    on_github: bool = False
 
     @property
     def domain(self) -> str:
         """automation, script or template."""
         return self.copy.domain
+
+    @property
+    def identities(self) -> set[Identity]:
+        """What it is recognised by in another repository, or as an installed one."""
+        return {blueprint_place(self.owner, self.repository, self.path), blueprint_content(self.copy)}
 
     @property
     def target_path(self) -> str:
@@ -335,33 +354,84 @@ class AvailableBlueprint:
 
 
 @dataclass(slots=True, frozen=True)
-class RepositoryFile:
-    """A file in a repository at a ref, reached through a client, and the link prefix of its files."""
+class SearchedRepository:
+    """A repository at a ref, reached through a client, and the link prefix of its files."""
 
     client: GiteaClient
     owner: str
-    repository: str
+    name: str
     ref: str
-    path: str
     # The source_url of a file is link_prefix + its path.
     link_prefix: str
+    # The config entry whose token reads it; None for public GitHub.
+    entry_id: str | None
 
     @property
-    def repository_key(self) -> tuple[str, str, str, str]:
+    def key(self) -> RepositoryKey:
         """The repository (on its server) and ref."""
-        return (self.client.base_url, self.owner.lower(), self.repository.lower(), self.ref)
+        return (self.client.base_url, self.owner.lower(), self.name.lower(), self.ref)
 
-    @property
-    def search_root(self) -> tuple[str, int]:
-        """The folder searched for more blueprints, and how deep.
+    def source_url(self, path: str) -> str | None:
+        """The link to a file, or None if it would not lead back to that file.
 
-        The top folder of the file (blueprints for blueprints/lights/lights.yaml),
-        or the repository root, only its own files, for a file at the root.
+        A branch with a slash in its name or a "#" in a path can't be told
+        apart in a link, so a blueprint there could never be followed.
         """
-        parts = PurePosixPath(self.path).parts
-        if len(parts) == 1:
-            return "", 0
-        return parts[0], DISCOVERY_DEPTH
+        url = self.link_prefix + path
+        return url if self.client.file_from_url(url) == (self.owner, self.name, self.ref, path) else None
+
+
+def top_folder(path: str) -> str:
+    """The first folder of a file's path, or "" for a file at the root."""
+    parts = PurePosixPath(path).parts
+    return parts[0] if len(parts) > 1 else ""
+
+
+def holds_blueprints(repository: str, folder: str) -> bool:
+    """Whether a top folder of a repository nothing is followed from is worth searching.
+
+    A folder named blueprints, or any folder of a repository that has
+    "blueprint" in its name.
+    """
+    return folder.lower() in BLUEPRINT_FOLDERS or "blueprint" in repository.lower()
+
+
+def blueprint_place(owner: str, repository: str, path: str) -> Identity:
+    """Identifies a repository file by its place, on whichever server and at whichever ref."""
+    return ("place", owner.lower(), repository.lower(), path)
+
+
+def blueprint_content(copy: BlueprintCopy) -> Identity:
+    """Identifies a blueprint by its content, wherever it is."""
+    return ("content", copy.fingerprint)
+
+
+def without_copies(found: list[AvailableBlueprint], installed: set[Identity]) -> dict[str, AvailableBlueprint]:
+    """The blueprints to offer, by source_url: none that is installed, and each only once.
+
+    A repository mirrored from Gitea to GitHub holds the same blueprints
+    twice. Two are the same when their content is, or when they are the
+    same file of a repository with the same owner and name (one of the two
+    may be behind). Of those the newest version is offered, else the one on
+    Gitea.
+    """
+    offered: list[AvailableBlueprint] = []
+    position: dict[Identity, int] = {}
+    for item in sorted(found, key=lambda item: item.on_github):
+        identities = item.identities
+        if identities & installed:
+            continue
+        index = next((position[identity] for identity in identities if identity in position), None)
+        if index is None:
+            index = len(offered)
+            offered.append(item)
+        else:
+            version, other = item.copy.declared_version, offered[index].copy.declared_version
+            if version and other and is_newer(version, other):
+                offered[index] = item
+        for identity in identities:
+            position.setdefault(identity, index)
+    return {item.source_url: item for item in offered}
 
 
 def _parse_blueprint(content: bytes | None) -> Blueprint | None:
@@ -416,7 +486,10 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
         self.available: dict[str, AvailableBlueprint] = {}
         # Parsed repository files by (repository key, path, blob sha): None
         # when a file is not a blueprint. A file is only read again when it changes.
-        self._file_cache: dict[tuple[tuple[str, str, str, str], str, str], AvailableBlueprint | None] = {}
+        self._file_cache: dict[tuple[RepositoryKey, str, str], AvailableBlueprint | None] = {}
+        # Repositories the last search found no blueprint in -> when they last
+        # changed. They are not searched again until that differs.
+        self._without_blueprints: dict[RepositoryKey, tuple[Any, ...]] = {}
         # Reads public GitHub repositories without a token, made on first use.
         self._public_github: GiteaClient | None = None
 
@@ -435,11 +508,14 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
             return self.data or {}
 
         saved: dict[str, TrackedBlueprint] = {}
+        # What is installed, so it isn't offered as well.
+        installed: set[Identity] = set()
         for domain, domain_blueprints in domains.items():
             found = await domain_blueprints.async_get_blueprints()
             for path, blueprint in found.items():
                 if not isinstance(blueprint, Blueprint):
                     continue  # failed to load; Home Assistant reports it
+                installed.add(blueprint_content(BlueprintCopy(blueprint.data)))
                 source_url = blueprint.metadata.get("source_url")
                 if not source_url:
                     continue  # made by hand: nothing to follow
@@ -483,7 +559,7 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
             tracked.source = result
             tracked.problem = self._install_problem(tracked)
 
-        self.available = await self.async_discover(saved, domains)
+        self.available = await self.async_discover(saved, installed, domains)
         return saved
 
     def _install_problem(self, tracked: TrackedBlueprint) -> str | None:
@@ -572,109 +648,200 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
         return None
 
     # ------------------------------------------------------------------
-    # More blueprints in the repositories of the followed ones
+    # Blueprints that are not installed yet
     # ------------------------------------------------------------------
 
-    def _repository_file(self, url: str) -> RepositoryFile | None:
-        """The repository file a source_url points at, if its repository can be read.
+    def _repository_file(self, url: str) -> tuple[SearchedRepository, str] | None:
+        """The repository a source_url points into and the file's path, if it can be read.
 
         On a server set up here, through its client and token; a public GitHub
         link through GitHub's API without a token. Anything else can't be
         searched.
         """
-        found = self._server_source(url)
-        if found is None and (public := github_file(url)) is not None:
+        client: GiteaClient
+        entry_id: str | None = None
+        if (server := self._server_file(url)) is not None:
+            coordinator, (owner, name, ref, path) = server
+            client, entry_id = coordinator.client, coordinator.config_entry.entry_id
+        elif (public := github_file(url)) is not None:
             if self._public_github is None:
                 self._public_github = GitHubClient(async_get_clientsession(self.hass), None)
-            found = (self._public_github, *public)
-        if found is None:
+            client = self._public_github
+            owner, name, ref, path = public
+        else:
             return None
-        client, owner, name, ref, path = found
         if not url.endswith(path):
             return None
-        return RepositoryFile(client, owner, name, ref, path, url[: -len(path)])
+        return SearchedRepository(client, owner, name, ref, url[: -len(path)], entry_id), path
+
+    async def _listed_repositories(self) -> dict[RepositoryKey, tuple[SearchedRepository, tuple[Any, ...]]]:
+        """Every repository of the servers set up here, at its default branch, and when it last changed."""
+        listed: dict[RepositoryKey, tuple[SearchedRepository, tuple[Any, ...]]] = {}
+        for coordinator in list(self._marketplace.coordinators.values()):
+            client = coordinator.client
+            for data in (await coordinator.async_listed_repositories()).values():
+                owner, _, name = str(data.get("full_name") or "").partition("/")
+                ref = data.get("default_branch") or "main"
+                if not owner or not name:
+                    continue
+                # Built on the configured address, not the server's own idea
+                # of it (html_url), so the link is recognised afterwards.
+                prefix = client.files_url(f"{client.base_url}/{owner}/{name}", ref, is_branch=True)
+                repository = SearchedRepository(client, owner, name, ref, prefix, coordinator.config_entry.entry_id)
+                # GitHub notes a push in pushed_at, Gitea in updated_at.
+                listed.setdefault(repository.key, (repository, (data.get("updated_at"), data.get("pushed_at"))))
+        return listed
 
     async def async_discover(
-        self, saved: dict[str, TrackedBlueprint], domains: dict[str, DomainBlueprints]
+        self, saved: dict[str, TrackedBlueprint], installed: set[Identity], domains: dict[str, DomainBlueprints]
     ) -> dict[str, AvailableBlueprint]:
-        """Find the blueprints next to the followed ones that are not saved here.
+        """Find the blueprints that are not saved here, by source_url.
 
-        Each repository (at the followed ref) is searched once, from the top
-        folder of a followed file; a repository that can't be read is
-        skipped until the next check. Only valid blueprints of a domain
-        Home Assistant has loaded are offered.
+        Searched are the repositories of the servers set up here, at their
+        default branch, and those of the followed blueprints, at the
+        followed ref. Each is searched once: its root, the folders that
+        hold blueprints (see holds_blueprints) and the top folders of the
+        followed files. A repository that can't be read is skipped until
+        the next check. Only valid blueprints of a domain Home Assistant
+        has loaded are offered.
         """
-        roots: dict[tuple[tuple[str, str, str, str], str], RepositoryFile] = {}
-        installed: set[tuple[tuple[str, str, str, str], str]] = set()
+        followed: dict[RepositoryKey, tuple[SearchedRepository, set[str]]] = {}
         for tracked in saved.values():
+            if tracked.source is not None:
+                installed.add(blueprint_content(tracked.source))
             if (file := self._repository_file(tracked.source_url)) is None:
                 continue
-            installed.add((file.repository_key, file.path))
-            roots.setdefault((file.repository_key, file.search_root[0]), file)
+            repository, path = file
+            installed.add(blueprint_place(repository.owner, repository.name, path))
+            followed.setdefault(repository.key, (repository, set()))[1].add(top_folder(path))
+        listed = await self._listed_repositories()
 
         # Repositories are searched, and their files read, a few at a time.
         semaphore = asyncio.Semaphore(PARALLEL_FETCHES)
 
-        async def read(root: RepositoryFile, path: str, sha: str) -> AvailableBlueprint | None:
+        async def read(repository: SearchedRepository, path: str, sha: str) -> AvailableBlueprint | None:
             async with semaphore:
                 try:
-                    return await self._read_blueprint(root, path, sha)
+                    return await self._read_blueprint(repository, path, sha)
                 finally:
                     work_done()
 
-        async def search(root: RepositoryFile) -> list[AvailableBlueprint | None]:
+        async def search(
+            repository: SearchedRepository, folders: set[str], changed: tuple[Any, ...] | None
+        ) -> list[AvailableBlueprint]:
+            """The blueprints of one repository; changed is None for one no server here lists."""
             try:
                 async with semaphore:
-                    files = await self._list_yaml_files(root)
+                    files = await self._list_yaml_files(repository, folders, whole=changed is not None)
             except GiteaError as err:
-                _LOGGER.debug("Could not search %s/%s for blueprints: %s", root.owner, root.repository, err)
+                _LOGGER.debug("Could not search %s/%s for blueprints: %s", repository.owner, repository.name, err)
                 return []
-            wanted = [(path, sha) for path, sha in files if (root.repository_key, path) not in installed]
+            finally:
+                work_done()
+            wanted = [
+                (path, sha)
+                for path, sha in files
+                if blueprint_place(repository.owner, repository.name, path) not in installed
+            ]
             add_work(len(wanted))
-            return await asyncio.gather(*(read(root, path, sha) for path, sha in wanted))
+            results = await asyncio.gather(
+                *(read(repository, path, sha) for path, sha in wanted), return_exceptions=True
+            )
+            found: list[AvailableBlueprint] = []
+            complete = True
+            for (path, _sha), result in zip(wanted, results, strict=True):
+                if isinstance(result, GiteaError):
+                    # Tried again on the next check.
+                    _LOGGER.debug("Could not read %s%s: %s", repository.link_prefix, path, result)
+                    complete = False
+                elif isinstance(result, BaseException):
+                    raise result
+                elif result is not None:
+                    found.append(result)
+            # len(wanted): files skipped as installed are offered again once
+            # they are removed here, so such a repository is not empty.
+            if changed is not None and complete and not found and not folders and len(wanted) == len(files):
+                self._without_blueprints[repository.key] = changed
+            return found
 
-        available: dict[str, AvailableBlueprint] = {}
-        for found in await asyncio.gather(*(search(root) for root in roots.values())):
-            for item in found:
-                if item is not None and item.domain in domains:
-                    available[item.source_url] = item
-        return available
+        searches = []
+        for key, (repository, folders) in followed.items():
+            changed = listed[key][1] if key in listed else None
+            searches.append(search(listed[key][0] if key in listed else repository, folders, changed))
+        for key, (repository, changed) in listed.items():
+            unchanged = any(changed) and self._without_blueprints.get(key) == changed
+            if key not in followed and not unchanged:
+                self._without_blueprints.pop(key, None)
+                searches.append(search(repository, set(), changed))
+        add_work(len(searches))
 
-    async def _list_yaml_files(self, root: RepositoryFile) -> list[tuple[str, str]]:
-        """(path, blob sha) of the YAML files under the root folder, breadth first."""
-        folder, depth = root.search_root
-        queue = [(folder, 0)]
+        found = [item for items in await asyncio.gather(*searches) for item in items if item.domain in domains]
+        return without_copies(found, installed)
+
+    async def _list_yaml_files(
+        self, repository: SearchedRepository, folders: set[str], *, whole: bool
+    ) -> list[tuple[str, str]]:
+        """(path, blob sha) of the YAML files that can be blueprints, breadth first.
+
+        folders are the top folders of followed files ("" for the root).
+        With whole, the root and the folders that hold blueprints are
+        searched too. Hidden files and folders are left out.
+        """
+        queue = [""] if whole else sorted(folders)
         files: list[tuple[str, str]] = []
-        while queue and len(files) < DISCOVERY_MAX_FILES:
-            directory, level = queue.pop(0)
-            for entry in await root.client.list_directory(root.owner, root.repository, directory, root.ref):
+        folders_read = 0
+        while queue and len(files) < DISCOVERY_MAX_FILES and folders_read < DISCOVERY_MAX_FOLDERS:
+            directory = queue.pop(0)
+            folders_read += 1
+            level = len(PurePosixPath(directory).parts)
+            for entry in await repository.client.list_directory(
+                repository.owner, repository.name, directory, repository.ref
+            ):
                 path = str(entry.get("path") or "")
+                if not path or PurePosixPath(path).name.startswith("."):
+                    continue
                 if entry.get("type") == "file" and path.endswith((".yaml", ".yml")):
                     files.append((path, str(entry.get("sha") or "")))
-                elif entry.get("type") == "dir" and level < depth and path:
-                    queue.append((path, level + 1))
+                elif entry.get("type") == "dir" and (
+                    level <= DISCOVERY_DEPTH
+                    if directory
+                    else whole and (path in folders or holds_blueprints(repository.name, path))
+                ):
+                    queue.append(path)
         return files[:DISCOVERY_MAX_FILES]
 
-    async def _read_blueprint(self, root: RepositoryFile, path: str, sha: str) -> AvailableBlueprint | None:
-        """The blueprint in a repository file, or None if it is none (cached by blob sha)."""
-        cache_key = (root.repository_key, path, sha)
+    async def _read_blueprint(self, repository: SearchedRepository, path: str, sha: str) -> AvailableBlueprint | None:
+        """The blueprint in a repository file, or None if it is none (cached by blob sha).
+
+        Raises GiteaError when the file can't be read.
+        """
+        cache_key = (repository.key, path, sha)
         if sha and cache_key in self._file_cache:
             return self._file_cache[cache_key]
-        source_url = root.link_prefix + path
-        try:
-            content = await root.client.get_file(root.owner, root.repository, path, root.ref, MAX_BLUEPRINT_BYTES)
-        except GiteaError as err:
-            # Not cached: tried again on the next check.
-            _LOGGER.debug("Could not read %s: %s", source_url, err)
-            return None
         item: AvailableBlueprint | None = None
-        if (blueprint := _parse_blueprint(content)) is not None:
-            blueprint.update_metadata(source_url=source_url)
-            item = AvailableBlueprint(source_url, root.owner, root.repository, path, BlueprintCopy(blueprint.data))
-            item.icon = await self.async_fetch_icon(source_url)
+        if (source_url := repository.source_url(path)) is not None:
+            content = await repository.client.get_file(
+                repository.owner, repository.name, path, repository.ref, MAX_BLUEPRINT_BYTES
+            )
+            if (blueprint := _parse_blueprint(content)) is not None:
+                blueprint.update_metadata(source_url=source_url)
+                item = AvailableBlueprint(
+                    source_url,
+                    repository.owner,
+                    repository.name,
+                    path,
+                    BlueprintCopy(blueprint.data),
+                    entry_id=repository.entry_id,
+                    on_github=isinstance(repository.client, GitHubClient),
+                )
+                item.icon = await self.async_fetch_icon(source_url)
         if sha:
             self._file_cache[cache_key] = item
         return item
+
+    def forget_server(self, entry_id: str) -> None:
+        """Stop offering the blueprints read with the token of a config entry that is gone."""
+        self.available = {url: item for url, item in self.available.items() if item.entry_id != entry_id}
 
     async def async_install_new(self, source_url: str) -> TrackedBlueprint:
         """Save a blueprint the panel offered, as an import from its link would.
@@ -718,11 +885,25 @@ class BlueprintCoordinator(DataUpdateCoordinator[dict[str, TrackedBlueprint]]):
 
     def _server_source(self, url: str) -> tuple[GiteaClient, str, str, str, str] | None:
         """The server (Gitea or GitHub) and file a source_url points at, if it is one set up here."""
+        if (server := self._server_file(url)) is None:
+            return None
+        coordinator, file = server
+        return (coordinator.client, *file)
+
+    def _server_file(self, url: str) -> tuple[GiteaMarketplaceCoordinator, tuple[str, str, str, str]] | None:
+        """The coordinator and (owner, repository, ref, path) of a source_url on a server set up here.
+
+        With several accounts on one server, the one that lists the
+        repository: another account's token may not read it.
+        """
+        first: tuple[GiteaMarketplaceCoordinator, tuple[str, str, str, str]] | None = None
         for coordinator in self._marketplace.coordinators.values():
-            client = coordinator.client
-            if (found := client.file_from_url(url)) is not None:
-                return (client, *found)
-        return None
+            if (file := coordinator.client.file_from_url(url)) is None:
+                continue
+            if repository_id(coordinator.instance, f"{file[0]}/{file[1]}") in coordinator.listed_repositories:
+                return coordinator, file
+            first = first or (coordinator, file)
+        return first
 
     # ------------------------------------------------------------------
     # Install

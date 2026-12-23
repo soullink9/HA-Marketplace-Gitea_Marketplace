@@ -178,7 +178,7 @@ export function blueprintConfirmation(blueprint) {
   };
 }
 
-/** The confirmation for installing a blueprint found next to a followed one. */
+/** The confirmation for installing a blueprint found in a repository. */
 export function newBlueprintConfirmation(blueprint) {
   return {
     title: `Install the blueprint ${blueprint.name}?`,

@@ -655,7 +655,7 @@ def _blueprints_result(marketplace: GiteaMarketplace) -> dict[str, Any]:
 @websocket_api.websocket_command({probatio.Required("type"): f"{PREFIX}/blueprints"})
 @callback
 def ws_blueprints(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """The followed blueprints, and more from their repositories (none while "Follow blueprint updates" is off)."""
+    """The followed blueprints, and those that could be installed (none while "Follow blueprint updates" is off)."""
     connection.send_result(msg["id"], _blueprints_result(_marketplace(hass)))
 
 
@@ -698,7 +698,7 @@ async def ws_blueprint_update(
 async def ws_blueprint_install(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Save a blueprint found next to a followed one (explicitly confirmed), and follow it."""
+    """Save a blueprint found in a repository (explicitly confirmed), and follow it."""
     marketplace = _marketplace(hass)
     if marketplace.blueprints is None:
         connection.send_error(msg["id"], "not_found", "Blueprint updates are turned off")

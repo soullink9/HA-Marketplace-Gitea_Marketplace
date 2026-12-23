@@ -25,7 +25,7 @@ custom_components/gitea_marketplace/
   storage.py         install records in Home Assistant storage
   installer.py       install, update, removal, backup and rollback of integrations, cards and themes
   dashboard.py       serving cards, their dashboard resources, reloading themes
-  blueprints.py      blueprint updates: versions, fetching sources, re-saving
+  blueprints.py      blueprints: versions, fetching sources, re-saving, finding new ones
   entity.py          base entity: install-record updates, the server's device, entity ID renames
   update.py          update entities (integrations, cards, themes and blueprints)
   sensor.py          status sensors
@@ -57,7 +57,7 @@ docs/                these pages; docs/images/*.svg are the sources of the icon,
 4. Installing downloads the archive (or the release attachment with `zip_release`), checks it, unpacks it into `.gitea_marketplace/staging/`, swaps it into `custom_components/` with an atomic rename, keeps the old copy in `.gitea_marketplace/backups/`, writes the install record (with the version it replaced, for a roll back) and raises a repair asking for a restart. On any failure the old copy is put back. Cards and themes take the same steps into `www/gitea_marketplace/` and `themes/`; then `dashboard.py` sets the card's dashboard resource or reloads the themes instead of asking for a restart.
 5. Rolling back (`Installer.async_rollback`) swaps the kept backup with the installed folder and swaps the record's installed and `previous_` fields, so it can be undone the same way.
 
-Blueprints follow the same idea in `blueprints.py`, with one coordinator for all servers.
+Blueprints follow the same idea in `blueprints.py`, with one coordinator for all servers. After checking the followed ones it searches for blueprints that are not installed (`async_discover`), in the repositories each server's coordinator listed (`async_listed_repositories`, which waits for a list that is being read) and in those of the followed blueprints. `without_copies` drops what is installed and all but one copy of a mirrored blueprint.
 
 ## Data shapes
 

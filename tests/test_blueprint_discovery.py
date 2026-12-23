@@ -1,17 +1,35 @@
-"""More blueprints in the repositories of followed ones: finding and installing them."""
+"""Blueprints that are not installed yet: finding them in the repositories and installing them."""
 
 from http import HTTPStatus
 from pathlib import Path
+from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
+from homeassistant.util import yaml as yaml_util
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.gitea_marketplace.blueprints import DISCOVERY_MAX_FILES, BlueprintUpdateError
-from custom_components.gitea_marketplace.const import CONF_TRACK_BLUEPRINTS, DOMAIN
+from custom_components.gitea_marketplace.blueprints import (
+    DISCOVERY_MAX_FILES,
+    AvailableBlueprint,
+    BlueprintCopy,
+    BlueprintUpdateError,
+    blueprint_content,
+    blueprint_place,
+    without_copies,
+)
+from custom_components.gitea_marketplace.const import (
+    CONF_DISCOVERY,
+    CONF_TOKEN,
+    CONF_TRACK_BLUEPRINTS,
+    CONF_URL,
+    CONF_USERNAME,
+    DOMAIN,
+)
 
-from .fake_gitea import BASE_URL, FakeGitea, FakeRepo
+from .fake_gitea import BASE_URL, FakeGitea, FakeRepo, integration_files
 from .test_blueprints import LISTING_URL, PNG, SOURCE_URL, blueprint_yaml, save_blueprint, start
 
 LINK = f"{BASE_URL}/owner/blueprints/src/branch/main/blueprints"
@@ -339,3 +357,215 @@ async def test_a_github_listing_that_fails_is_skipped(
     await start(hass)
     assert hass.data[DOMAIN].blueprints.available == {}
     assert hass.data[DOMAIN].blueprints.data  # the followed one is still checked
+
+
+# ----------------------------------------------------------------------
+# Repositories nothing is followed from
+# ----------------------------------------------------------------------
+
+
+@pytest.fixture
+async def script_domain(hass: HomeAssistant, blueprints_dir: str) -> None:
+    Path(blueprints_dir, "blueprints", "script").mkdir()
+    assert await async_setup_component(hass, "script", {})
+
+
+def offered(hass: HomeAssistant) -> list[str]:
+    return sorted(hass.data[DOMAIN].blueprints.available)
+
+
+async def test_every_listed_repository_is_searched(
+    hass: HomeAssistant, gitea: FakeGitea, repo: FakeRepo, script_domain: None, blueprints_dir: str
+) -> None:
+    """Nothing is installed yet, and still the blueprints of the account's repositories are offered."""
+    other = gitea.add(FakeRepo("owner", "thermostat"))
+    other.set_branch(
+        "main",
+        {
+            **integration_files("thermostat"),
+            "blueprints/automation/thermostat/heat.yaml": motion_yaml().replace("Motion", "Heat").encode(),
+            # Neither hidden files nor other folders are searched.
+            ".github/motion.yaml": motion_yaml().encode(),
+            "examples/motion.yaml": motion_yaml().encode(),
+        },
+        "d" * 40,
+    )
+    await start(hass)
+    assert offered(hass) == [
+        f"{LINK}/lights/lights.yaml",
+        MOTION_URL,
+        f"{LINK}/notify/notify.yaml",
+        f"{BASE_URL}/owner/thermostat/src/branch/main/blueprints/automation/thermostat/heat.yaml",
+    ]
+
+
+async def test_any_folder_of_a_blueprint_repository_is_searched(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str
+) -> None:
+    repo = gitea.add(FakeRepo("owner", "My-Blueprints"))
+    files = {
+        "at-root.yaml": "Root Lights",
+        "motion/motion.yaml": "Motion Lights",
+        ".hidden/motion.yaml": "Hidden Lights",
+    }
+    repo.set_branch(
+        "main",
+        {path: blueprint_yaml().replace("Adaptive Lights", name).encode() for path, name in files.items()},
+        "d" * 40,
+    )
+    await start(hass)
+    base = f"{BASE_URL}/owner/My-Blueprints/src/branch/main"
+    assert offered(hass) == [f"{base}/at-root.yaml", f"{base}/motion/motion.yaml"]
+
+
+async def test_install_from_a_repository_nothing_is_followed_from(
+    hass: HomeAssistant, gitea: FakeGitea, repo: FakeRepo, blueprints_dir: str
+) -> None:
+    await start(hass)
+    tracked = await hass.data[DOMAIN].blueprints.async_install_new(MOTION_URL)
+    assert tracked.source_url == MOTION_URL
+    assert offered(hass) == [f"{LINK}/lights/lights.yaml"]
+
+
+async def test_discovery_off_and_archived_repositories(
+    hass: HomeAssistant, gitea: FakeGitea, repo: FakeRepo, blueprints_dir: str
+) -> None:
+    await start(hass, {CONF_DISCOVERY: False})
+    assert offered(hass) == []
+    repo.archived = True
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_DISCOVERY: True})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert offered(hass) == []
+
+
+async def test_a_repository_without_blueprints_is_left_alone_until_it_changes(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str
+) -> None:
+    repo = gitea.add(FakeRepo("owner", "notes"))
+    repo.set_branch("main", {"mkdocs.yml": b"site_name: Notes\n"}, "d" * 40)
+    await start(hass)
+    blueprints = hass.data[DOMAIN].blueprints
+    gitea.calls.clear()
+    await blueprints.async_refresh()
+    assert [call for call in gitea.calls if call[0] in ("list_directory", "get_file")] == []
+
+    repo.files["main"]["blueprints/motion.yaml"] = motion_yaml().encode()
+    repo.updated_at = "2026-12-01T00:00:00Z"
+    await hass.data[DOMAIN].async_check_for_updates()
+    assert offered(hass) == [f"{BASE_URL}/owner/notes/src/branch/main/blueprints/motion.yaml"]
+
+
+async def test_a_removed_blueprint_is_offered_again(hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str) -> None:
+    """Also when it was installed from the repository's copy elsewhere, so none of its files was read."""
+    repo = gitea.add(FakeRepo("owner", "single"))
+    repo.set_branch("main", {"blueprints/motion.yaml": motion_yaml().encode()}, "d" * 40)
+    repo.set_branch("beta", {"blueprints/motion.yaml": motion_yaml().encode()}, "e" * 40)
+    base = f"{BASE_URL}/owner/single/src/branch"
+    saved = save_blueprint(blueprints_dir, motion_yaml(f"{base}/beta/blueprints/motion.yaml"))
+    await start(hass)
+    assert offered(hass) == []
+
+    saved.unlink()
+    for domain_blueprints in hass.data["blueprint"].values():
+        await domain_blueprints.async_reset_cache()
+    await hass.data[DOMAIN].blueprints.async_refresh()
+    assert offered(hass) == [f"{base}/main/blueprints/motion.yaml"]
+
+
+async def test_a_blueprint_saved_by_hand_is_not_offered(
+    hass: HomeAssistant, gitea: FakeGitea, repo: FakeRepo, blueprints_dir: str
+) -> None:
+    save_blueprint(blueprints_dir, motion_yaml().replace(f"  source_url: {MOTION_URL}\n", ""))
+    await start(hass)
+    assert offered(hass) == [f"{LINK}/lights/lights.yaml"]
+
+
+async def test_a_link_that_would_not_lead_back_is_not_offered(
+    hass: HomeAssistant, gitea: FakeGitea, blueprints_dir: str
+) -> None:
+    repo = gitea.add(FakeRepo("owner", "slashes", default_branch="release/next"))
+    repo.set_branch("release/next", {"blueprints/motion.yaml": motion_yaml().encode()}, "d" * 40)
+    await start(hass)
+    assert offered(hass) == []
+
+
+def found_blueprint(
+    owner: str = "me", version: str = "1.0.0", action: str = "light.turn_on", on_github: bool = False
+) -> AvailableBlueprint:
+    data = yaml_util.parse_yaml(blueprint_yaml(version, source_url=None, action=action))
+    site = "https://github.com" if on_github else BASE_URL
+    path = "blueprints/lights.yaml"
+    return AvailableBlueprint(
+        f"{site}/{owner}/{path}", owner, "blueprints", path, BlueprintCopy(data), on_github=on_github
+    )
+
+
+def test_a_mirrored_blueprint_is_offered_once() -> None:
+    gitea_copy, github_copy = found_blueprint(), found_blueprint(on_github=True)
+    # The one on Gitea, unless the one on GitHub is newer.
+    assert list(without_copies([github_copy, gitea_copy], set()).values()) == [gitea_copy]
+    newer = found_blueprint(version="1.1.0", on_github=True)
+    assert list(without_copies([newer, gitea_copy], set()).values()) == [newer]
+    # The mirror belongs to another account, but has the same content.
+    renamed = found_blueprint(owner="Mirror", on_github=True)
+    assert list(without_copies([renamed, gitea_copy], set()).values()) == [gitea_copy]
+    # Another account's own version of it is a blueprint of its own.
+    changed = found_blueprint(owner="other", action="light.toggle")
+    assert len(without_copies([changed, gitea_copy], set())) == 2
+
+
+def test_a_mirror_of_an_installed_blueprint_is_not_offered() -> None:
+    installed = {blueprint_place("Me", "Blueprints", "blueprints/lights.yaml")}
+    assert without_copies([found_blueprint(version="2.0.0")], installed) == {}
+    assert without_copies([found_blueprint(owner="mirror")], {blueprint_content(found_blueprint().copy)}) == {}
+
+
+async def test_a_server_added_later_is_searched_and_forgotten_again(
+    hass: HomeAssistant, gitea: FakeGitea, repo: FakeRepo, blueprints_dir: str
+) -> None:
+    second = FakeGitea("https://second.example.com")
+    second.add(FakeRepo("me", "blueprints")).set_branch(
+        "main", {"blueprints/heat.yaml": motion_yaml().replace("Motion", "Heat").encode()}, "f" * 40
+    )
+    await start(hass)
+    first_offer = offered(hass)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="second",
+        data={CONF_URL: second.base_url, CONF_USERNAME: "me", CONF_TOKEN: second.token},
+        options={},
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.gitea_marketplace.GiteaClient", return_value=second):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    heat = "https://second.example.com/me/blueprints/src/branch/main/blueprints/heat.yaml"
+    assert offered(hass) == sorted([*first_offer, heat])
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert offered(hass) == first_offer
+
+
+async def test_two_accounts_on_one_server(
+    hass: HomeAssistant, gitea: FakeGitea, repo: FakeRepo, blueprints_dir: str
+) -> None:
+    """A private repository is read with the token of the account that lists it."""
+    other = FakeGitea()
+    other.add(FakeRepo("other", "blueprints")).set_branch(
+        "main", {"blueprints/heat.yaml": motion_yaml().replace("Motion", "Heat").encode()}, "f" * 40
+    )
+    await start(hass)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="other",
+        data={CONF_URL: BASE_URL, CONF_USERNAME: "other", CONF_TOKEN: other.token},
+        options={},
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.gitea_marketplace.GiteaClient", return_value=other):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    url = f"{BASE_URL}/other/blueprints/src/branch/main/blueprints/heat.yaml"
+    assert (await hass.data[DOMAIN].blueprints.async_install_new(url)).source_url == url

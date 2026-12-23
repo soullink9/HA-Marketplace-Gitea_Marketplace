@@ -34,7 +34,7 @@ test("a source that can't be read is flagged", () => {
 });
 
 test("empty, turned off and no match", () => {
-  assert.ok(blueprintsView(state({ blueprints: [] })).includes("No followed blueprints yet"));
+  assert.ok(blueprintsView(state({ blueprints: [] })).includes("No blueprints yet"));
   assert.ok(blueprintsView(state({ blueprintsEnabled: false })).includes("Follow blueprint updates"));
   assert.ok(blueprintsView(state({ blueprints: [blueprint()], search: "zzz" })).includes("No blueprints match"));
 });
@@ -121,6 +121,15 @@ test("without blueprints to offer there are no Installed / Not installed heading
   const html = blueprintsView(state({ blueprints: [blueprint()], availableBlueprints: [] }));
   assert.ok(!html.includes("Not installed"));
   assert.ok(!html.includes(">Installed<"));
+});
+
+test("blueprints to install show without any installed one", () => {
+  const some = state({ blueprints: [], availableBlueprints: [availableBlueprint()] });
+  const html = blueprintsView(some);
+  assert.ok(html.includes(">Not installed<") && html.includes("Door Alert"));
+  assert.ok(!html.includes(">Installed<"));
+  assert.ok(blueprintsView({ ...some, search: "nothing" }).includes("No blueprints match the search."));
+  assert.ok(blueprintsView(state({ blueprints: [], availableBlueprints: [] })).includes("No blueprints yet."));
 });
 
 test("the search also filters blueprints not installed", () => {

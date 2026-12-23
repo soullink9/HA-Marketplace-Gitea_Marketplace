@@ -8,7 +8,9 @@ On every sync it reads:
   - the manually added repositories,
   - the repositories of integrations installed from this server, so their
     updates are followed even with discovery off,
-and keeps those that contain at least one integration.
+and keeps those that contain at least one integration. The list itself is
+kept too (see async_listed_repositories): the blueprint coordinator searches
+the same repositories for blueprints.
 """
 
 import asyncio
@@ -48,6 +50,9 @@ _LOGGER = logging.getLogger(__name__)
 # Gitea server low.
 PARALLEL_SCANS = 4
 
+# A repository to scan: its metadata, the ref preference and whether it was added by hand.
+type _ToScan = tuple[dict[str, Any], str | None, bool]
+
 
 class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
     """Keeps the repositories of one Gitea instance up to date.
@@ -78,6 +83,12 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
         self.instance = instance
         self._store = store
         self._scanner = RepositoryScanner(client, instance, entry.entry_id)
+        # Repository id -> its metadata, for every repository of the last
+        # list, with or without an integration (not empty or archived ones).
+        self.listed_repositories: dict[str, dict[str, Any]] = {}
+        # Unset while a sync is listing the repositories.
+        self._listing_done = asyncio.Event()
+        self._listing_done.set()
 
     @property
     def include_prereleases(self) -> bool:
@@ -101,7 +112,32 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
         """The repositories added by hand, as owner/name/ref dicts."""
         return list(self.config_entry.options.get(CONF_REPOSITORIES, []))
 
+    async def async_listed_repositories(self) -> dict[str, dict[str, Any]]:
+        """The repositories of this server, waiting for a sync that is listing them right now.
+
+        A check reads the servers and the blueprints at the same time, so
+        without waiting a new repository would only be searched for
+        blueprints in the check after. A list that failed leaves the last
+        one in place.
+        """
+        await self._listing_done.wait()
+        return self.listed_repositories
+
     async def _async_update_data(self) -> dict[str, Repository]:
+        self._listing_done.clear()
+        try:
+            to_scan, unreadable = await self._async_repositories_to_scan()
+            self.listed_repositories = {
+                repo_id: data
+                for repo_id, (data, _ref, manual) in to_scan.items()
+                if not data.get("empty") and (manual or not data.get("archived"))
+            }
+        finally:
+            self._listing_done.set()
+        return await self._async_scan_repositories(to_scan, unreadable)
+
+    async def _async_repositories_to_scan(self) -> tuple[dict[str, _ToScan], set[str]]:
+        """What a sync reads, by repository id, and the ids of repositories that could not be read."""
         try:
             listed = await self._async_list_repositories()
         except GiteaAuthError as err:
@@ -113,8 +149,7 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
                 translation_placeholders={"url": self.client.base_url, "error": str(err)},
             ) from err
 
-        # (repository data, ref preference, manual) for every repository to scan.
-        to_scan: dict[str, tuple[dict[str, Any], str | None, bool]] = {}
+        to_scan: dict[str, _ToScan] = {}
         for data in listed:
             full_name = data.get("full_name")
             if isinstance(full_name, str):
@@ -149,12 +184,17 @@ class GiteaMarketplaceCoordinator(DataUpdateCoordinator[dict[str, Repository]]):
                 unreadable.add(repo_id)
                 continue
             to_scan[repo_id] = (data, ref, manual)
+        return to_scan, unreadable
 
+    async def _async_scan_repositories(
+        self, to_scan: dict[str, _ToScan], unreadable: set[str]
+    ) -> dict[str, Repository]:
+        """Read the repositories, a few at a time, and keep those with something to install."""
         semaphore = asyncio.Semaphore(PARALLEL_SCANS)
         previous = self.data or {}
         add_work(len(to_scan))
 
-        async def scan(repo_id: str, item: tuple[dict[str, Any], str | None, bool]) -> Repository | None:
+        async def scan(repo_id: str, item: _ToScan) -> Repository | None:
             data, ref, manual = item
             async with semaphore:
                 try:
